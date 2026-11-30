@@ -88,7 +88,8 @@ extension ProviderSnapshot {
             warnings: warnings + extraWarnings.filter { !existing.contains($0.message) },
             lastSyncedAt: lastSyncedAt, dailyTotals: dailyTotals, hourlyTotals: hourlyTotals,
             dailyModelUsage: dailyModelUsage,
-            accounts: accounts, headlineAccountID: headlineAccountID
+            accounts: accounts, headlineAccountID: headlineAccountID,
+            dailyCacheReadTotals: dailyCacheReadTotals
         )
     }
 }

@@ -112,7 +112,9 @@ public actor CopilotSessionParser {
                               week: count == 0 ? .unavailable : result.week,
                               month: count == 0 ? .unavailable : result.month,
                               lifetime: count == 0 ? .unavailable : result.lifetime,
-                              dailyTotals: result.dailyTotals,
+                              // A late cache reclassification is a signed correction; a day
+                              // whose earlier input moved to cache reads floors at zero.
+                              dailyTotals: result.dailyTotals.mapValues { max(0, $0) },
                               dailyModelUsage: UsageAggregation.recentModelUsage(
                                   dailyModels, calendar: calendar, now: reference),
                               warnings: warnings, shutdownCount: count)

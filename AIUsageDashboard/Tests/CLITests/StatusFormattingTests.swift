@@ -155,6 +155,18 @@ final class StatusFormattingTests: XCTestCase {
     XCTAssertTrue(cursorRow.contains("1380000 tok today"), "a real token count is still worth showing")
   }
 
+  /// Issue #80: a provider with quota windows still shows today's token count (and its
+  /// cache reads apart) on its own row; the percent rows carry no count.
+  func testProviderWithWindowsShowsTodayTokensOnTheirOwnRow() throws {
+    let output = try table()
+    let tokenRows = rows(of: output).split(separator: "\n")
+      .filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("tokens ") }
+    XCTAssertFalse(tokenRows.isEmpty, output)
+    XCTAssertTrue(tokenRows.allSatisfy { $0.contains("tok today") }, "\(tokenRows)")
+    XCTAssertEqual(StatusFormatting.cacheReadNote(9_000), " · 9000 cache reads")
+    XCTAssertEqual(StatusFormatting.cacheReadNote(nil), "")
+  }
+
   /// ...and it is not the routing target. The engine (tested in `AgentTests`) is what
   /// guarantees this; the assertion here locks in that the CLI renders that guarantee
   /// rather than inventing a target of its own.

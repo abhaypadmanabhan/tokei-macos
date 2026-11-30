@@ -102,4 +102,73 @@ final class CacheReadHeadlineTests: XCTestCase {
             #"{"id":"x","displayName":"X","windows":[],"tokensToday":5}"#.utf8))
         XCTAssertNil(decoded.cacheReadTokensToday, "older snapshots without the field still decode")
     }
+
+    /// Codex lines without `total_tokens`: the raw reported total keeps cached input, and the
+    /// day and hour counts subtract cache reads exactly once.
+    func testCodexMissingReportedTotalSubtractsCacheReadsOnce() async throws {
+        let line = #"{"timestamp":"2026-07-06T09:00:00.000Z","type":"event_msg","payload":{"type":"token_count","#
+            + #""info":{"last_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"#
+            + #""output_tokens":100,"reasoning_output_tokens":0}},"rate_limits":null}}"#
+        let url = tempDirectory.appendingPathComponent("codex-no-total.jsonl")
+        try line.write(to: url, atomically: true, encoding: .utf8)
+        let fixedNow = now
+        let parser = CodexJSONLParser(calendar: utc, now: { fixedNow })
+        let usage = await parser.parse(logSources: [LogSource(providerID: .codex, url: url, sessionID: "s")])
+        let hour = ISO8601DateFormatter().date(from: "2026-07-06T09:00:00Z")!
+
+        XCTAssertEqual(usage.deltaReportedTotalTokens, 1_100, "raw diagnostic total keeps cached input")
+        XCTAssertEqual(usage.today.totalTokens, 300)
+        XCTAssertEqual(usage.dailyTotals[utc.startOfDay(for: now)], 300, "cache reads subtracted once")
+        XCTAssertEqual(usage.hourlyTotals?[hour], 300)
+    }
+
+    /// Legacy (no model detail) value: a cache-read-only day this month, with uncached use
+    /// last month in the rolling window, keeps the dollar value the all-kind scaling gave.
+    func testLegacyMonthValueKeepsCacheOnlyDaysPriced() throws {
+        let lastMonth = utc.date(from: DateComponents(year: 2026, month: 6, day: 20))!
+        let thisMonth = utc.date(from: DateComponents(year: 2026, month: 7, day: 5))!
+        let rolling = TokenUsage(inputTokens: 1_000, outputTokens: 0, cacheReadTokens: 100_000,
+                                 cacheCreationTokens: 0, confidence: .localParsed)
+        let snapshot = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, monthUsage: rolling,
+            dailyTotals: [lastMonth: 1_000, thisMonth: 0],
+            dailyCacheReadTotals: [thisMonth: 100_000]
+        )
+        let pricing = PricingEngine()
+        let price = try XCTUnwrap(pricing.cost(model: "claude-sonnet-4-6", tokens: rolling))
+        // Before #80 the day totals held every kind: 100,000 of 101,000 rolling tokens are MTD.
+        let expected = price * 100_000 / 101_000
+        XCTAssertGreaterThan(expected, 0)
+
+        let multiple = try XCTUnwrap(UsageAnalytics.burnMonthMultiple(
+            snapshots: [snapshot], monthlyPlanUSD: [.claudeCode: 1], pricing: pricing, now: now, calendar: utc))
+        XCTAssertEqual(multiple, expected, accuracy: 1e-12, "Burn")
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let scorecard = MaxxerValueEngine.scorecard(
+            snapshots: [snapshot], planCosts: MaxxerPlanCostStore(defaults: defaults), now: now, pricing: pricing)
+        let value = try XCTUnwrap(scorecard.providers.first?.apiEquivalentUSD)
+        XCTAssertEqual(value, expected, accuracy: 1e-12, "Maxxer")
+
+        // A snapshot saved before #80 (all-kind day totals, no cache field) prices the same.
+        let saved = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, monthUsage: rolling,
+            dailyTotals: [lastMonth: 1_000, thisMonth: 100_000]
+        )
+        let savedMultiple = try XCTUnwrap(UsageAnalytics.burnMonthMultiple(
+            snapshots: [saved], monthlyPlanUSD: [.claudeCode: 1], pricing: pricing, now: now, calendar: utc))
+        XCTAssertEqual(savedMultiple, expected, accuracy: 1e-12)
+    }
+
+    func testCacheReadTotalsSurviveSavedSnapshotRoundTrip() throws {
+        let day = utc.startOfDay(for: now)
+        let snapshot = ProviderSnapshot(
+            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, dailyCacheReadTotals: [day: 42]
+        )
+        let decoded = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(decoded.dailyCacheReadTotals, [day: 42])
+    }
 }

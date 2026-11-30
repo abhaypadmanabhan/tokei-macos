@@ -178,6 +178,14 @@ public final class DashboardViewModel: ObservableObject {
         }.reduce(0, +)
     }
 
+    /// Today's cache reads across the same providers, shown apart from the headline (issue #80).
+    public var menuBarTodayCacheReads: Int {
+        visibleSnapshots.compactMap { snapshot in
+            guard isAvailable(snapshot.providerID) else { return nil }
+            return snapshot.todayUsage.cacheReadTokens
+        }.reduce(0) { TokenArithmetic.adding($0, max(0, $1)) }
+    }
+
     var visibleSnapshots: [ProviderSnapshot] {
         snapshots.filter { !hiddenProviders.contains($0.providerID) }
     }

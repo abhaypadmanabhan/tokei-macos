@@ -367,6 +367,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
 
     let preliminary = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
     XCTAssertEqual(preliminary.lifetime.totalTokens, 11)
+    XCTAssertEqual(preliminary.lifetime.cacheReadTokens, 100)
 
     let handle = try? FileHandle(forWritingTo: url)
     handle?.seekToEndOfFile()
@@ -375,6 +376,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
 
     let updated = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
     XCTAssertEqual(updated.lifetime.totalTokens, 35, "an appended update replaces its earlier value")
+    XCTAssertEqual(updated.lifetime.cacheReadTokens, 100, "cache reads kept once, not dropped or doubled")
 
     let copied = writeFixture(final, named: "d2-copy.jsonl")
     let usage = await parser.parse(logSources: [
@@ -383,6 +385,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     ])
 
     XCTAssertEqual(usage.lifetime.totalTokens, 35, "updates reconcile across files; copies still dedupe")
+    XCTAssertEqual(usage.lifetime.allTokensIncludingCacheReads, 135, "copies dedupe cache reads too")
   }
 
   /// D3: an unfinished final JSON object must remain unread until its suffix arrives.
@@ -410,6 +413,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     let warm = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
     let cold = await makeParser().parse(logSources: [makeSourceWithModificationDate(url: url)])
     XCTAssertEqual(warm.lifetime.totalTokens, 35)
+    XCTAssertEqual(warm.lifetime.cacheReadTokens, cold.lifetime.cacheReadTokens)
     XCTAssertEqual(warm.lifetime.totalTokens, cold.lifetime.totalTokens)
     XCTAssertTrue(warm.warnings.isEmpty, "an unfinished tail is not permanently malformed")
   }
