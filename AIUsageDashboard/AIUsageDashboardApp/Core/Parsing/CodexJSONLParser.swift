@@ -326,11 +326,26 @@ public actor CodexJSONLParser {
             aggregate.dailyUsage[day] ?? UsageWindows.emptyUsage(.localParsed)
         ).merging(deltaUsage, overflowed: &aggregate.arithmeticOverflowed)
         accumulateModelUsage(deltaUsage, day: day, into: &aggregate)
-        // Codex's reported total counts cached input; the day and hour counts are headline
-        // counts, so take the cache reads back out (issue #80).
+        accumulateHeadlineTotals(
+            reportedTotal: deltaReportedTotalTokens,
+            cacheReads: deltaUsage.cacheReadTokens ?? 0,
+            timestamp: timestamp,
+            into: &aggregate
+        )
+    }
+
+    /// Codex's reported total counts cached input; the day and hour counts are headline
+    /// counts, so take the cache reads back out (issue #80).
+    private func accumulateHeadlineTotals(
+        reportedTotal: Int,
+        cacheReads: Int,
+        timestamp: Date,
+        into aggregate: inout FileAggregate
+    ) {
+        let day = calendar.startOfDay(for: timestamp)
         let headlineTokens = max(0, TokenArithmetic.subtracting(
-            deltaReportedTotalTokens,
-            deltaUsage.cacheReadTokens ?? 0,
+            reportedTotal,
+            cacheReads,
             overflowed: &aggregate.arithmeticOverflowed
         ))
         aggregate.dailyReportedTotals[day] = TokenArithmetic.adding(

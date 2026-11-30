@@ -96,7 +96,7 @@ final class CacheReadHeadlineTests: XCTestCase {
         XCTAssertEqual(row.tokensToday, 3_500)
         XCTAssertEqual(row.cacheReadTokensToday, 100_000)
 
-        let json = String(decoding: try JSONEncoder().encode(agent), as: UTF8.self)
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(agent), encoding: .utf8))
         XCTAssertTrue(json.contains("\"cacheReadTokensToday\":100000"))
         let decoded = try JSONDecoder().decode(AgentProvider.self, from: Data(
             #"{"id":"x","displayName":"X","windows":[],"tokensToday":5}"#.utf8))
