@@ -129,7 +129,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     XCTAssertEqual(usage.lifetime.outputTokens, 150)
     XCTAssertEqual(usage.lifetime.cacheReadTokens, 50)
     XCTAssertEqual(usage.lifetime.cacheCreationTokens, 25)
-    XCTAssertEqual(usage.lifetime.totalTokens, 525)
+    XCTAssertEqual(usage.lifetime.totalTokens, 475)
   }
 
   func testDeduplicationByMessageId() async {
@@ -194,7 +194,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     XCTAssertEqual(usage.lifetime.outputTokens, 15)
     XCTAssertEqual(usage.lifetime.cacheReadTokens, 5)
     XCTAssertEqual(usage.lifetime.cacheCreationTokens, 2)
-    XCTAssertEqual(usage.lifetime.totalTokens, 52)
+    XCTAssertEqual(usage.lifetime.totalTokens, 47)
   }
 
   func testMalformedLinesWarning() async {
@@ -321,7 +321,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     let usage = await makeParser().parse(logSources: [makeSource(url: url)])
     XCTAssertEqual(usage.lifetime.inputTokens, 100)
     XCTAssertEqual(usage.lifetime.outputTokens, 50)
-    XCTAssertEqual(usage.lifetime.totalTokens, 180)
+    XCTAssertEqual(usage.lifetime.totalTokens, 160)
   }
 
   func testIncrementalParseResumesAppendedLogs() async {
@@ -366,7 +366,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     let parser = makeParser()
 
     let preliminary = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
-    XCTAssertEqual(preliminary.lifetime.totalTokens, 111)
+    XCTAssertEqual(preliminary.lifetime.totalTokens, 11)
 
     let handle = try? FileHandle(forWritingTo: url)
     handle?.seekToEndOfFile()
@@ -374,7 +374,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
     handle?.closeFile()
 
     let updated = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
-    XCTAssertEqual(updated.lifetime.totalTokens, 135, "an appended update replaces its earlier value")
+    XCTAssertEqual(updated.lifetime.totalTokens, 35, "an appended update replaces its earlier value")
 
     let copied = writeFixture(final, named: "d2-copy.jsonl")
     let usage = await parser.parse(logSources: [
@@ -382,7 +382,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
       makeSourceWithModificationDate(url: copied)
     ])
 
-    XCTAssertEqual(usage.lifetime.totalTokens, 135, "updates reconcile across files; copies still dedupe")
+    XCTAssertEqual(usage.lifetime.totalTokens, 35, "updates reconcile across files; copies still dedupe")
   }
 
   /// D3: an unfinished final JSON object must remain unread until its suffix arrives.
@@ -409,7 +409,7 @@ final class ClaudeJSONLParserTests: XCTestCase {
 
     let warm = await parser.parse(logSources: [makeSourceWithModificationDate(url: url)])
     let cold = await makeParser().parse(logSources: [makeSourceWithModificationDate(url: url)])
-    XCTAssertEqual(warm.lifetime.totalTokens, 135)
+    XCTAssertEqual(warm.lifetime.totalTokens, 35)
     XCTAssertEqual(warm.lifetime.totalTokens, cold.lifetime.totalTokens)
     XCTAssertTrue(warm.warnings.isEmpty, "an unfinished tail is not permanently malformed")
   }

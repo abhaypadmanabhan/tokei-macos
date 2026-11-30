@@ -129,7 +129,8 @@ public actor AgentSnapshotWriter {
                     agentAccount(from: $0, providerID: snapshot.providerID, generatedAt: generatedAt)
                 }
             },
-            headlineAccountID: headlineAccountID
+            headlineAccountID: headlineAccountID,
+            cacheReadTokensToday: snapshot.todayUsage.cacheReadTokens
         )
     }
 

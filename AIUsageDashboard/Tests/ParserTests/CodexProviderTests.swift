@@ -237,19 +237,19 @@ final class CodexProviderTests: XCTestCase {
 
         XCTAssertEqual(snapshot.providerID, .codex)
         XCTAssertEqual(snapshot.authStatus, .authenticated)
-        XCTAssertEqual(snapshot.todayUsage.totalTokens, 200)
-        XCTAssertEqual(snapshot.weekUsage.totalTokens, 200)
-        XCTAssertEqual(snapshot.monthUsage?.totalTokens, 200)
-        XCTAssertEqual(snapshot.lifetimeUsage?.totalTokens, 200)
-        XCTAssertEqual(snapshot.dailyTotals?.values.reduce(0, +), 200)
-        XCTAssertEqual(snapshot.hourlyTotals?.values.reduce(0, +), 200)
+        XCTAssertEqual(snapshot.todayUsage.totalTokens, 175)
+        XCTAssertEqual(snapshot.weekUsage.totalTokens, 175)
+        XCTAssertEqual(snapshot.monthUsage?.totalTokens, 175)
+        XCTAssertEqual(snapshot.lifetimeUsage?.totalTokens, 175)
+        XCTAssertEqual(snapshot.dailyTotals?.values.reduce(0, +), 175)
+        XCTAssertEqual(snapshot.hourlyTotals?.values.reduce(0, +), 175)
         XCTAssertEqual(snapshot.hourlyTotals?[calendar.date(from: DateComponents(
             timeZone: TimeZone(identifier: "UTC"),
             year: 2026,
             month: 7,
             day: 6,
             hour: 10
-        ))!], 130)
+        ))!], 110)
         // R09-04: the expired session sibling makes the provider headline ineligible,
         // while the historical account row still exposes both parsed windows.
         XCTAssertTrue(snapshot.quotaWindows.isEmpty)

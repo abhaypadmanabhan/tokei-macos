@@ -236,7 +236,7 @@ struct ProviderDetailView: View {
         let today = snapshot.todayUsage
 
         // 1 — cache-read dominance (only when we can name a value multiple).
-        if let total = today.totalTokens, total > 0,
+        if let total = today.allTokensIncludingCacheReads, total > 0,
            let cacheRead = today.cacheReadTokens, cacheRead > 0,
            let multiple = value?.valueMultiple {
             let share = Double(cacheRead) / Double(total)

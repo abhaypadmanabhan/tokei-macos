@@ -159,8 +159,11 @@ public struct AgentProvider: Codable, Sendable, Equatable {
     public let id: String
     public let displayName: String
     public let windows: [AgentWindow]
-    /// Total tokens attributed to today, when the provider can derive them.
+    /// Tokens of new work today: input + output + cache writes + reasoning. Cache reads are
+    /// not counted here (issue #80); they are in `cacheReadTokensToday`.
     public let tokensToday: Int?
+    /// Cache-read tokens today, kept apart from `tokensToday`. Absent when unknown.
+    public let cacheReadTokensToday: Int?
     /// When this provider last synced (UTC), if known.
     public let lastUpdated: Date?
     /// Per-account breakdown, for providers where one machine can hold several signed-in
@@ -181,12 +184,14 @@ public struct AgentProvider: Codable, Sendable, Equatable {
         tokensToday: Int?,
         lastUpdated: Date?,
         accounts: [AgentAccount]? = nil,
-        headlineAccountID: String? = nil
+        headlineAccountID: String? = nil,
+        cacheReadTokensToday: Int? = nil
     ) {
         self.id = id
         self.displayName = displayName
         self.windows = windows
         self.tokensToday = tokensToday
+        self.cacheReadTokensToday = cacheReadTokensToday
         self.lastUpdated = lastUpdated
         self.accounts = accounts
         self.headlineAccountID = headlineAccountID

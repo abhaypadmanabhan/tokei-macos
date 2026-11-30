@@ -228,7 +228,7 @@ extension CopilotSessionParser {
             let tokens = TokenUsage(inputTokens: max(0, input - cacheTotal), outputTokens: output - thinking,
                                     cacheReadTokens: cached, cacheCreationTokens: creation,
                                     reasoningTokens: thinking, confidence: .localParsed)
-            _ = tokens.totalTokens(overflowed: &overflowed)
+            _ = tokens.allTokensIncludingCacheReads(overflowed: &overflowed)
             guard !overflowed else { throw CocoaError(.fileReadCorruptFile) }
             models[model] = tokens
         }

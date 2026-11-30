@@ -100,17 +100,17 @@ final class CursorProviderTests: XCTestCase {
         XCTAssertEqual(snapshot.todayUsage.cacheCreationTokens, 200)
         XCTAssertEqual(snapshot.todayUsage.cacheReadTokens, 500)
         XCTAssertEqual(snapshot.todayUsage.outputTokens, 300)
-        XCTAssertEqual(snapshot.todayUsage.totalTokens, 2000)
+        XCTAssertEqual(snapshot.todayUsage.totalTokens, 1500)
 
-        XCTAssertEqual(snapshot.weekUsage.totalTokens, 2900)  // 07-08 + 07-04
-        XCTAssertEqual(snapshot.monthUsage?.totalTokens, 3400) // + 06-20
+        XCTAssertEqual(snapshot.weekUsage.totalTokens, 2300)  // 07-08 + 07-04
+        XCTAssertEqual(snapshot.monthUsage?.totalTokens, 2800) // + 06-20
         XCTAssertNil(snapshot.lifetimeUsage)
 
         // Real token daily totals supersede the offline code-line stats.
-        XCTAssertEqual(snapshot.dailyTotals?[day("2026-07-08")], 2000)
+        XCTAssertEqual(snapshot.dailyTotals?[day("2026-07-08")], 1500)
         XCTAssertNil(snapshot.dailyTotals?[day("2026-07-06")])
-        XCTAssertEqual(snapshot.hourlyTotals?[date("2026-07-08", hour: 9)], 2000)
-        XCTAssertEqual(snapshot.hourlyTotals?[date("2026-07-04", hour: 10)], 900)
+        XCTAssertEqual(snapshot.hourlyTotals?[date("2026-07-08", hour: 9)], 1500)
+        XCTAssertEqual(snapshot.hourlyTotals?[date("2026-07-04", hour: 10)], 800)
         XCTAssertNil(snapshot.hourlyTotals?[date("2026-06-20", hour: 12)])
 
         XCTAssertEqual(snapshot.costUsage?.amount ?? 0, 1234.62, accuracy: 0.01)
@@ -140,7 +140,7 @@ final class CursorProviderTests: XCTestCase {
         )
         let snapshot = try await makeProvider(stateDB: stateDB, client: client).fetchSnapshot()
 
-        XCTAssertEqual(snapshot.todayUsage.totalTokens, 2000)
+        XCTAssertEqual(snapshot.todayUsage.totalTokens, 1500)
         XCTAssertTrue(snapshot.quotaWindows.isEmpty)
     }
 

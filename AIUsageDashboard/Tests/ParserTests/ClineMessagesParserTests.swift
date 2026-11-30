@@ -72,11 +72,11 @@ final class ClineMessagesParserTests: XCTestCase {
         XCTAssertEqual(usage.lifetime.outputTokens, 150)
         XCTAssertEqual(usage.lifetime.cacheReadTokens, 50)
         XCTAssertEqual(usage.lifetime.cacheCreationTokens, 25)
-        XCTAssertEqual(usage.lifetime.totalTokens, 525)
+        XCTAssertEqual(usage.lifetime.totalTokens, 475)
         XCTAssertEqual(usage.totalCost, 0.03, accuracy: 0.0001)
-        XCTAssertEqual(usage.today.totalTokens, 525)
-        XCTAssertEqual(usage.week.totalTokens, 525)
-        XCTAssertEqual(usage.month.totalTokens, 525)
+        XCTAssertEqual(usage.today.totalTokens, 475)
+        XCTAssertEqual(usage.week.totalTokens, 475)
+        XCTAssertEqual(usage.month.totalTokens, 475)
         XCTAssertTrue(usage.warnings.isEmpty)
     }
 
@@ -90,7 +90,7 @@ final class ClineMessagesParserTests: XCTestCase {
             makeSource(url: urlB, sessionID: sessionB),
         ])
 
-        XCTAssertEqual(usage.lifetime.totalTokens, 180)
+        XCTAssertEqual(usage.lifetime.totalTokens, 160)
         XCTAssertEqual(usage.totalCost, 0.01, accuracy: 0.0001)
     }
 
