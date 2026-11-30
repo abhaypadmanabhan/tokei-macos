@@ -110,6 +110,75 @@ final class LimitsProcessTests: XCTestCase {
         XCTAssertEqual(try run(["--json"], at: url).code, 69)
     }
 
+    func testClaudeScopedWindowsAndLocalAntigravityReachTheExport() throws {
+        let now = Date()
+        let reset = ISO8601DateFormatter().string(from: now.addingTimeInterval(3_600))
+        let payload = """
+            {"rate_limits":{"five_hour":{"utilization":12,"resets_at":"\(reset)"},
+            "seven_day":{"utilization":48,"resets_at":"\(reset)"},
+            "model_scoped":[{"display_name":"Fable","utilization":74,"resets_at":"\(reset)"}],
+            "extra_usage":{"is_enabled":false,"monthly_limit":5000,"used_credits":2152,"currency":"USD"}}}
+            """
+        let claude = try ClaudeUsageClientImpl.decodeQuotaWindows(Data(payload.utf8))
+            .map { $0.withObservedAt(now) }
+        XCTAssertTrue(claude.contains { $0.bucketKey == "claude_extra_usage" })
+        let antigravity = QuotaWindow(providerID: .antigravity, type: .fiveHour, used: 54, limit: 100,
+                                      confidence: .providerReported, source: "antigravity-local-rpc",
+                                      label: "Gemini Models", observedAt: now)
+        let providers: [ProviderSnapshot] = [
+            .init(providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+                  quotaWindows: claude, todayUsage: .unavailable, weekUsage: .unavailable),
+            .init(providerID: .antigravity, displayName: "Antigravity", authStatus: .authenticated,
+                  quotaWindows: [antigravity], todayUsage: .unavailable, weekUsage: .unavailable)
+        ]
+        let directory = try CLITestSupport.temporaryDirectory()
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: providers, generatedAt: now)
+        let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
+        trackForCleanup(url)
+        let result = try run(["--json"], at: url)
+        XCTAssertEqual(result.code, 0)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: result.output) as? [String: Any])
+        let rows = try XCTUnwrap(root["accounts"] as? [[String: Any]])
+        let claudeRow = try XCTUnwrap(rows.first { $0["provider"] as? String == "claude_code" })
+        let windows = try XCTUnwrap(claudeRow["windows"] as? [[String: Any]])
+        XCTAssertEqual(windows.compactMap { $0["usedPercent"] as? Double }, [12, 48, 74])
+        XCTAssertEqual(windows.last?["label"] as? String, "Weekly · Fable")
+        XCTAssertEqual(windows.last?["kind"] as? String, "weekly")
+        let local = try XCTUnwrap(rows.first { $0["provider"] as? String == "antigravity" })
+        XCTAssertEqual((local["windows"] as? [[String: Any]])?.first?["usedPercent"] as? Double, 54)
+        XCTAssertEqual(rows.first { $0["provider"] as? String == "gemini" }?["status"] as? String, "unsupported")
+    }
+
+    func testEnabledMonthlySpendRemainsVisibleAtItsCap() throws {
+        let now = Date()
+        let directory = try CLITestSupport.temporaryDirectory()
+        let url = directory.appendingPathComponent("agent-snapshot.json")
+        trackForCleanup(url)
+        for (used, reason, expected) in [(2_500, "null", 50.0), (5_000, "\"out_of_credits\"", 100.0)] {
+            let payload = """
+                {"model_scoped":[{"display_name":"Fable","utilization":20}],
+                "extra_usage":{"is_enabled":true,"monthly_limit":5000,"used_credits":\(used),
+                "currency":"USD","disabled_reason":\(reason)}}
+                """
+            let readings = try ClaudeUsageClientImpl.decodeQuotaWindows(Data(payload.utf8))
+                .map { $0.withObservedAt(now) }
+            let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
+                                            authStatus: .authenticated, quotaWindows: readings,
+                                            todayUsage: .unavailable, weekUsage: .unavailable)
+            let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+            _ = try CLITestSupport.writeSnapshot(snapshot, in: directory)
+            let result = try run(["--json"], at: url)
+            XCTAssertEqual(result.code, 0)
+            let root = try XCTUnwrap(JSONSerialization.jsonObject(with: result.output) as? [String: Any])
+            let rows = try XCTUnwrap(root["accounts"] as? [[String: Any]])
+            let row = try XCTUnwrap(rows.first { $0["provider"] as? String == "claude_code" })
+            let windows = try XCTUnwrap(row["windows"] as? [[String: Any]])
+            let monthly = try XCTUnwrap(windows.first { $0["kind"] as? String == "monthly" })
+            XCTAssertEqual(monthly["label"] as? String, "Monthly spend")
+            XCTAssertEqual(monthly["usedPercent"] as? Double, expected)
+        }
+    }
+
     private struct Result {
         let code: Int32
         let output: Data

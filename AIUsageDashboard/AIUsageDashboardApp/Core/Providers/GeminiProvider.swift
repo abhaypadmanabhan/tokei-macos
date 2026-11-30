@@ -1,20 +1,17 @@
 import Foundation
 
-/// Surfaces Gemini CLI quota. Detection is purely the presence of the CLI's
-/// `~/.gemini/oauth_creds.json`; live quota comes from the Code Assist backend via
-/// `GeminiUsageClientImpl`. The provider never throws for a quota failure — it always
-/// resolves to a clean snapshot with an actionable `ProviderWarning`.
+/// Detects Gemini CLI locally. Subscription limits have no supported source in Tokei.
 public actor GeminiProvider: UsageProvider {
     public let id: ProviderID = .gemini
     public let displayName: String = "Gemini"
 
     public nonisolated var capabilities: ProviderCapabilities {
-        [.quota, .providerEndpoint]
+        []
     }
 
     private let fileManager: FileManager
     private let credentialsFileURL: URL
-    private let quotaClient: any QuotaProvider
+    private let quotaClient: (any QuotaProvider)?
     private nonisolated let userDefaultsReader: ProviderUserDefaultsReader
 
     public init(
@@ -29,7 +26,7 @@ public actor GeminiProvider: UsageProvider {
             ?? fileManager.homeDirectoryForCurrentUser
                 .appendingPathComponent(".gemini/oauth_creds.json")
         self.credentialsFileURL = credentialsURL
-        self.quotaClient = quotaClient ?? GeminiUsageClientImpl(credentialsFileURL: credentialsURL)
+        self.quotaClient = quotaClient
     }
 
     public func detectAvailability() async -> ProviderAvailability {
@@ -41,6 +38,11 @@ public actor GeminiProvider: UsageProvider {
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
+        guard let quotaClient else {
+            return snapshot(authStatus: .unknown, windows: [], warnings: [ProviderWarning(
+                message: "Gemini subscription limits are unsupported in Tokei.", level: .warning
+            )])
+        }
         guard fileManager.fileExists(atPath: credentialsFileURL.path) else {
             return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning])
         }

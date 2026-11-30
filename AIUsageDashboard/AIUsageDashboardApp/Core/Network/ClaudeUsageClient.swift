@@ -339,7 +339,9 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
         _ data: Data,
         providerID: ProviderID = .claudeCode
     ) throws -> [QuotaWindow] {
-        let payload = try JSONDecoder().decode(ClaudeUsagePayload.self, from: data)
+        let decoder = JSONDecoder()
+        let payload = try decoder.decode(ClaudeUsageEnvelope.self, from: data).rateLimits
+            ?? decoder.decode(ClaudeUsagePayload.self, from: data)
         var windows = payload.limits?.compactMap { entry in
             quotaWindow(from: entry, providerID: providerID)
         } ?? []
@@ -355,6 +357,12 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
             }) {
                 windows.append(weekly)
             }
+        }
+
+        for entry in payload.modelScoped ?? [] {
+            guard let window = scopedWindow(from: entry, providerID: providerID),
+                  !windows.contains(where: { $0.label == window.label && $0.type == .perModel }) else { continue }
+            windows.append(window)
         }
 
         guard !windows.isEmpty else {
@@ -472,7 +480,7 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
             bucketKey = entry.kind
         } else if entry.group == "weekly", let scopedLabel, !scopedLabel.isEmpty {
             type = .perModel
-            label = scopedLabel
+            label = "Weekly · " + scopedLabel
             bucketKey = "\(entry.kind):\(scopedLabel)"
         } else if entry.group == "weekly" {
             type = .weekly
@@ -492,6 +500,15 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
         )
     }
 
+    private static func scopedWindow(from entry: ClaudeUsageScopedLimit, providerID: ProviderID) -> QuotaWindow? {
+        let displayName = entry.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let name = AgentSnapshot.publicQuotaText(displayName),
+              let used = entry.utilization, used.isFinite else { return nil }
+        return quotaWindow(used: used, resetAt: entry.resetsAt.flatMap(JSONLDateParsing.iso8601),
+                           type: .perModel, providerID: providerID, label: "Weekly · " + name,
+                           bucketKey: "weekly_scoped:" + name)
+    }
+
     private static func quotaWindow(
         from limit: ClaudeUsageFallbackLimit,
         type: QuotaWindowType,
@@ -507,7 +524,7 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
 
     private static func quotaWindow(
         used: Double,
-        resetAt: Date,
+        resetAt: Date?,
         type: QuotaWindowType,
         providerID: ProviderID,
         label: String? = nil,
@@ -568,17 +585,39 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
     private static let maxRetrySleepInterval: TimeInterval = 30
 }
 
+private struct ClaudeUsageEnvelope: Decodable {
+    let rateLimits: ClaudeUsagePayload?
+
+    private enum CodingKeys: String, CodingKey {
+        case rateLimits = "rate_limits"
+    }
+}
+
 private struct ClaudeUsagePayload: Decodable {
+    let modelScoped: [ClaudeUsageScopedLimit]?
     let fiveHour: ClaudeUsageFallbackLimit?
     let sevenDay: ClaudeUsageFallbackLimit?
     let limits: [ClaudeUsageLimitEntry]?
     let extraUsage: ClaudeExtraUsage?
 
     private enum CodingKeys: String, CodingKey {
+        case modelScoped = "model_scoped"
         case fiveHour = "five_hour"
         case sevenDay = "seven_day"
         case limits
         case extraUsage = "extra_usage"
+    }
+}
+
+private struct ClaudeUsageScopedLimit: Decodable {
+    let displayName: String?
+    let utilization: Double?
+    let resetsAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case displayName = "display_name"
+        case utilization
+        case resetsAt = "resets_at"
     }
 }
 

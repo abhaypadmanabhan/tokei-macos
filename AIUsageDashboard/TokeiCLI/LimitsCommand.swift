@@ -66,19 +66,26 @@ private struct LimitsExport: Encodable {
             self.provider = provider
             self.planLabel = AgentSnapshot.publicQuotaText(planLabel)
             id = identity ?? provider + ":default"
-            windows = readings.compactMap { Window(reading: $0, now: now) }
+            windows = provider == "gemini" ? [] : readings.compactMap {
+                Window(reading: $0, provider: provider, now: now)
+            }
             if windows.contains(where: { !$0.stale }) {
                 status = "available"
                 reason = nil
                 reasonCode = nil
             } else {
-                status = "unavailable"
-                if !windows.isEmpty {
+                status = provider == "gemini" ? "unsupported" : "unavailable"
+                if provider == "gemini" {
+                    reasonCode = "unsupported"
+                    reason = "Gemini subscription limits are unsupported in Tokei."
+                } else if !windows.isEmpty {
                     reasonCode = "stale"
                     reason = "All quota readings are stale or expired."
                 } else if readings.isEmpty {
                     reasonCode = "no_reading"
-                    reason = "No quota reading is available."
+                    reason = provider == "antigravity"
+                        ? "Antigravity local model limits are unavailable. Open Antigravity and enable Live quota."
+                        : "No quota reading is available."
                 } else {
                     reasonCode = "untrusted"
                     reason = "Quota readings are unconfirmed."
@@ -99,18 +106,15 @@ private struct LimitsExport: Encodable {
         let confidence: String
         let source: String
 
-        init?(reading: AgentWindow, now: Date) {
+        init?(reading: AgentWindow, provider: String, now: Date) {
             guard (0...100).contains(reading.usedPercent),
                   ["official", "local_estimate"].contains(reading.confidence) else { return nil }
-            switch reading.type {
-            case "session", "fiveHour": kind = "session"
-            case "weekly": kind = "weekly"
-            case "monthly": kind = "monthly"
-            default: kind = "other"
-            }
+            let monthlySpend = provider == "claude_code" && reading.bucketKey == "claude_extra_usage"
+            if monthlySpend, !reading.source.contains(" USD enabled") { return nil }
+            kind = Self.kind(for: reading.type, provider: provider, monthlySpend: monthlySpend)
             let identity = reading.bucketKey ?? reading.label ?? reading.type
             id = kind + ":" + LimitsExport.digest(identity)
-            label = AgentSnapshot.publicQuotaText(reading.label) ?? kind.capitalized
+            label = monthlySpend ? "Monthly spend" : AgentSnapshot.publicQuotaText(reading.label) ?? kind.capitalized
             usedPercent = reading.usedPercent
             remainingPercent = 100 - reading.usedPercent
             resetsAt = reading.resetsAt
@@ -120,6 +124,17 @@ private struct LimitsExport: Encodable {
             stale = !isRecent || (resetsAt.map { $0 <= now } ?? false)
             confidence = reading.confidence
             source = AgentSnapshot.publicQuotaText(reading.source) ?? "Tokei"
+        }
+
+        private static func kind(for type: String, provider: String, monthlySpend: Bool) -> String {
+            if monthlySpend { return "monthly" }
+            switch type {
+            case "session", "fiveHour": return "session"
+            case "weekly": return "weekly"
+            case "perModel" where provider == "claude_code": return "weekly"
+            case "monthly": return "monthly"
+            default: return "other"
+            }
         }
     }
 

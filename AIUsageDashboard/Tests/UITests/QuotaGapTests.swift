@@ -32,18 +32,10 @@ final class QuotaGapTests: XCTestCase {
         XCTAssertEqual(gap(.codex, enabled: true, syncing: true), .noSource)
     }
 
-    /// AC7: Gemini's network row comes from ProviderMetadata, on until turned off.
-    func testGeminiHasANetworkToggleThatDefaultsOn() throws {
-        XCTAssertEqual(ProviderMetadata.liveQuotaEnabledKey(for: .gemini), "geminiNetworkUsageEnabled")
-        XCTAssertTrue(ProviderMetadata.liveQuotaProviders.contains(.gemini))
-        XCTAssertEqual(ProviderMetadata.networkDefaultsOn["geminiNetworkUsageEnabled"], true)
-        let suite = "wp3.gemini.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.register(defaults: ProviderMetadata.networkDefaultsOn)
-        XCTAssertTrue(defaults.bool(forKey: "geminiNetworkUsageEnabled"))
-        defaults.set(false, forKey: "geminiNetworkUsageEnabled")
-        XCTAssertFalse(defaults.bool(forKey: "geminiNetworkUsageEnabled"))
+    func testGeminiHasNoLiveQuotaToggle() {
+        XCTAssertNil(ProviderMetadata.liveQuotaEnabledKey(for: .gemini))
+        XCTAssertFalse(ProviderMetadata.liveQuotaProviders.contains(.gemini))
+        XCTAssertEqual(gap(.gemini, enabled: true, syncing: true), .noSource)
     }
 
     func testReasonComesFromAccountStatus() {

@@ -6,7 +6,7 @@ import AIUsageDashboardCore
 // each is a self-contained block with its own store; `SettingsDrawer.swift` arranges them.
 
 /// One switch per provider that can read live quota over the network (from
-/// `ProviderMetadata`, so Gemini's `geminiNetworkUsageEnabled` lives here too). The switch
+/// `ProviderMetadata`). The switch
 /// is the same key the provider reads at fetch time; a change re-syncs at once.
 struct LiveQuotaSettingsSection: View {
     let providers: [ProviderID]
