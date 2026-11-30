@@ -65,7 +65,13 @@ public actor CursorStateDBParser {
     private let fileManager: FileManager
     private let calendar: Calendar
     private let copyDatabase: @Sendable (URL, URL) throws -> Void
-    private var cached: (fingerprint: CursorDatabaseFingerprint, state: OfflineState)?
+    private struct Cache {
+        let fingerprint: CursorDatabaseFingerprint
+        let includeAccessToken: Bool
+        let state: OfflineState
+    }
+
+    private var cached: Cache?
 
     public init(
         fileManager: FileManager = .default,
@@ -81,9 +87,10 @@ public actor CursorStateDBParser {
         _ = now // Kept for source compatibility with the public initializer.
     }
 
-    public func parse(stateDatabaseURL: URL) async -> OfflineState {
+    public func parse(stateDatabaseURL: URL, includeAccessToken: Bool = true) async -> OfflineState {
         let fingerprint = CursorDatabaseFingerprint(url: stateDatabaseURL, fileManager: fileManager)
-        if let fingerprint, let cached, cached.fingerprint == fingerprint { return cached.state }
+        if let fingerprint, let cached, cached.fingerprint == fingerprint,
+           cached.includeAccessToken == includeAccessToken { return cached.state }
         cached = nil
         do {
             let tempDirectory = try temporaryCopyDirectory()
@@ -91,11 +98,11 @@ public actor CursorStateDBParser {
 
             let databaseCopyURL = tempDirectory.appendingPathComponent(stateDatabaseURL.lastPathComponent)
             try copyDatabase(stateDatabaseURL, databaseCopyURL)
-            let state = try parseCopiedDatabase(at: databaseCopyURL)
+            let state = try parseCopiedDatabase(at: databaseCopyURL, includeAccessToken: includeAccessToken)
             // A write during backup must trigger another scan, not bless a stale stamp.
             if let fingerprint,
                fingerprint == CursorDatabaseFingerprint(url: stateDatabaseURL, fileManager: fileManager) {
-                cached = (fingerprint, state)
+                cached = Cache(fingerprint: fingerprint, includeAccessToken: includeAccessToken, state: state)
             }
             return state
         } catch {
@@ -128,7 +135,7 @@ public actor CursorStateDBParser {
         return directory
     }
 
-    private func parseCopiedDatabase(at url: URL) throws -> OfflineState {
+    private func parseCopiedDatabase(at url: URL, includeAccessToken: Bool) throws -> OfflineState {
         var database: OpaquePointer?
         let openResult = sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil)
         guard openResult == SQLITE_OK, let database else {
@@ -144,6 +151,7 @@ public actor CursorStateDBParser {
             throw SQLiteReadError(message: sqliteMessage(database))
         }
         defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int(statement, 1, includeAccessToken ? 1 : 0)
 
         var isAuthenticated = false
         var membershipType: String?
@@ -158,9 +166,11 @@ public actor CursorStateDBParser {
 
             switch key {
             case "cursorAuth/accessToken":
-                if let data = value, let token = stringValue(from: data), !token.isEmpty {
-                    isAuthenticated = true
-                    accessToken = token
+                if includeAccessToken {
+                    accessToken = value.flatMap { stringValue(from: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+                    isAuthenticated = accessToken != nil
+                } else {
+                    isAuthenticated = sqlite3_column_int(statement, 1) != 0
                 }
             case "cursorAuth/stripeMembershipType":
                 membershipType = value.flatMap { stringValue(from: $0) }
@@ -262,7 +272,9 @@ public actor CursorStateDBParser {
     }
 
     private static let offlineStateSQL = """
-        SELECT key, value FROM ItemTable
+        SELECT key,
+               CASE WHEN key = 'cursorAuth/accessToken' AND ? = 0 THEN length(value) > 0 ELSE value END
+        FROM ItemTable
         WHERE key = 'cursorAuth/stripeMembershipType'
            OR key = 'cursorAuth/stripeSubscriptionStatus'
            OR key = 'cursorAuth/cachedEmail'

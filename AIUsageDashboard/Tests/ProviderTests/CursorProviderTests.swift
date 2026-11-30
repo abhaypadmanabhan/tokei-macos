@@ -197,21 +197,21 @@ final class CursorProviderTests: XCTestCase {
         })
     }
 
-    func testFlagOnWithUnresolvableSessionAddsWarning() async throws {
+    func testFlagOnWithOnlyDesktopSessionAsksForCLISignIn() async throws {
         let stateDB = tempDirectory.appendingPathComponent("state.vscdb")
         try createStateDatabase(at: stateDB, rows: [
             "cursorAuth/stripeMembershipType": CursorFixtures.proMembership,
             "cursorAuth/accessToken": CursorFixtures.jwt(sub: "1234567890") // no normalizable id
         ])
+        let provider = CursorProvider(stateDatabaseURL: stateDB,
+                                      limitsClient: .init(environment: { [:] }), userDefaults: userDefaults)
         userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
-
-        let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
-
+        let snapshot = try await provider.fetchSnapshot()
         XCTAssertTrue(snapshot.quotaWindows.isEmpty)
         XCTAssertEqual(snapshot.warnings.last?.level, .warning)
-        XCTAssertTrue(snapshot.warnings.last?.message.contains("no Cursor session") == true)
+        XCTAssertTrue(snapshot.warnings.last?.message.contains("CURSOR_AUTH_TOKEN or CURSOR_API_KEY") == true)
+        XCTAssertTrue(snapshot.warnings.last?.message.contains("executable from a terminal") == true)
     }
-
     // MARK: - Helpers
 
     func makeProvider(

@@ -174,7 +174,7 @@ struct SettingsDrawer: View {
     private func detectedPlan(for id: ProviderID) -> DetectedPlan? {
         switch id {
         case .cursor:
-            let planLabel = viewModel.snapshot(for: .cursor)?.quotaWindows.first?.label
+            let planLabel = viewModel.snapshot(for: .cursor).flatMap { ProviderMetadata.planText(from: $0.warnings) }
             return PlanDetector.detectCursorPlan(planLabel: planLabel)
         default:
             return nil
