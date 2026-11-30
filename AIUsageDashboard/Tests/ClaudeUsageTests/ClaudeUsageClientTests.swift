@@ -26,7 +26,7 @@ final class ClaudeUsageDecoderTests: XCTestCase {
         XCTAssertEqual(scoped.used, 49)
         XCTAssertEqual(scoped.limit, 100)
         XCTAssertEqual(scoped.remaining, 51)
-        XCTAssertEqual(scoped.label, "Fable")
+        XCTAssertEqual(scoped.label, "Weekly · Fable")
         XCTAssertEqual(scoped.bucketKey, "weekly_scoped:Fable")
         XCTAssertEqual(scoped.resetAt, isoDate("2026-07-13T02:00:00.476071+00:00"))
 
@@ -458,7 +458,7 @@ final class ClaudeCodeProviderQuotaTests: XCTestCase {
         XCTAssertEqual(snapshot.quotaWindows.count, 4)
         XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .session }?.used, 8)
         XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.used, 62)
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .perModel }?.label, "Fable")
+        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .perModel }?.label, "Weekly · Fable")
     }
 
     func testToggleOnClientThrowFallsBackToUnavailableQuotaWindows() async throws {

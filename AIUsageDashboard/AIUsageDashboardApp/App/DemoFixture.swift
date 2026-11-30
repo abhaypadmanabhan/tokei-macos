@@ -29,8 +29,7 @@ enum DemoFixture {
             "claudeNetworkUsageEnabled": true,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
-            "antigravityOnlineQuotaEnabled": false,
-            "geminiNetworkUsageEnabled": true
+            "antigravityOnlineQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
             // Only the four demo agents: an unused agent adds an empty row to every screen.

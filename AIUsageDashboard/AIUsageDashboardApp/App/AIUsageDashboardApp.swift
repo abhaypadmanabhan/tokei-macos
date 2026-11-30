@@ -12,9 +12,8 @@ struct AIUsageDashboardApp: App {
 
     init() {
         UserDefaults.standard.register(defaults: CodexProvider.liveQuotaDefaults)
-        // Toggles that are on until turned off: Gemini's network usage, and predictive quota
-        // warnings (§4 contract 4). Registering keeps every reader on the same default.
         UserDefaults.standard.register(defaults: ProviderMetadata.networkDefaultsOn)
+        // Predictive quota warnings are on until turned off (§4 contract 4).
         UserDefaults.standard.register(defaults: [AlertSettings.predictiveWarningsKey: true])
         // Burn nudges are on until turned off (Abhay 2026-11-14; contract `BurnNudgePolicy`).
         UserDefaults.standard.register(defaults: [BurnNudgePolicy.enabledKey: true])

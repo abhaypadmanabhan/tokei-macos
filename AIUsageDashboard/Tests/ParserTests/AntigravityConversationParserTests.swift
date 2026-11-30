@@ -169,7 +169,7 @@ final class AntigravityConversationParserTests: XCTestCase {
         XCTAssertEqual(availability, .installed)
         let snapshot = try await provider.fetchSnapshot()
         XCTAssertEqual(snapshot.lifetimeUsage?.inputTokens, 100)
-        XCTAssertFalse(snapshot.warnings.contains { $0.level == .warning })
+        XCTAssertTrue(snapshot.warnings.contains { $0.message.contains("model limits are unavailable") })
     }
 
     func testCrossDatabaseModelLearningAndTransitiveDedupeUseNamedGeneration() async throws {

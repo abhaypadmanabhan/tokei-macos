@@ -16,6 +16,13 @@ final class GeminiProviderTests: XCTestCase {
         super.tearDown()
     }
 
+    func testDefaultProviderReportsUnsupportedWithoutQuotas() async throws {
+        let provider = GeminiProvider(credentialsFileURL: credentialsURL)
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+        XCTAssertTrue(snapshot.warnings.contains { $0.message.contains("unsupported") })
+    }
+
     func testAbsentCredentialsProducesCleanEmptyState() async throws {
         // No creds file written → provider must not crash and must not touch the network.
         let provider = GeminiProvider(
