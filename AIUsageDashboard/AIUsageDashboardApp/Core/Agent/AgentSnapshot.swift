@@ -173,6 +173,7 @@ public struct AgentProvider: Codable, Sendable, Equatable {
     public let accounts: [AgentAccount]?
     /// Stable account identity whose windows are projected into `windows`.
     public let headlineAccountID: String?
+    public let planLabel: String?
 
     public init(
         id: String,
@@ -181,7 +182,8 @@ public struct AgentProvider: Codable, Sendable, Equatable {
         tokensToday: Int?,
         lastUpdated: Date?,
         accounts: [AgentAccount]? = nil,
-        headlineAccountID: String? = nil
+        headlineAccountID: String? = nil,
+        planLabel: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -190,6 +192,7 @@ public struct AgentProvider: Codable, Sendable, Equatable {
         self.lastUpdated = lastUpdated
         self.accounts = accounts
         self.headlineAccountID = headlineAccountID
+        self.planLabel = planLabel
     }
 }
 
@@ -628,4 +631,17 @@ public struct AgentBurnGoal: Codable, Sendable, Equatable {
     public let unit: String
     public let target: Double
     public init(unit: String, target: Double) { self.unit = unit; self.target = target }
+}
+
+extension AgentSnapshot {
+    /// Quota metadata can contain vendor-provided text. Keep known credential
+    /// shapes and control characters outside the serialized snapshot.
+    static func publicQuotaText(_ value: String?) -> String? {
+        let credential = #"(?i)\b(?:bearer|cookie|authorization|sk[-_]|gh[pousr]_|github_pat_|eyJ[a-z0-9_-]+\.)"#
+            + #"|[a-z0-9_+/=]{40,}"#
+        guard let value, !value.isEmpty, value.utf8.count <= 160,
+              value.range(of: credential, options: .regularExpression) == nil,
+              value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return value
+    }
 }

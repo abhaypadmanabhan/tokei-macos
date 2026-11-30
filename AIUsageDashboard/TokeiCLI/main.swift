@@ -24,6 +24,7 @@ func printUsage(to handle: FileHandle = .standardOutput) {
 
     USAGE:
       tokei status [--json]   Print the current usage snapshot (table, or raw JSON)
+      tokei limits --json     Print the versioned quota limits export
       tokei guard [--provider P] [--min-headroom N]  Exit 0 when fresh headroom meets N (default 15)
       tokei route [--json] [--for <agent>]  Rank flat-rate plans for the next task
       tokei burn              Show expiring plan windows, today's goal and streak
@@ -55,6 +56,8 @@ switch arguments.first {
 case "status":
     let wantsJSON = arguments.dropFirst().contains("--json")
     exit(StatusCommand.run(json: wantsJSON))
+case "limits":
+    exit(LimitsCommand.run(arguments: Array(arguments.dropFirst())))
 case "guard":
     exit(GuardCommand.run(arguments: Array(arguments.dropFirst())))
 case "route":
