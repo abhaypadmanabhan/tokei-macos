@@ -77,7 +77,9 @@ final class ShareCardModelTests: XCTestCase {
     func testCardHasNoAccountIdentifiers() {
         let card = ShareCardModel(snapshot: snapshotWithAccounts(), calendar: utc)
         let fields = Mirror(reflecting: card).children.compactMap(\.label)
-        XCTAssertEqual(Set(fields), ["weekValueUSD", "weekTokens", "monthMultiple", "tier", "streakDays", "topAgent", "weekOf"],
+        // Privacy review (#80): `weekCacheReads` is one aggregate count, no account or path.
+        XCTAssertEqual(Set(fields), ["weekValueUSD", "weekTokens", "weekCacheReads", "monthMultiple", "tier",
+                                     "streakDays", "topAgent", "weekOf"],
                        "a new field on the card needs a privacy review and this test updated")
         for value in Mirror(reflecting: card).children.map(\.value) {
             XCTAssertFalse(value is String, "the card stores no free text that could hold a label")

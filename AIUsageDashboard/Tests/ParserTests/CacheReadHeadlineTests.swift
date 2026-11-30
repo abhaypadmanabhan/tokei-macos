@@ -171,4 +171,57 @@ final class CacheReadHeadlineTests: XCTestCase {
         let decoded = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(snapshot))
         XCTAssertEqual(decoded.dailyCacheReadTotals, [day: 42])
     }
+
+    /// Review round 1: Burn's today and weekly leaderboard carry cache reads apart from the
+    /// headline tokens, and the dollar value still prices them.
+    func testBurnCarriesCacheReadsApartFromHeadline() throws {
+        let fixture = BurnFixtures()
+        let usage = TokenUsage(inputTokens: 1_000, cacheReadTokens: 50_000, confidence: .localParsed)
+        let snapshot = ProviderSnapshot(
+            providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            todayUsage: usage, weekUsage: usage, lastSyncedAt: fixture.now,
+            dailyTotals: [fixture.day(0): 1_000], dailyModelUsage: [fixture.day(0): ["test-model": usage]]
+        )
+        let burn = fixture.evaluate([snapshot]).snapshot
+        XCTAssertEqual(burn.today.tokens, 1_000)
+        XCTAssertEqual(burn.today.cacheReadTokens, 50_000)
+        XCTAssertEqual(burn.leaderboard.first?.tokens, 1_000)
+        XCTAssertEqual(burn.leaderboard.first?.cacheReadTokens, 50_000)
+        XCTAssertEqual(try XCTUnwrap(burn.today.valueUSD), (1_000 * 1 + 50_000 * 0.1) / 1_000_000, accuracy: 1e-12)
+
+        let card = ShareCardModel(snapshot: burn, calendar: fixture.calendar)
+        XCTAssertEqual(card.weekTokens, 1_000)
+        XCTAssertEqual(card.cacheReadLine, "+ \(TokenFormatter.format(50_000)) cache reads")
+        XCTAssertTrue(card.lines(calendar: fixture.calendar).contains(try XCTUnwrap(card.cacheReadLine)))
+    }
+
+    /// Review round 1: a snapshot saved before #80 (day and hour totals with cache reads, no
+    /// marker) loads with headline day totals, its cache reads moved apart, the unsplittable
+    /// hours dropped until the next refresh, and the same month-to-date all-kind count.
+    func testSnapshotSavedBeforeUpgradeLoadsHeadlineChartTotals() throws {
+        let day = utc.startOfDay(for: now)
+        let usage = TokenUsage(inputTokens: 100, outputTokens: 0, cacheReadTokens: 1_000,
+                               cacheCreationTokens: 0, confidence: .localParsed)
+        let legacy = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+            todayUsage: usage, weekUsage: usage, monthUsage: usage,
+            dailyTotals: [day: 1_100], hourlyTotals: [day: 1_100],
+            dailyModelUsage: [day: ["claude-sonnet-4-6": usage]]
+        )
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        json.removeValue(forKey: "headlineExcludesCacheReads")
+        let legacyData = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(ProviderSnapshot.self, from: legacyData)
+        XCTAssertEqual(decoded.dailyTotals, [day: 100])
+        XCTAssertEqual(decoded.dailyCacheReadTotals, [day: 1_000])
+        XCTAssertNil(decoded.hourlyTotals)
+        let month = try XCTUnwrap(utc.dateInterval(of: .month, for: now))
+        XCTAssertEqual(UsageAnalytics.monthToDateAllTokens(decoded, month: month, now: now), 1_100)
+
+        // A snapshot saved after #80 is read back untouched.
+        let current = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(legacy))
+        XCTAssertEqual(current.dailyTotals, [day: 1_100])
+        XCTAssertEqual(current.hourlyTotals, [day: 1_100])
+        XCTAssertNil(current.dailyCacheReadTotals)
+    }
 }

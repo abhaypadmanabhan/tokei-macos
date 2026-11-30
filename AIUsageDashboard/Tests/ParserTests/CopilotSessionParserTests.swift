@@ -285,6 +285,18 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(parsed.lifetime.totalTokens, 80)
     }
 
+    /// Review round 1 (#80): a same-day reclassification must lower that day's history to
+    /// the headline, not leave the pre-correction count behind.
+    func testSameDayCacheReclassificationMatchesHeadlineInHistory() async throws {
+        let first = shutdown("2026-10-28T08:00:00Z", input: 100, output: 0)
+        let reclassified = shutdown("2026-10-28T10:00:00Z", input: 100, output: 0,
+                                    components: ["cacheReadTokens": 20])
+        try write([first, reclassified].joined(separator: "\n"))
+        let parsed = await parser().parse()
+        XCTAssertEqual(parsed.today.totalTokens, 80)
+        XCTAssertEqual(parsed.dailyTotals.values.reduce(0, +), 80, "\(parsed.dailyTotals)")
+    }
+
     private func shutdown(_ timestamp: String, input: Int, output: Int,
                           components: [String: Int] = [:]) -> String {
         var usage = components

@@ -110,6 +110,8 @@ extension ProviderSnapshot: Codable {
         case accounts
         case headlineAccountID
         case dailyCacheReadTotals
+        /// Written as `true` since issue #80: day and hour totals hold the headline only.
+        case headlineExcludesCacheReads
     }
 
     public init(from decoder: Decoder) throws {
@@ -125,8 +127,6 @@ extension ProviderSnapshot: Codable {
         costUsage = try container.decodeIfPresent(CostUsage.self, forKey: .costUsage)
         warnings = try container.decode([ProviderWarning].self, forKey: .warnings)
         lastSyncedAt = try container.decodeIfPresent(Date.self, forKey: .lastSyncedAt)
-        dailyTotals = try container.decodeIfPresent([Date: Int].self, forKey: .dailyTotals)
-        hourlyTotals = try container.decodeIfPresent([Date: Int].self, forKey: .hourlyTotals)
         dailyModelUsage = try container.decodeIfPresent(
             [Date: [String: TokenUsage]].self,
             forKey: .dailyModelUsage
@@ -134,7 +134,40 @@ extension ProviderSnapshot: Codable {
         // Absent in snapshots written before multi-account support — decodes as nil.
         accounts = try container.decodeIfPresent([ProviderAccountUsage].self, forKey: .accounts)
         headlineAccountID = try container.decodeIfPresent(String.self, forKey: .headlineAccountID)
-        dailyCacheReadTotals = try container.decodeIfPresent([Date: Int].self, forKey: .dailyCacheReadTotals)
+        let daily = try container.decodeIfPresent([Date: Int].self, forKey: .dailyTotals)
+        let hourly = try container.decodeIfPresent([Date: Int].self, forKey: .hourlyTotals)
+        let cacheReads = try container.decodeIfPresent([Date: Int].self, forKey: .dailyCacheReadTotals)
+        let marked = try container.decodeIfPresent(Bool.self, forKey: .headlineExcludesCacheReads) == true
+        let sawCacheReads = [todayUsage, weekUsage, monthUsage, lifetimeUsage]
+            .contains { ($0?.cacheReadTokens ?? 0) > 0 }
+        if marked || !sawCacheReads {
+            dailyTotals = daily
+            hourlyTotals = hourly
+            dailyCacheReadTotals = cacheReads
+        } else {
+            // Saved before issue #80: the totals still hold cache reads. Hours cannot be
+            // split, so they wait for the next refresh.
+            let moved = Self.movingCacheReads(outOf: daily, models: dailyModelUsage)
+            dailyTotals = moved.headline
+            hourlyTotals = nil
+            dailyCacheReadTotals = moved.cacheReads.isEmpty ? cacheReads : moved.cacheReads
+        }
+    }
+
+    /// Each day's known cache reads (from its per-model detail) move out of an old all-kind
+    /// day total, so charts show the headline and month-to-date dollars stay the same.
+    private static func movingCacheReads(
+        outOf daily: [Date: Int]?, models: [Date: [String: TokenUsage]]?
+    ) -> (headline: [Date: Int]?, cacheReads: [Date: Int]) {
+        var headline = daily
+        var moved: [Date: Int] = [:]
+        for (day, dayModels) in models ?? [:] {
+            let reads = dayModels.values.reduce(0) { TokenArithmetic.adding($0, max(0, $1.cacheReadTokens ?? 0)) }
+            guard reads > 0, let total = headline?[day] else { continue }
+            headline?[day] = max(0, total - reads)
+            moved[day] = reads
+        }
+        return (headline, moved)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -158,6 +191,7 @@ extension ProviderSnapshot: Codable {
         try container.encodeIfPresent(accounts, forKey: .accounts)
         try container.encodeIfPresent(headlineAccountID, forKey: .headlineAccountID)
         try container.encodeSortedDates(dailyCacheReadTotals, forKey: .dailyCacheReadTotals)
+        try container.encode(true, forKey: .headlineExcludesCacheReads)
     }
 }
 

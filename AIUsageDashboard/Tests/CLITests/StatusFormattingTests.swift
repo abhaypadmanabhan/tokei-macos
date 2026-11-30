@@ -163,8 +163,26 @@ final class StatusFormattingTests: XCTestCase {
       .filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("tokens ") }
     XCTAssertFalse(tokenRows.isEmpty, output)
     XCTAssertTrue(tokenRows.allSatisfy { $0.contains("tok today") }, "\(tokenRows)")
-    XCTAssertEqual(StatusFormatting.cacheReadNote(9_000), " · 9000 cache reads")
-    XCTAssertEqual(StatusFormatting.cacheReadNote(nil), "")
+  }
+
+  /// Review round 1 (#80): the real `tokei status` output names cache reads apart from the
+  /// headline, both for a provider with quota windows and for one without.
+  func testStatusOutputShowsCacheReadsApartFromHeadline() throws {
+    let now = Date()
+    let window = AgentWindow(type: "weekly", usedPercent: 40, resetsAt: now.addingTimeInterval(3_600),
+                             confidence: "official", source: "fixture", observedAt: now)
+    let withWindows = AgentProvider(id: "claude_code", displayName: "Claude Code", windows: [window],
+                                    tokensToday: 3_500, lastUpdated: now, cacheReadTokensToday: 100_000)
+    let noWindows = AgentProvider(id: "cursor", displayName: "Cursor", windows: [], tokensToday: 700,
+                                  lastUpdated: now, cacheReadTokensToday: 9_000)
+    let snapshot = AgentSnapshot(generatedAt: now, providers: [withWindows, noWindows],
+                                 aggregateUtilizationPercent: nil, recommendation: nil)
+    let output = try ReviewCLIProbe.run(["status"], snapshot: snapshot).text
+    let claudeTokens = try line(containing: "3500 tok today", in: output)
+    XCTAssertTrue(claudeTokens.contains("100000 cache reads"), claudeTokens)
+    let cursorRow = try line(containing: "700 tok today", in: output)
+    XCTAssertTrue(cursorRow.contains("9000 cache reads"), cursorRow)
+    XCTAssertFalse(output.contains("103500"), "cache reads never fold into the headline")
   }
 
   /// ...and it is not the routing target. The engine (tested in `AgentTests`) is what

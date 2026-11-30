@@ -9,6 +9,8 @@ struct ShareCardModel: Equatable {
     /// providers only); `nil` when nothing was priced.
     let weekValueUSD: Double?
     let weekTokens: Int
+    /// This week's cache reads, never folded into `weekTokens` (issue #80).
+    let weekCacheReads: Int
     let monthMultiple: Double?
     let tier: MaxxerTier?
     let streakDays: Int
@@ -21,6 +23,7 @@ struct ShareCardModel: Equatable {
         let priced = burned.compactMap(\.valueUSD)
         weekValueUSD = priced.isEmpty ? nil : priced.reduce(0, +)
         weekTokens = burned.map(\.tokens).reduce(0, +)
+        weekCacheReads = burned.map(\.cacheReadTokens).reduce(0, +)
         monthMultiple = snapshot.monthValueMultiple
         tier = snapshot.tier
         streakDays = snapshot.streak.current
@@ -56,6 +59,11 @@ struct ShareCardModel: Equatable {
 
     var tokensLine: String { "\(TokenFormatter.format(weekTokens)) tokens" }
 
+    /// "+ 41.2M cache reads"; `nil` when the week had none.
+    var cacheReadLine: String? {
+        weekCacheReads > 0 ? "+ \(TokenFormatter.format(weekCacheReads)) cache reads" : nil
+    }
+
     func dateLine(calendar: Calendar = .current) -> String {
         "Week of \(BurnCopy.shortDate(weekOf, calendar: calendar))"
     }
@@ -65,7 +73,7 @@ struct ShareCardModel: Equatable {
     /// Every string the card draws, in order. The privacy test reads this.
     func lines(calendar: Calendar = .current) -> [String] {
         [headline, headlineCaption, multipleLine, tierLine, streakLine, topAgentLine,
-         weekValueUSD == nil ? nil : tokensLine, dateLine(calendar: calendar), Self.footer]
+         weekValueUSD == nil ? nil : tokensLine, cacheReadLine, dateLine(calendar: calendar), Self.footer]
             .compactMap { $0 }
     }
 

@@ -35,6 +35,13 @@ extension OverviewView {
         return visibleProviders.filter { (tokens[$0] ?? 0) > 0 }
     }
 
+    /// Cost lens: also keeps an agent whose only priced usage in the range is cache reads,
+    /// which the headline count leaves out (issue #80).
+    func costActiveInRange(_ cost: CostSummary) -> [ProviderID] {
+        let active = Set(activeInRange)
+        return visibleProviders.filter { active.contains($0) || cost.providers[$0] != nil }
+    }
+
     /// Visible providers with no tokens in the range. They collapse into one quiet line
     /// (each name still opens its drill-in) instead of a row of 0 and — tiles.
     var quietInRange: [ProviderID] {
@@ -65,7 +72,7 @@ extension OverviewView {
     /// One tile per agent with tokens in the range, in the Cost lens: the range's API
     /// estimate, a provider-reported all-time figure, or "no price data", never $0.
     func costAgentModels(_ cost: CostSummary) -> [AgentCellModel] {
-        activeInRange.map { id in
+        costActiveInRange(cost).map { id in
             let stat: String
             let caption: String?
             switch cost.providers[id] ?? .noPriceData {
