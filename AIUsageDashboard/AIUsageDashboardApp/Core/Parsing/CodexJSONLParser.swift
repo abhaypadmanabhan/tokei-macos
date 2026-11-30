@@ -326,23 +326,30 @@ public actor CodexJSONLParser {
             aggregate.dailyUsage[day] ?? UsageWindows.emptyUsage(.localParsed)
         ).merging(deltaUsage, overflowed: &aggregate.arithmeticOverflowed)
         accumulateModelUsage(deltaUsage, day: day, into: &aggregate)
+        // Codex's reported total counts cached input; the day and hour counts are headline
+        // counts, so take the cache reads back out (issue #80).
+        let headlineTokens = max(0, TokenArithmetic.subtracting(
+            deltaReportedTotalTokens,
+            deltaUsage.cacheReadTokens ?? 0,
+            overflowed: &aggregate.arithmeticOverflowed
+        ))
         aggregate.dailyReportedTotals[day] = TokenArithmetic.adding(
             aggregate.dailyReportedTotals[day, default: 0],
-            deltaReportedTotalTokens,
+            headlineTokens,
             overflowed: &aggregate.arithmeticOverflowed
         )
 
-        guard deltaReportedTotalTokens > 0,
+        guard headlineTokens > 0,
               let hour = UsageWindows.hourStart(for: timestamp, calendar: calendar) else { return }
         aggregate.hourlyTotals[hour] = TokenArithmetic.adding(
             aggregate.hourlyTotals[hour, default: 0],
-            deltaReportedTotalTokens,
+            headlineTokens,
             overflowed: &aggregate.arithmeticOverflowed
         )
     }
 
     private func accumulateLifetimeModelUsage(_ usage: TokenUsage, into aggregate: inout FileAggregate) {
-        guard (usage.totalTokens ?? 0) > 0 else { return }
+        guard (usage.allTokensIncludingCacheReads ?? 0) > 0 else { return }
         let model = aggregate.currentModel + aggregate.currentTier
         aggregate.lifetimeModelUsage[model] = (
             aggregate.lifetimeModelUsage[model] ?? UsageWindows.emptyUsage(.localParsed)
@@ -350,7 +357,7 @@ public actor CodexJSONLParser {
     }
 
     private func accumulateModelUsage(_ usage: TokenUsage, day: Date, into aggregate: inout FileAggregate) {
-        guard (usage.totalTokens ?? 0) > 0 else { return }
+        guard (usage.allTokensIncludingCacheReads ?? 0) > 0 else { return }
         let model = aggregate.currentModel + aggregate.currentTier
         let previous = aggregate.dailyModelUsage[day]?[model] ?? UsageWindows.emptyUsage(.localParsed)
         aggregate.dailyModelUsage[day, default: [:]][model] = previous.merging(

@@ -86,12 +86,24 @@ public struct TokenUsage: Sendable {
     /// bucket: `totalTokens` does not add it. `nil` when the source does not split TTLs.
     public let cacheCreation1hTokens: Int?
     public let reasoningTokens: Int?
+    /// The headline count every surface shows: input + output + cache writes + reasoning.
+    /// Cache reads are excluded: they re-read context already counted once and can be 50x
+    /// the new work (issue #80). Read them from `cacheReadTokens`. `nil` only when every
+    /// field is `nil`, so a usage holding only cache reads is known-zero, not unavailable.
     public var totalTokens: Int? {
-        var overflowed = false
-        return totalTokens(overflowed: &overflowed)
+        let headline: [Int?] = [inputTokens, outputTokens, cacheCreationTokens, reasoningTokens]
+        if headline.allSatisfy({ $0 == nil }), cacheReadTokens == nil { return nil }
+        return TokenArithmetic.sum(headline.compactMap { $0 })
     }
 
-    func totalTokens(overflowed: inout Bool) -> Int? {
+    /// Every token kind including cache reads. Only for activity and overflow checks
+    /// ("did anything happen", "is this priceable"); never shown as a headline.
+    public var allTokensIncludingCacheReads: Int? {
+        var overflowed = false
+        return allTokensIncludingCacheReads(overflowed: &overflowed)
+    }
+
+    func allTokensIncludingCacheReads(overflowed: inout Bool) -> Int? {
         let all: [Int?] = [inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens]
         if all.allSatisfy({ $0 == nil }) { return nil }
         return TokenArithmetic.sum(all.compactMap { $0 }, overflowed: &overflowed)
@@ -157,7 +169,7 @@ public struct TokenUsage: Sendable {
             ),
             confidence: minConfidence(confidence, other.confidence)
         )
-        _ = merged.totalTokens(overflowed: &overflowed)
+        _ = merged.allTokensIncludingCacheReads(overflowed: &overflowed)
         return merged
     }
 
@@ -190,7 +202,7 @@ enum UsageAggregation {
             cacheCreationTokens: total(\.cacheCreationTokens),
             cacheCreation1hTokens: total(\.cacheCreation1hTokens),
             reasoningTokens: total(\.reasoningTokens),
-            confidence: usages.first { $0.totalTokens != nil }?.confidence ?? .unavailable
+            confidence: usages.first { $0.allTokensIncludingCacheReads != nil }?.confidence ?? .unavailable
         )
     }
 

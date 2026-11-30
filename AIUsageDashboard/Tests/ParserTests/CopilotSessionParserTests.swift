@@ -115,7 +115,7 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(models["gpt-6.1-sol"]?.reasoningTokens, 10)
         // 50 total prompt tokens contain 20 cache reads and 5 writes.
         XCTAssertEqual(models["unpriced-model"]?.inputTokens, 25)
-        XCTAssertEqual(models["unpriced-model"]?.totalTokens, 50)
+        XCTAssertEqual(models["unpriced-model"]?.totalTokens, 30)
     }
 
     func testProviderPricesCLIModelAndPublishesLocalDailyUsage() async throws {
@@ -156,7 +156,7 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(result.lifetime.cacheCreationTokens, 10)
         XCTAssertEqual(result.lifetime.outputTokens, 15)
         XCTAssertEqual(result.lifetime.reasoningTokens, 15)
-        XCTAssertEqual(result.lifetime.totalTokens, 130)
+        XCTAssertEqual(result.lifetime.totalTokens, 110)
         XCTAssertEqual(result.today.totalTokens, 0)
     }
 

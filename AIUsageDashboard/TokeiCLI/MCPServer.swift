@@ -341,7 +341,8 @@ private extension MCPServer {
                 let age = window.observedAt.map { ", observed \(AgentSnapshot.compactDuration(max(0, reader.now().timeIntervalSince($0)))) ago" } ?? ", reading age unknown"
                 return "\(window.label ?? window.type) \(String(format: "%.0f", window.usedPercent))% used (\(window.confidence)\(age))"
             }.joined(separator: "; ")
-            let tokens = provider.tokensToday.map { "; \($0) tokens today" } ?? ""
+            let cacheReads = provider.cacheReadTokensToday.flatMap { $0 > 0 ? " (+\($0) cache reads)" : nil } ?? ""
+            let tokens = provider.tokensToday.map { "; \($0) tokens today\(cacheReads)" } ?? ""
             return ProviderSummary(id: provider.id,
                                    summary: "\(provider.displayName): \(windows.isEmpty ? "quota unavailable" : windows)\(tokens)")
         }

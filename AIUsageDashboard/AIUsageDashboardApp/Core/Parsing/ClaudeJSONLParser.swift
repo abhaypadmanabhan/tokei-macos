@@ -210,7 +210,7 @@ public actor ClaudeJSONLParser {
             multiplier: multiplier,
             overflowed: &aggregate.arithmeticOverflowed
         )
-        if adjustedDay.totalTokens == 0 {
+        if adjustedDay.allTokensIncludingCacheReads == 0 {
             aggregate.dailyUsage.removeValue(forKey: day)
         } else {
             aggregate.dailyUsage[day] = adjustedDay
@@ -219,9 +219,9 @@ public actor ClaudeJSONLParser {
         accumulateModelUsage(record, day: day, multiplier: multiplier, into: &aggregate)
 
         guard let hour = record.hour ?? UsageWindows.hourStart(for: timestamp, calendar: calendar),
-              record.totalTokens > 0 else { return }
+              record.headlineTokens > 0 else { return }
         let contribution = TokenArithmetic.multiplied(
-            record.totalTokens,
+            record.headlineTokens,
             by: multiplier,
             overflowed: &aggregate.arithmeticOverflowed
         )

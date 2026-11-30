@@ -17,7 +17,7 @@ extension UsageAnalytics {
                 let models = UsageAggregation.sumModels(days.compactMap { date, models in
                     date >= month.start && date <= now ? models : nil
                 })
-                let active = models.filter { ($0.value.totalTokens ?? 0) > 0 }
+                let active = models.filter { ($0.value.allTokensIncludingCacheReads ?? 0) > 0 }
                 let priced = active.sorted { $0.key < $1.key }.compactMap { pricing.cost(model: $0.key, tokens: $0.value) }
                 amount = active.isEmpty ? 0 : (priced.isEmpty ? nil : priced.reduce(0, +))
             } else {

@@ -204,7 +204,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         Task { [pricing] in await pricing.refreshIfStale() }
         var amounts: [Double] = []
         var hasUnpricedTokens = false
-        for (model, tokens) in models where (tokens.totalTokens ?? 0) > 0 {
+        for (model, tokens) in models where (tokens.allTokensIncludingCacheReads ?? 0) > 0 {
             if let amount = await pricing.cost(model: model, tokens: tokens) {
                 amounts.append(amount)
             } else {

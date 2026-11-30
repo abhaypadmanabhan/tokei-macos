@@ -42,12 +42,12 @@ final class OpencodeStoreParserTests: XCTestCase {
         XCTAssertEqual(usage.lifetime.cacheReadTokens, 24_492)
         XCTAssertEqual(usage.lifetime.cacheCreationTokens, 18)
         XCTAssertEqual(usage.lifetime.reasoningTokens, 5)
-        XCTAssertEqual(usage.lifetime.totalTokens, 24_890)
-        XCTAssertEqual(usage.today.totalTokens, 24_463)
-        XCTAssertEqual(usage.week.totalTokens, 24_890)
-        XCTAssertEqual(usage.month.totalTokens, 24_890)
-        XCTAssertEqual(usage.dailyTotals[date("2026-01-22")], 24_463)
-        XCTAssertEqual(usage.dailyTotals[date("2026-01-19")], 427)
+        XCTAssertEqual(usage.lifetime.totalTokens, 398)
+        XCTAssertEqual(usage.today.totalTokens, 271)
+        XCTAssertEqual(usage.week.totalTokens, 398)
+        XCTAssertEqual(usage.month.totalTokens, 398)
+        XCTAssertEqual(usage.dailyTotals[date("2026-01-22")], 271)
+        XCTAssertEqual(usage.dailyTotals[date("2026-01-19")], 127)
         XCTAssertEqual(usage.totalCost, 0.07, accuracy: 0.0001)
     }
 
@@ -75,8 +75,8 @@ final class OpencodeStoreParserTests: XCTestCase {
         XCTAssertEqual(usage.lifetime.outputTokens, 8)
         XCTAssertEqual(usage.lifetime.cacheReadTokens, 30)
         XCTAssertEqual(usage.lifetime.cacheCreationTokens, 4)
-        XCTAssertEqual(usage.lifetime.totalTokens, 54)
-        XCTAssertEqual(usage.dailyTotals[date("2026-01-22")], 54)
+        XCTAssertEqual(usage.lifetime.totalTokens, 24)
+        XCTAssertEqual(usage.dailyTotals[date("2026-01-22")], 24)
         XCTAssertEqual(usage.totalCost, 0.02, accuracy: 0.0001)
     }
 
@@ -193,7 +193,7 @@ final class OpencodeStoreParserTests: XCTestCase {
             last = await parser.parse(rootDirectory: root)
         }
 
-        XCTAssertEqual(last?.lifetime.totalTokens, 24_463)
+        XCTAssertEqual(last?.lifetime.totalTokens, 271)
         XCTAssertEqual(fileManager.opencodeSnapshotCount, 1)
     }
 

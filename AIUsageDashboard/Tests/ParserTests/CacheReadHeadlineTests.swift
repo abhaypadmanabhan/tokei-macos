@@ -1,0 +1,105 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+/// Issue #80: the headline token count excludes cache reads, which sit in their own field.
+/// Cost and value keep pricing every kind, so the same day is worth the same dollars.
+final class CacheReadHeadlineTests: XCTestCase {
+    private var tempDirectory: URL!
+    private var utc: Calendar!
+    private let now = ISO8601DateFormatter().date(from: "2026-07-06T12:00:00Z")!
+
+    override func setUp() {
+        super.setUp()
+        tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+        utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: tempDirectory)
+        super.tearDown()
+    }
+
+    /// A day of mostly cache reads, as a long Claude Code session produces: 3,500 tokens of
+    /// new work and 100,000 re-read from cache.
+    private func parseMostlyCacheReadDay() async throws -> ClaudeJSONLParser.AggregateUsage {
+        let lines = [
+            ClaudeFixtures.usageLine(id: "msg_a", input: 600, output: 300, cache: (read: 60_000, creation: 1_500),
+                                     timestamp: "2026-07-06T09:00:00.000Z"),
+            ClaudeFixtures.usageLine(id: "msg_b", input: 400, output: 200, cache: (read: 40_000, creation: 500),
+                                     timestamp: "2026-07-06T09:30:00.000Z")
+        ]
+        let url = tempDirectory.appendingPathComponent("cache-heavy.jsonl")
+        try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        let fixedNow = now
+        let parser = ClaudeJSONLParser(calendar: utc, now: { fixedNow })
+        return await parser.parse(logSources: [LogSource(providerID: .claudeCode, url: url, sessionID: "s")])
+    }
+
+    func testHeadlineExcludesCacheReadsOnEverySurfaceCount() async throws {
+        let usage = try await parseMostlyCacheReadDay()
+        let day = utc.startOfDay(for: now)
+        let hour = ISO8601DateFormatter().date(from: "2026-07-06T09:00:00Z")!
+
+        XCTAssertEqual(usage.today.totalTokens, 3_500, "headline is input + output + cache writes")
+        XCTAssertEqual(usage.today.cacheReadTokens, 100_000, "cache reads kept on their own")
+        XCTAssertEqual(usage.today.allTokensIncludingCacheReads, 103_500)
+        XCTAssertEqual(usage.dailyTotals[day], 3_500, "Burn tab and chart day counts use the headline")
+        XCTAssertEqual(usage.hourlyTotals?[hour], 3_500, "hour buckets use the headline")
+    }
+
+    func testSameDayKeepsSameDollarValue() async throws {
+        let usage = try await parseMostlyCacheReadDay()
+        let day = utc.startOfDay(for: now)
+        let pricing = PricingEngine()
+        // Priced kind by kind from the seed rate for claude-sonnet-4-6 ($/M):
+        // input 3.00, cache read 0.30, cache write 3.75, output 15.00.
+        let expected = (1_000 * 3.00 + 100_000 * 0.30 + 2_000 * 3.75 + 500 * 15.00) / 1_000_000
+        let models = try XCTUnwrap(usage.dailyModelUsage[day])
+        let modelUsage = try XCTUnwrap(models.values.first)
+        let cost = try XCTUnwrap(pricing.cost(model: "claude-sonnet-4-6", tokens: modelUsage))
+        XCTAssertEqual(cost, expected, accuracy: 1e-12, "cache reads are still priced")
+
+        let snapshot = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+            todayUsage: usage.today, weekUsage: usage.week,
+            dailyTotals: usage.dailyTotals,
+            dailyModelUsage: [day: ["claude-sonnet-4-6": modelUsage]]
+        )
+        let days = UsageAnalytics.costDays(for: snapshot, pricing: pricing, calendar: utc, today: now)
+        XCTAssertEqual(try XCTUnwrap(days[day]).usd, expected, accuracy: 1e-12)
+        XCTAssertEqual(days[day]?.unpricedTokens, 0, "headline day total matches the model breakdown")
+    }
+
+    func testCacheReadOnlyUsageIsKnownZeroNotUnavailable() {
+        let usage = TokenUsage(cacheReadTokens: 5_000, confidence: .localParsed)
+        XCTAssertEqual(usage.totalTokens, 0)
+        XCTAssertEqual(usage.allTokensIncludingCacheReads, 5_000)
+        XCTAssertNil(TokenUsage(confidence: .unavailable).totalTokens)
+    }
+
+    func testCursorEventHeadlineExcludesCacheReads() {
+        let event = CursorUsageEvent(date: now, model: "m", inputTokens: 10, cacheWriteTokens: 20,
+                                     cacheReadTokens: 9_000, outputTokens: 30, cost: 0)
+        XCTAssertEqual(event.totalTokens, 60)
+    }
+
+    func testAgentSnapshotCarriesCacheReadsOnTheirOwnField() throws {
+        let today = TokenUsage(inputTokens: 1_000, outputTokens: 500, cacheReadTokens: 100_000,
+                               cacheCreationTokens: 2_000, confidence: .localParsed)
+        let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
+                                        authStatus: .authenticated, todayUsage: today, weekUsage: today)
+        let agent = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let row = try XCTUnwrap(agent.providers.first)
+        XCTAssertEqual(row.tokensToday, 3_500)
+        XCTAssertEqual(row.cacheReadTokensToday, 100_000)
+
+        let json = String(decoding: try JSONEncoder().encode(agent), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"cacheReadTokensToday\":100000"))
+        let decoded = try JSONDecoder().decode(AgentProvider.self, from: Data(
+            #"{"id":"x","displayName":"X","windows":[],"tokensToday":5}"#.utf8))
+        XCTAssertNil(decoded.cacheReadTokensToday, "older snapshots without the field still decode")
+    }
+}

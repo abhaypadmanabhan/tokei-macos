@@ -177,12 +177,12 @@ final class CodexJSONLParserTests: XCTestCase {
         XCTAssertEqual(usage.lifetime.outputTokens, 40)
         XCTAssertEqual(usage.lifetime.cacheReadTokens, 25)
         XCTAssertEqual(usage.lifetime.reasoningTokens, 10)
-        XCTAssertEqual(usage.lifetime.totalTokens, 200)
+        XCTAssertEqual(usage.lifetime.totalTokens, 175)
         XCTAssertEqual(usage.deltaReportedTotalTokens, 200)
         XCTAssertEqual(usage.finalReportedTotalTokens, 200)
-        XCTAssertEqual(usage.today.totalTokens, 200)
-        XCTAssertEqual(usage.week.totalTokens, 200)
-        XCTAssertEqual(usage.month.totalTokens, 200)
+        XCTAssertEqual(usage.today.totalTokens, 175)
+        XCTAssertEqual(usage.week.totalTokens, 175)
+        XCTAssertEqual(usage.month.totalTokens, 175)
     }
 
     func testSkipsNonTokenCountLines() async {
@@ -530,7 +530,7 @@ final class CodexJSONLParserTests: XCTestCase {
         let url = writeFixture(content, named: "malformed.jsonl")
         let usage = await makeParser().parse(logSources: [makeSource(url: url)])
 
-        XCTAssertEqual(usage.lifetime.totalTokens, 200)
+        XCTAssertEqual(usage.lifetime.totalTokens, 175)
         XCTAssertEqual(usage.warnings.count, 1)
         XCTAssertTrue(usage.warnings[0].message.contains("malformed"))
         XCTAssertEqual(usage.warnings[0].level, .warning)

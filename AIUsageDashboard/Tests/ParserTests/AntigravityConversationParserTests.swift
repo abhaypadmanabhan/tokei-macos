@@ -74,9 +74,9 @@ final class AntigravityConversationParserTests: XCTestCase {
         XCTAssertEqual(result.lifetime.cacheReadTokens, 200)
         XCTAssertEqual(result.lifetime.outputTokens, 30)
         XCTAssertEqual(result.lifetime.reasoningTokens, 10)
-        XCTAssertEqual(result.dailyModelUsage.values.first?["gemini-3.5-flash"]?.totalTokens, 390)
+        XCTAssertEqual(result.dailyModelUsage.values.first?["gemini-3.5-flash"]?.totalTokens, 190)
         XCTAssertTrue(result.warnings.isEmpty)
-        for usage in [result.today, result.week, result.month] { XCTAssertEqual(usage.totalTokens, 390) }
+        for usage in [result.today, result.week, result.month] { XCTAssertEqual(usage.totalTokens, 190) }
     }
 
     func testRetriesCountOnceAndCorruptDatabaseMakesScanPartial() async throws {

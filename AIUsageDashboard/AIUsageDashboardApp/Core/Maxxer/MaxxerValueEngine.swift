@@ -70,8 +70,8 @@ public enum MaxxerValueEngine {
             day >= month.start && day <= now ? models : nil
         })
         return models.compactMap { model, tokens in
-            guard let total = tokens.totalTokens, total > 0 else { return nil }
-            return MaxxerModelValue(model: model, totalTokens: total,
+            guard let all = tokens.allTokensIncludingCacheReads, all > 0 else { return nil }
+            return MaxxerModelValue(model: model, totalTokens: tokens.totalTokens ?? 0,
                                     apiEquivalentUSD: pricing.cost(model: model, tokens: tokens))
         }.sorted { lhs, rhs in
             switch (lhs.apiEquivalentUSD, rhs.apiEquivalentUSD) {

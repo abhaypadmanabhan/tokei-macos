@@ -86,7 +86,13 @@ enum StatusFormatting {
     }
 
     private static func tokensNote(_ provider: AgentProvider) -> String {
-        noQuotaNote(tokensToday: provider.tokensToday)
+        noQuotaNote(tokensToday: provider.tokensToday) + cacheReadNote(provider.cacheReadTokensToday)
+    }
+
+    /// Cache reads sit on their own, never folded into the headline count (issue #80).
+    static func cacheReadNote(_ cacheReads: Int?) -> String {
+        guard let cacheReads, cacheReads > 0 else { return "" }
+        return " · \(cacheReads) cache reads"
     }
 
     /// D7: text status must expose the same account breakdown as JSON/MCP. Account

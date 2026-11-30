@@ -200,7 +200,8 @@ fixture data, not a claim about the current machine.
 | `providers[].id` | Stable provider ID such as `claude_code` or `codex`. |
 | `displayName` | Human provider name. |
 | `windows` | The provider headline account's public windows, or the provider windows when no account breakdown exists. |
-| `tokensToday` | Provider total; for multi-account providers this is the sum. |
+| `tokensToday` | Tokens of new work today: input + output + cache writes + reasoning. Cache reads are **not** included (since issue #80; before, they were, and could make this 50x larger). For multi-account providers this is the sum. |
+| `cacheReadTokensToday` | Cache-read tokens today, kept apart from `tokensToday`. Optional and additive: absent when unknown or from older apps. |
 | `lastUpdated` | When that provider last synchronized. |
 | `accounts` | Optional per-account rows. Providers without an account adapter omit it rather than emit an invented account. |
 | `headlineAccountID` | Stable `accountID` whose trusted quota produced the provider headline. |
@@ -213,7 +214,7 @@ fixture data, not a claim about the current machine.
 | `accountID` | Opaque provider-scoped identity. Stable across machines when the adapter knows the provider identity; a `:local:` fallback is machine/path scoped. |
 | `label` | Human label such as `default` or `account-1`; never use it as identity. |
 | `windows` | This account's public quota windows. Empty means no computable window, not 0% use. |
-| `tokensToday` | Tokens attributed to this account today, when derivable. |
+| `tokensToday` | Tokens of new work attributed to this account today (cache reads excluded, as at provider level), when derivable. |
 | `selector.env` | Allowlisted literal process environment map: one `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. It may be absent. |
 | `quota.status` | Bounded account state described below. |
 | `quota.usedPercent` | Peak applicable window, even when an untrusted reading makes the decision unknown. |

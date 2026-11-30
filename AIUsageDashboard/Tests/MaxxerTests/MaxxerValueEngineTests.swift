@@ -198,7 +198,7 @@ final class MaxxerValueEngineTests: XCTestCase {
         // Opus: input 4 + read .04 + write .5 + output/reasoning 10 = 14.54.
         XCTAssertEqual(try XCTUnwrap(result.apiEquivalentUSD), 16.54, accuracy: 0.000_001)
         XCTAssertEqual(result.models.map(\.model), ["claude-opus-5-5", "claude-sonnet-5-5", "no-public-rate"])
-        XCTAssertEqual(result.models.first?.totalTokens, 1_800_000)
+        XCTAssertEqual(result.models.first?.totalTokens, 1600000)
         XCTAssertEqual(result.models.last?.totalTokens, 123)
         XCTAssertNil(result.models.last?.apiEquivalentUSD)
         XCTAssertTrue(result.hasUnpricedTokens)

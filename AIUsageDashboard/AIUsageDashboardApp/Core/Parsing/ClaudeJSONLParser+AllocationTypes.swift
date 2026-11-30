@@ -65,7 +65,7 @@ extension ClaudeJSONLParser {
             multiplier: multiplier,
             overflowed: &aggregate.arithmeticOverflowed
         )
-        if modelUsage.totalTokens == 0 {
+        if modelUsage.allTokensIncludingCacheReads == 0 {
             aggregate.dailyModelUsage[day]?.removeValue(forKey: record.model)
             if aggregate.dailyModelUsage[day]?.isEmpty == true {
                 aggregate.dailyModelUsage.removeValue(forKey: day)
@@ -110,7 +110,7 @@ extension ClaudeJSONLParser {
             reasoningTokens: usage.reasoningTokens ?? 0,
             confidence: .localParsed
         )
-        _ = adjusted.totalTokens(overflowed: &overflowed)
+        _ = adjusted.allTokensIncludingCacheReads(overflowed: &overflowed)
         return adjusted
     }
 
