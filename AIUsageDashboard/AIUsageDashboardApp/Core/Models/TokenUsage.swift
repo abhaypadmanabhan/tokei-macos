@@ -93,7 +93,9 @@ public struct TokenUsage: Sendable {
     public var totalTokens: Int? {
         let headline: [Int?] = [inputTokens, outputTokens, cacheCreationTokens, reasoningTokens]
         if headline.allSatisfy({ $0 == nil }), cacheReadTokens == nil { return nil }
-        return TokenArithmetic.sum(headline.compactMap { $0 })
+        // Signed corrections (Copilot moving earlier input into cache reads) can leave a
+        // window's headline below zero; a count of new work never goes negative.
+        return max(0, TokenArithmetic.sum(headline.compactMap { $0 }))
     }
 
     /// Every token kind including cache reads. Only for activity and overflow checks

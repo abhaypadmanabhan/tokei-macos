@@ -759,7 +759,8 @@ extension CodexJSONLParser {
         guard let deltaUsage = tokenUsage(from: lastUsage) else { return .malformed }
         let deltaReportedValue = CheckedNumericConversion.optionalTokenCount(lastUsage["total_tokens"])
         guard deltaReportedValue.isValid else { return .malformed }
-        let deltaReportedTotal = deltaReportedValue.value ?? deltaUsage.totalTokens ?? 0
+        // The reported total is raw (cached input included); the headline subtracts cache reads later.
+        let deltaReportedTotal = deltaReportedValue.value ?? deltaUsage.allTokensIncludingCacheReads ?? 0
         let cumulative = cumulativeUsageSignature(from: info)
         guard cumulative.isValid else { return .malformed }
         let cumulativeSignature = cumulative.value

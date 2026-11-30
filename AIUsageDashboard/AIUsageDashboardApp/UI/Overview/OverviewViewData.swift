@@ -155,14 +155,15 @@ extension OverviewView {
         case .usage:
             let count = activeAgentCount
             let agents = "\(count) active agent\(count == 1 ? "" : "s")"
-            guard viewModel.showingSavedSnapshots else { return "tokens today across \(agents) · incl. cache" }
+            let cache = viewModel.todayCacheReadPhrase
+            guard viewModel.showingSavedSnapshots else { return "tokens today across \(agents) · \(cache)" }
             // Saved numbers: name the day they describe and say they are being refreshed.
             let now = Date()
             let day = SavedAgeCopy.dayPhrase(savedAt: viewModel.savedSnapshotsDate, now: now)
             let age = SavedAgeCopy.statusLine(
                 savedAt: viewModel.savedSnapshotsDate, updating: viewModel.isLoading, now: now
             )
-            return "tokens \(day) across \(agents) · incl. cache · \(age.prefix(1).lowercased())\(age.dropFirst())"
+            return "tokens \(day) across \(agents) · \(cache) · \(age.prefix(1).lowercased())\(age.dropFirst())"
         case .cost:
             let cost = viewModel.overviewCost
             guard cost.todayUSD != nil else {

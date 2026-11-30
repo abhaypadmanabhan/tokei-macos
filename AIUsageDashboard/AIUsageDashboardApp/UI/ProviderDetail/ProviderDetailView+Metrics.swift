@@ -206,6 +206,9 @@ extension ProviderDetailView {
                     }
                 }
                 cacheReadLine
+            } else if (snapshot.todayUsage.cacheReadTokens ?? 0) > 0 {
+                // A cache-read-only day has no new-work split, but its reads still show.
+                cacheReadLine
             } else {
                 HStack(spacing: 12) {
                     Text("\u{2014}")

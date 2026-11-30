@@ -31,6 +31,11 @@ public struct ProviderSnapshot: Sendable, Identifiable {
     /// id instead of re-deriving the rule. The public agent schema separately projects the
     /// stable `accountID`. `nil` when there is no account breakdown or usable reading.
     public let headlineAccountID: String?
+    /// Cache-read tokens per calendar day, for providers on the legacy (no model detail)
+    /// value path. `dailyTotals` excludes cache reads (issue #80); value scaling adds these
+    /// back so the dollar figure does not change. `nil` in snapshots saved before #80,
+    /// whose `dailyTotals` still include cache reads.
+    public let dailyCacheReadTotals: [Date: Int]?
 
     public init(
         providerID: ProviderID,
@@ -48,7 +53,8 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         hourlyTotals: [Date: Int]? = nil,
         dailyModelUsage: [Date: [String: TokenUsage]]? = nil,
         accounts: [ProviderAccountUsage]? = nil,
-        headlineAccountID: String? = nil
+        headlineAccountID: String? = nil,
+        dailyCacheReadTotals: [Date: Int]? = nil
     ) {
         self.providerID = providerID
         self.displayName = displayName
@@ -66,6 +72,7 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         self.dailyModelUsage = dailyModelUsage
         self.accounts = accounts
         self.headlineAccountID = headlineAccountID
+        self.dailyCacheReadTotals = dailyCacheReadTotals
     }
 }
 

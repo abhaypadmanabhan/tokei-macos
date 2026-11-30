@@ -60,6 +60,11 @@ enum StatusFormatting {
                         window.source
                     ])
                 }
+                // Quota rows carry no token count; show today's (and cache reads) on their own row.
+                if provider.tokensToday != nil {
+                    rows.append(["", "tokens", "—", "—", "—", tokensNote(tokensToday: provider.tokensToday)
+                        + cacheReadNote(provider.cacheReadTokensToday)])
+                }
             }
             rows.append(contentsOf: accountRows(for: provider))
         }

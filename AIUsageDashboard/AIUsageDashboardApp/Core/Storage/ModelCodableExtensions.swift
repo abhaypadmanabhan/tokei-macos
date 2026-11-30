@@ -109,6 +109,7 @@ extension ProviderSnapshot: Codable {
         case dailyModelUsage
         case accounts
         case headlineAccountID
+        case dailyCacheReadTotals
     }
 
     public init(from decoder: Decoder) throws {
@@ -133,6 +134,7 @@ extension ProviderSnapshot: Codable {
         // Absent in snapshots written before multi-account support — decodes as nil.
         accounts = try container.decodeIfPresent([ProviderAccountUsage].self, forKey: .accounts)
         headlineAccountID = try container.decodeIfPresent(String.self, forKey: .headlineAccountID)
+        dailyCacheReadTotals = try container.decodeIfPresent([Date: Int].self, forKey: .dailyCacheReadTotals)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -155,6 +157,7 @@ extension ProviderSnapshot: Codable {
         try container.encodeSortedDates(dailyModelUsage, forKey: .dailyModelUsage)
         try container.encodeIfPresent(accounts, forKey: .accounts)
         try container.encodeIfPresent(headlineAccountID, forKey: .headlineAccountID)
+        try container.encodeSortedDates(dailyCacheReadTotals, forKey: .dailyCacheReadTotals)
     }
 }
 

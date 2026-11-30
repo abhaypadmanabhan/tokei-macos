@@ -63,6 +63,7 @@ public actor CursorProvider: UsageProvider {
         var lifetimeUsage: TokenUsage?
         var costUsage: CostUsage?
         var dailyTotals: [Date: Int]?
+        var dailyCacheReads: [Date: Int]?
         var hourlyTotals: [Date: Int]?
 
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") {
@@ -75,6 +76,7 @@ public actor CursorProvider: UsageProvider {
                 lifetimeUsage = nil // the export may not span all history — don't claim lifetime.
                 costUsage = online.cost
                 dailyTotals = online.dailyTotals.isEmpty ? nil : online.dailyTotals
+                dailyCacheReads = online.dailyCacheReads
                 hourlyTotals = online.hourlyTotals
                 if let summary = online.summary {
                     quotaWindows = summary.quotaWindows(
@@ -118,7 +120,8 @@ public actor CursorProvider: UsageProvider {
             warnings: warnings,
             lastSyncedAt: Date(),
             dailyTotals: dailyTotals,
-            hourlyTotals: hourlyTotals
+            hourlyTotals: hourlyTotals,
+            dailyCacheReadTotals: dailyCacheReads
         )
     }
 
@@ -137,6 +140,8 @@ public actor CursorProvider: UsageProvider {
         let month: TokenUsage
         let cost: CostUsage?
         let dailyTotals: [Date: Int]
+        /// Kept apart because `dailyTotals` excludes cache reads (issue #80).
+        let dailyCacheReads: [Date: Int]
         let hourlyTotals: [Date: Int]?
         let summary: CursorUsageSummary?
         let summaryObservedAt: Date?
@@ -160,11 +165,8 @@ public actor CursorProvider: UsageProvider {
             let events = parseUsageEvents(csv)
             let summary = summaryResponse.flatMap { CursorUsageSummary.decode($0.payload) }
 
-            var windows = UsageWindows(
-                calendar: calendar,
-                referenceDate: responseTime,
-                emptyConfidence: .providerReported
-            )
+            var windows = UsageWindows(calendar: calendar, referenceDate: responseTime,
+                                       emptyConfidence: .providerReported)
             var totalCost = 0.0
             for event in events {
                 windows.accumulate(
@@ -195,6 +197,7 @@ public actor CursorProvider: UsageProvider {
                     amount: totalCost, currency: "USD", confidence: .providerReported
                 ) : nil,
                 dailyTotals: windowed.dailyTotals,
+                dailyCacheReads: dailyCacheReads(events, before: windows.nextDayStartDate),
                 hourlyTotals: windowed.hourlyTotals,
                 summary: summary,
                 summaryObservedAt: summary == nil ? nil : summaryResponse?.observedAt
@@ -202,6 +205,16 @@ public actor CursorProvider: UsageProvider {
         } catch {
             return .failure(error.localizedDescription)
         }
+    }
+
+    /// Cache reads per day, on the same days `UsageWindows` counts (issue #80).
+    private func dailyCacheReads(_ events: [CursorUsageEvent], before end: Date) -> [Date: Int] {
+        var totals: [Date: Int] = [:]
+        for event in events where event.date < end && event.cacheReadTokens > 0 {
+            let day = calendar.startOfDay(for: event.date)
+            totals[day] = TokenArithmetic.adding(totals[day, default: 0], event.cacheReadTokens)
+        }
+        return totals
     }
 
     /// The quota summary is enrichment, not the headline — a failure here must not

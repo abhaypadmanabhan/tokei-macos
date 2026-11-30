@@ -173,7 +173,7 @@ struct MenuBarView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
-            Text("tokens today · incl. cache")
+            Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink4)
         }
@@ -596,4 +596,13 @@ private func popoverVM() -> DashboardViewModel {
     let vm = DashboardViewModel()
     return MenuBarView().environmentObject(vm)
         .environment(BurnBoard(snapshot: .empty(now: Date())))
+}
+
+extension DashboardViewModel {
+    /// The words after a today headline: cache reads named as their own number, never
+    /// folded into it (issue #80). Shared by the menu bar and Overview.
+    var todayCacheReadPhrase: String {
+        let reads = menuBarTodayCacheReads
+        return reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : "excl. cache reads"
+    }
 }
