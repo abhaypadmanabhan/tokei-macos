@@ -12,6 +12,27 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 | Measured background refresh | Run `AIUsageDashboard/scripts/perf-bench.sh /path/to/Tokei.app` on an instrumented Release build | A disposable bundle and synthetic Foundation home isolate logs and preferences; 120 seconds of one-per-second Claude writes report CPU, physical footprint, first-window latency and provider refresh counts; exceeding the checked-in budget fails | `Core/Sync/SyncEngine.swift`, `Core/Utilities/FileWatcher.swift`, `Core/Utilities/PerformanceProbe.swift`; the minimal launch/close hook in `App/AIUsageDashboardApp.swift` | `scripts/perf-bench.sh` with `scripts/perf-budget.json`; targeted Core sync, watcher and cache tests |
 | Codex compressed session usage | `CodexProvider.fetchSnapshot()` discovers regular `~/.codex/sessions/**/*.jsonl.zst` alongside plain logs | Both formats contribute; plain duplicate wins; invalid compressed files yield one info warning and no partial usage; unchanged fingerprints decode once per process | `Core/Providers/CodexProvider.swift`; `Core/Parsing/CodexJSONLParser.swift`, `CodexJSONLFramer.swift`, `CodexCompressedLogCache.swift`, `CodexRolloutFiles.swift`; `Core/Parsing/Zstd/` | Core scheme: `CodexCompressedRolloutTests`, `ZstdDecoderTests` and existing Codex parser/provider/cost/tier tests. Opt-in `CodexCompressedRealLogsTests` compares independent totals and retains the failing 15-second target. |
 | SuperGrok shared pool | Settings › live quota › Grok on (`grokNetworkUsageEnabled`, off by default) with the Grok CLI signed in (`~/.grok/auth.json`); `tokei status [--json]` | One Grok row: weekly "SuperGrok pool" percent from `cli-chat-proxy.grok.com/v1/billing?format=credits`, reset at the period end. A Cursor Super reading of the same pool is tagged `supergrok_pool` and kept once. A current Grok reading wins, with Cursor as the fallback. Grok Build credits without confirmed unified billing are shown separately. Cursor 3.x encrypts its sign-in in the keychain: Cursor then says so instead of "no session". The CLI's login key lasts about 6 hours and Tokei never renews it; an expired login shows "run `grok` once". | `Core/Network/GrokBillingClient.swift`, `Core/Providers/GrokProvider.swift`, `Core/Utilization/SharedQuotaPool.swift` (applied in `Core/Sync/SyncEngine.swift`), `Core/Providers/CursorProvider.swift`, `Core/Network/CursorUsageParsing.swift` | Core scheme: `GrokProviderTests`, `SharedQuotaPoolTests`, `CursorProviderTests` (encrypted sign-in, Super pool). Live: an isolated copy of the dev app (disposable bundle id, synthetic home linking `~/.grok`) then its helper's `tokei status --json` |
+| Factory quota limits | `tokei limits --json` | One versioned JSON object from the app's most recent agent snapshot. Exit 0 with at least one current reading, 69 when quota data is unavailable, stale or missing, and 64 for incorrect arguments. | `TokeiCLI/LimitsCommand.swift` | Core scheme: `LimitsProcessTests` |
+
+## Factory limits schema
+
+Poll `tokei limits --json` on stdout. The command reads
+`~/Library/Application Support/AIUsageDashboard/agent-snapshot.json` locally.
+The app refreshes that input while running. Existing status JSON keeps its contract.
+
+- `version` is 1. `generatedAt` is the snapshot timestamp in UTC ISO 8601.
+- `accounts` lists provider IDs and stable opaque account IDs. Single-account
+  providers use `<provider>:default` and include `planLabel` when reported.
+  Email addresses are omitted.
+- Each account has `status` (`available` or `unavailable`), `reason` when
+  unavailable, a machine-readable `reasonCode`, and `windows`. Each window has `id`, `kind` (`session`,
+  `weekly`, `monthly` or `other`), `label`, `usedPercent`, `remainingPercent`,
+  optional `resetsAt` and `observedAt`, `stale`, `confidence` and `source`.
+- A reading is current for 30 minutes, or until its reset when that comes first.
+  Older readings and windows without an observation time are still displayed
+  with `stale: true`. A current snapshot with zero usable windows
+  still prints JSON before exiting 69. Missing or stale snapshots produce a
+  diagnostic on stderr. Use the exit code before pacing work.
 
 Core paths are relative to `AIUsageDashboard/AIUsageDashboardApp/`. Native app navigation, production signing and distribution were not verified in WP-5.
 
