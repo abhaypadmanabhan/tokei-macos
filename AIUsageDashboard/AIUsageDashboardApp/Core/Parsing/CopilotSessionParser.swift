@@ -99,7 +99,7 @@ public actor CopilotSessionParser {
                     let updated = Self.highWater(cumulative, old)
                     let delta = Self.delta(updated, after: old)
                     previous[model] = updated
-                    windows.accumulate(delta, timestamp: shutdown.timestamp, dailyTotal: delta.totalTokens ?? 0)
+                    windows.accumulate(delta, timestamp: shutdown.timestamp, dailyTotal: delta.signedHeadlineTokens)
                     dailyModels[day, default: [:]][model] = (dailyModels[day]?[model]
                         ?? UsageWindows.emptyUsage(.localParsed)).merging(delta)
                 }

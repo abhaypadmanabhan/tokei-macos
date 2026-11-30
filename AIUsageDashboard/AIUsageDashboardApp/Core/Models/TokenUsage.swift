@@ -95,7 +95,13 @@ public struct TokenUsage: Sendable {
         if headline.allSatisfy({ $0 == nil }), cacheReadTokens == nil { return nil }
         // Signed corrections (Copilot moving earlier input into cache reads) can leave a
         // window's headline below zero; a count of new work never goes negative.
-        return max(0, TokenArithmetic.sum(headline.compactMap { $0 }))
+        return max(0, signedHeadlineTokens)
+    }
+
+    /// The headline before the zero floor: a signed correction delta keeps its sign, so a
+    /// day's running total can come back down to the headline (Copilot reclassification).
+    var signedHeadlineTokens: Int {
+        TokenArithmetic.sum([inputTokens, outputTokens, cacheCreationTokens, reasoningTokens].compactMap { $0 })
     }
 
     /// Every token kind including cache reads. Only for activity and overflow checks

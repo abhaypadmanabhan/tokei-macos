@@ -6,6 +6,8 @@ struct BurnHistory {
     let dollars: [Date: Double]
     let providerTokens: [ProviderID: [Date: Int]]
     let providerDollars: [ProviderID: [Date: Double]]
+    /// Cache reads per day, kept apart from `tokens` (issue #80).
+    let providerCacheReads: [ProviderID: [Date: Int]]
     let todayUSD: Double?
 
     init(snapshots: [ProviderSnapshot], pricing: PricingEngine, now: Date, calendar: Calendar) {
@@ -13,7 +15,9 @@ struct BurnHistory {
         var totals: [Date: Int] = [:]
         var byProvider: [ProviderID: [Date: Int]] = [:]
         var usdByProvider: [ProviderID: [Date: Double]] = [:]
+        var cacheReads: [ProviderID: [Date: Int]] = [:]
         for snapshot in snapshots {
+            cacheReads[snapshot.providerID] = Self.cacheReadDays(snapshot, today: today, now: now, calendar: calendar)
             var days = UsageAnalytics.normalizedDailyTotals(snapshot.dailyTotals ?? [:], calendar: calendar)
                 .filter { $0.key <= today }
             // A fresh provider without history still knows today's total. Saved totals from
@@ -38,7 +42,27 @@ struct BurnHistory {
         })
         providerTokens = byProvider
         providerDollars = usdByProvider
+        providerCacheReads = cacheReads
         todayUSD = cost.todayUSD
+    }
+
+    /// A provider's cache reads per day: its own per-day field when it has one, else its
+    /// per-model detail, else today's usage when it synced today.
+    static func cacheReadDays(_ snapshot: ProviderSnapshot, today: Date, now: Date, calendar: Calendar) -> [Date: Int] {
+        var days: [Date: Int] = [:]
+        if let totals = snapshot.dailyCacheReadTotals {
+            days = UsageAnalytics.normalizedDailyTotals(totals, calendar: calendar)
+        } else {
+            for (date, models) in snapshot.dailyModelUsage ?? [:] {
+                let reads = models.values.reduce(0) { TokenArithmetic.adding($0, max(0, $1.cacheReadTokens ?? 0)) }
+                let day = calendar.startOfDay(for: date)
+                days[day] = TokenArithmetic.adding(days[day, default: 0], reads)
+            }
+        }
+        if days[today] == nil, let synced = snapshot.lastSyncedAt, calendar.isDate(synced, inSameDayAs: now) {
+            days[today] = snapshot.todayUsage.cacheReadTokens
+        }
+        return days.filter { $0.key <= today }.mapValues { max(0, $0) }
     }
 
     func goal(on day: Date, monthlyUSD: Double, calendar: Calendar) -> BurnGoal? {

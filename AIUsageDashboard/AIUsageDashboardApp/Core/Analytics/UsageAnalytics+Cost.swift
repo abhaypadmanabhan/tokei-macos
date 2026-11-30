@@ -123,8 +123,10 @@ extension UsageAnalytics {
             let day = calendar.startOfDay(for: date)
             days[day] = days[day] ?? CostDay()
             for (model, usage) in models.sorted(by: { $0.key < $1.key }) {
-                let tokens = usage.totalTokens ?? 0
-                named[day, default: 0] += tokens
+                // `named` matches `dailyTotals` (headline, issue #80); the priced weight counts
+                // cache reads too, so a cache-read-only day still has a priced tile.
+                named[day, default: 0] += usage.totalTokens ?? 0
+                let tokens = usage.allTokensIncludingCacheReads ?? 0
                 let usd = pricing.cost(model: model, tokens: usage)
                 days[day]?.add(usd.map { CostDay(usd: $0, pricedTokens: tokens) } ?? CostDay(unpricedTokens: tokens))
             }

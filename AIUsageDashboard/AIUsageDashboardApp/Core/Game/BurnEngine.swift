@@ -18,8 +18,9 @@ public enum BurnEngine {
         let goal = history.goal(on: today, monthlyUSD: monthlyUSD, calendar: calendar)
         let burned = goal?.unit == .usd ? history.todayUSD : history.tokens[today].map(Double.init)
         let progress = goal.flatMap { goal in burned.map { $0 / goal.target } }
+        let todayReads = TokenArithmetic.sum(history.providerCacheReads.values.compactMap { $0[today] })
         let day = BurnDay(day: today, valueUSD: history.todayUSD, tokens: history.tokens[today] ?? 0,
-                          goal: goal, progress: progress)
+                          goal: goal, progress: progress, cacheReadTokens: todayReads)
         let hits = Set(history.tokens.keys).union(history.dollars.keys).filter {
             history.hit(on: $0, monthlyUSD: monthlyUSD, calendar: calendar)
         }.sorted()
@@ -152,7 +153,9 @@ public enum BurnEngine {
             return $0.0.rawValue < $1.0.rawValue
         }
         return entries.enumerated().map { rank, entry in
-            BurnLeaderboardEntry(providerID: entry.0, rank: rank + 1, valueUSD: entry.1, tokens: entry.2)
+            let reads = (history.providerCacheReads[entry.0] ?? [:]).filter { $0.key >= start && $0.key <= now }.values
+            return BurnLeaderboardEntry(providerID: entry.0, rank: rank + 1, valueUSD: entry.1, tokens: entry.2,
+                                        cacheReadTokens: TokenArithmetic.sum(reads))
         }
     }
 }

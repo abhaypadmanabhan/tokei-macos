@@ -93,13 +93,17 @@ public struct BurnDay: Sendable, Equatable {
     public let goal: BurnGoal?
     /// Burned ÷ goal in the goal's unit: 1 is the goal hit, 2 is double. `nil` without a goal.
     public let progress: Double?
+    /// Today's cache reads, shown apart from `tokens` (issue #80); `valueUSD` prices them.
+    public let cacheReadTokens: Int
 
-    public init(day: Date, valueUSD: Double?, tokens: Int, goal: BurnGoal?, progress: Double?) {
+    public init(day: Date, valueUSD: Double?, tokens: Int, goal: BurnGoal?, progress: Double?,
+                cacheReadTokens: Int = 0) {
         self.day = day
         self.valueUSD = valueUSD
         self.tokens = tokens
         self.goal = goal
         self.progress = progress
+        self.cacheReadTokens = cacheReadTokens
     }
 
     public var goalHit: Bool { (progress ?? 0) >= 1 }
@@ -168,12 +172,15 @@ public struct BurnLeaderboardEntry: Sendable, Equatable, Identifiable {
     /// This week's API-equivalent value; `nil` when the agent's tokens cannot be priced.
     public let valueUSD: Double?
     public let tokens: Int
+    /// This week's cache reads, apart from `tokens` (issue #80).
+    public let cacheReadTokens: Int
 
-    public init(providerID: ProviderID, rank: Int, valueUSD: Double?, tokens: Int) {
+    public init(providerID: ProviderID, rank: Int, valueUSD: Double?, tokens: Int, cacheReadTokens: Int = 0) {
         self.providerID = providerID
         self.rank = rank
         self.valueUSD = valueUSD
         self.tokens = tokens
+        self.cacheReadTokens = cacheReadTokens
     }
 }
 
