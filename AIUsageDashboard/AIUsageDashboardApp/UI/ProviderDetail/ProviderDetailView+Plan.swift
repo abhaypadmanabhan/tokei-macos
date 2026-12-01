@@ -72,7 +72,7 @@ extension ProviderDetailView {
                 Text("\u{2014}")
                     .font(.mono(size: 13))
                     .foregroundColor(PadzyTheme.ink4)
-                Text("Token-level usage isn't measured locally for \(snapshot.displayName). The quota above is what Tokei reads honestly.")
+                Text("Tokei doesn’t measure local token usage for \(snapshot.displayName).")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -87,18 +87,20 @@ extension ProviderDetailView {
                     .foregroundColor(PadzyTheme.border2)
             )
 
-            Button(action: onEnableOnline) {
-                Text(enableOnlineLabel)
-                    .font(.mono(size: 12.5, weight: .semibold))
-                    .foregroundColor(PadzyTheme.ground)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
-                            .fill(PadzyTheme.accent)
-                    )
+            if quota.showsEnableOnline {
+                Button(action: onEnableOnline) {
+                    Text(enableOnlineLabel)
+                        .font(.mono(size: 12.5, weight: .semibold))
+                        .foregroundColor(PadzyTheme.ground)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(
+                            RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
+                                .fill(PadzyTheme.accent)
+                        )
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 

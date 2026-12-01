@@ -29,33 +29,37 @@ struct DashboardProviderPane: View {
             claudeMissingState
         } else if selectedSnapshot == nil && viewModel.isLoading {
             SurfaceStateView(kind: .loading(message: "Reading local logs"))
-        } else if !selectedHasData {
-            SurfaceStateView(kind: .empty(headline: "No usage data", hint: noDataHint))
         } else if let snapshot = selectedSnapshot {
-            // ONE unified drill-in (WP-5 P6) for BOTH full-metrics and plan-only
-            // providers — the plan-only branch now falls through here too. Analytics
-            // from the frozen §4 DashboardViewModel surface; value/route/plan from
-            // the Maxxer scorecard + provider metadata.
-            let value = MaxxerValueEngine.scorecard(
-                snapshots: viewModel.snapshots.filter { !ProviderVisibility.isHidden($0.providerID) },
-                planCosts: MaxxerPlanCostStore(),
-                now: Date()
-            ).providers.first { $0.providerID == snapshot.providerID.rawValue }
-            ProviderDetailView(
-                snapshot: snapshot,
-                trend: viewModel.trend(for: snapshot.providerID),
-                peakHour: viewModel.peakHour(for: snapshot.providerID),
-                lastSyncedAt: viewModel.lastSyncedAt,
-                historyRange: viewModel.range,
-                value: value,
-                modelValues: value?.models.map(ModelValueRow.init) ?? [],
-                isRouteTarget: routeTargetProviderID == snapshot.providerID,
-                planLabel: ProviderMetadata.planText(from: snapshot.warnings),
-                onEnableOnline: onEnableOnline
-            )
+            let quota = ProviderDetailQuota(snapshot: snapshot, snapshots: viewModel.snapshots)
+            if hasData(snapshot, quota: quota) {
+                detail(for: snapshot, quota: quota)
+            } else {
+                SurfaceStateView(kind: .empty(headline: "No usage data", hint: noDataHint))
+            }
         } else {
-            SurfaceStateView(kind: .loading(message: "Reading local logs"))
+            SurfaceStateView(kind: .empty(headline: "No usage data", hint: noDataHint))
         }
+    }
+
+    private func detail(for snapshot: ProviderSnapshot, quota: ProviderDetailQuota) -> some View {
+        let value = MaxxerValueEngine.scorecard(
+            snapshots: viewModel.snapshots.filter { !ProviderVisibility.isHidden($0.providerID) },
+            planCosts: MaxxerPlanCostStore(),
+            now: Date()
+        ).providers.first { $0.providerID == snapshot.providerID.rawValue }
+        return ProviderDetailView(
+            snapshot: snapshot,
+            detailQuota: quota,
+            trend: viewModel.trend(for: snapshot.providerID),
+            peakHour: viewModel.peakHour(for: snapshot.providerID),
+            lastSyncedAt: viewModel.lastSyncedAt,
+            historyRange: viewModel.range,
+            value: value,
+            modelValues: value?.models.map(ModelValueRow.init) ?? [],
+            isRouteTarget: routeTargetProviderID == snapshot.providerID,
+            planLabel: ProviderMetadata.planText(from: snapshot.warnings),
+            onEnableOnline: onEnableOnline
+        )
     }
 
     // MARK: Derived state
@@ -81,13 +85,12 @@ struct DashboardProviderPane: View {
     /// any window, an active quota, a cost, a plan/tier signal, or a daily-total
     /// bonus stat like Cursor's accepted lines). Drives the empty state — a
     /// provider that's merely `.planOnly` still has something honest to show.
-    private var selectedHasData: Bool {
-        guard let snapshot = selectedSnapshot else { return false }
+    private func hasData(_ snapshot: ProviderSnapshot, quota: ProviderDetailQuota) -> Bool {
         let tokenTotals = [snapshot.todayUsage.totalTokens, snapshot.weekUsage.totalTokens,
                            snapshot.monthUsage?.totalTokens, snapshot.lifetimeUsage?.totalTokens]
             .compactMap { $0 }
         if tokenTotals.contains(where: { $0 > 0 }) { return true }
-        if snapshot.quotaWindows.contains(where: { $0.confidence != .unavailable }) { return true }
+        if !quota.windows.isEmpty { return true }
         if snapshot.costUsage?.amount != nil { return true }
         if ProviderMetadata.planText(from: snapshot.warnings) != nil { return true }
         if let totals = snapshot.dailyTotals, !totals.isEmpty { return true }
@@ -99,7 +102,6 @@ struct DashboardProviderPane: View {
     private var routeTargetProviderID: ProviderID? {
         viewModel.routeChipTarget
     }
-
 
     // MARK: Empty state
 
