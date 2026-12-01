@@ -130,14 +130,12 @@ screen:
 
 - **Token counts are a sum.** `TOKENS · TODAY` and the daily history add every
   account together.
-- **The quota gauge is one account's** — whichever has the **most headroom** right
-  now. It is not an average. You can send work to whichever account you like, so
-  the capacity available to you is the best account's, not a blend of accounts
-  that do not individually exist.
+- **The quota gauge shows the default Claude Code profile's plan usage** when
+  you turn it on in Settings → Live quota. It updates during Claude Code sessions.
 
 Under **Accounts** you get, per account: its own usage over time on a shared
-scale, its total over that same window, its share, its **own** quota, and the
-config directories folded into it. The account row's total covers the chart's
+scale, its total over that same window, its share, and the config directories
+folded into it. The default profile also shows its quota. The account row's total covers the chart's
 window; the tiles at the top of the page are today. Both are labelled.
 
 ## 6. Being told this exists
@@ -178,10 +176,9 @@ short by whatever is in it. `ls ~/.claude-work/projects` will usually say why.
 A directory that simply has no `projects/` folder is *not* reported this way;
 absent is not broken.
 
-**An account shows usage but no live quota.** Each config directory has its own
-Keychain item. If that account's token has expired, Tokei reports it rather than
-refreshing it — refreshing would race the Claude CLI's own token rotation. Run
-`CLAUDE_CONFIG_DIR=~/.claude-work claude` once to let the CLI rotate it.
+**The default profile shows usage but no plan percentages.** Turn on plan usage
+in Settings → Live quota and send a message in Claude Code. Settings shows the
+time of the last new reading.
 
 **I want the two accounts merged back into one number.** They already are, at the
 top of the page — that is the sum. The per-account split is only in the Accounts

@@ -1,15 +1,10 @@
 import Foundation
 
-public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwareProvider {
+public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider {
     public let id: ProviderID = .claudeCode
     public let displayName: String = "Claude Code"
 
-    public nonisolated var capabilities: ProviderCapabilities {
-        if userDefaultsReader.bool(forKey: "claudeNetworkUsageEnabled") {
-            return [.localLog, .tokenUsage, .quota, .providerEndpoint]
-        }
-        return [.localLog, .tokenUsage]
-    }
+    public let capabilities: ProviderCapabilities = [.localLog, .tokenUsage, .quota]
 
     private let fileManager: FileManager
     private let parser: ClaudeJSONLParser
@@ -18,13 +13,11 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     private let registeredDirectories: [URL]
     private let inheritedDirectory: URL?
     private let accountMetadataCache = ClaudeAccountMetadataCache()
-    private let usageClientFactory: @Sendable (ClaudeAccount) -> ClaudeUsageClient
+    private let statusLine: ClaudeStatusLine
     private let now: @Sendable () -> Date
-    private var failedQuotaAttempts: [ClaudeAccount: (date: Date, error: Error)] = [:]
-    private nonisolated let userDefaultsReader: ProviderUserDefaultsReader
 
     /// Multi-account init. Claude Code supports several signed-in accounts on one machine
-    /// (`CLAUDE_CONFIG_DIR`), each with its own logs, credentials, and quota. Tokei used to
+    /// (`CLAUDE_CONFIG_DIR`), each with its own logs and plan limits. Tokei used to
     /// read only `~/.claude` and present that one account's numbers as the whole picture.
     public init(
         fileManager: FileManager = .default,
@@ -33,10 +26,6 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         discoveryHome: URL? = nil,
         registeredDirectories: [URL] = [],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        usageClientFactory: @escaping @Sendable (ClaudeAccount) -> ClaudeUsageClient = {
-            ClaudeUsageClientImpl(account: $0)
-        },
-        userDefaults: UserDefaults = .standard,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.fileManager = fileManager
@@ -49,30 +38,27 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         self.inheritedDirectory = environment["CLAUDE_CONFIG_DIR"].map {
             URL(fileURLWithPath: $0, isDirectory: true)
         }
-        self.usageClientFactory = usageClientFactory
-        self.userDefaultsReader = ProviderUserDefaultsReader(userDefaults)
+        self.statusLine = ClaudeStatusLine(home: self.discoveryHome)
         self.now = now
     }
 
-    /// Single-account init, kept for callers (and tests) that address one directory and
-    /// inject one client directly.
+    /// Single-directory entry point for a caller with an explicit log root.
     public init(
         fileManager: FileManager = .default,
         parser: ClaudeJSONLParser = .init(),
-        claudeDirectoryURL: URL? = nil,
-        usageClient: ClaudeUsageClient? = nil,
-        userDefaults: UserDefaults = .standard
+        claudeDirectoryURL: URL? = nil
     ) {
         let home = fileManager.homeDirectoryForCurrentUser
         let directory = claudeDirectoryURL ?? home.appendingPathComponent(".claude", isDirectory: true)
-        let account = ClaudeAccount(configDirectory: directory, home: home)
-        let client = usageClient
+        let account = ClaudeAccount(
+            configDirectory: directory,
+            accountUUID: ClaudeAccount.accountUUID(of: directory, fileManager: fileManager),
+            home: home
+        )
         self.init(
             fileManager: fileManager,
             parser: parser,
-            accounts: [account],
-            usageClientFactory: { account in client ?? ClaudeUsageClientImpl(account: account) },
-            userDefaults: userDefaults
+            accounts: [account]
         )
     }
 
@@ -95,18 +81,9 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         .unknown
     }
 
-    public func prepareForUserRefresh() {
-        failedQuotaAttempts.removeAll()
-    }
-
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let accounts = currentAccounts()
         let fetchedAt = now()
-        let profiles = Set(accounts.flatMap(\.credentialCandidates))
-        failedQuotaAttempts = failedQuotaAttempts.filter { profiles.contains($0.key) }
-        let networkEnabled = userDefaultsReader.bool(forKey: "claudeNetworkUsageEnabled")
-        // Only label warnings by account when there is more than one — a single-account
-        // setup shouldn't grow noise it never had.
         let multiAccount = accounts.count > 1
 
         var discoveries: [(account: ClaudeAccount, discovery: AccountDiscovery)] = []
@@ -124,20 +101,17 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         var results: [AccountFetch] = []
         for item in discoveries {
             guard let parsed = parsedAccounts.byAccountID[item.account.id] else { continue }
-            results.append(await fetchAccount(
+            results.append(fetchAccount(
                 item.account,
                 discovery: item.discovery,
                 parsed: parsed,
-                networkEnabled: networkEnabled,
-                multiAccount: multiAccount
+                fetchedAt: fetchedAt
             ))
         }
 
         let accountUsages = results.map(\.usage)
         let perAccountUsage = results.map(\.parsed)
         var warnings = parsedAccounts.warnings + results.flatMap(\.warnings)
-        // One account authenticating is enough to say Claude is connected.
-        let liveQuotaAuthenticated = results.contains { $0.authenticated }
 
         let headline = AccountQuotaDecision.headline(
             among: accountUsages,
@@ -154,7 +128,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         return ProviderSnapshot(
             providerID: id,
             displayName: displayName,
-            authStatus: liveQuotaAuthenticated ? .authenticated : .unknown,
+            authStatus: .unknown,
             quotaWindows: quotaWindows,
             todayUsage: UsageAggregation.sum(perAccountUsage.map(\.today)),
             weekUsage: UsageAggregation.sum(perAccountUsage.map(\.week)),
@@ -181,7 +155,6 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         let usage: ProviderAccountUsage
         let parsed: ClaudeJSONLParser.AggregateUsage
         let warnings: [ProviderWarning]
-        let authenticated: Bool
     }
 
     private struct AccountDiscovery {
@@ -250,139 +223,40 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         _ account: ClaudeAccount,
         discovery: AccountDiscovery,
         parsed: ClaudeJSONLParser.AggregateUsage,
-        networkEnabled: Bool,
-        multiAccount: Bool
-    ) async -> AccountFetch {
-        var warnings = discovery.warnings
-        let unreadableDirectories = discovery.unreadableDirectories
-        warnings.append(contentsOf: parsed.warnings)
-
-        var accountWindows = Self.unavailableQuotaWindows(providerID: id)
-        var authenticated = false
-        var quotaStatus: AccountQuotaStatus = networkEnabled ? .unknown : .disabled
-        var quotaStatusDetail: String?
-        var selectedSelector = account.selector(fileManager: fileManager)
-        if networkEnabled {
-            do {
-                let liveResult = try await liveQuotaWindows(for: account)
-                let liveWindows = liveResult.windows
-                if !liveWindows.isEmpty {
-                    accountWindows = liveWindows
-                    quotaStatus = .eligible
-                    // A successful non-empty live-quota fetch means the OAuth usage endpoint
-                    // accepted our credentials — report auth honestly instead of the blanket
-                    // `.unknown`, which read as "not signed in" in the UI even while live
-                    // quota was flowing.
-                    authenticated = true
-                    if let profile = liveResult.profile {
-                        selectedSelector = AccountSelector.verified(
-                            environmentKey: "CLAUDE_CONFIG_DIR",
-                            root: profile.configDirectory,
-                            fileManager: fileManager
-                        )
-                    }
-                } else {
-                    quotaStatus = .noQuotaSource
-                    quotaStatusDetail = "Claude returned no quota windows."
-                }
-            } catch {
-                let status = Self.quotaStatus(for: error)
-                quotaStatus = status.status
-                quotaStatusDetail = status.detail
-                warnings.append(ProviderWarning(
-                    message: Self.prefixed(
-                        "Claude online usage request failed: \(status.detail). Falling back to local logs only.",
-                        account: account, multiAccount: multiAccount
-                    ),
-                    level: .warning
-                ))
-            }
+        fetchedAt: Date
+    ) -> AccountFetch {
+        let usesDefaultProfile = account.configDirectories.contains {
+            $0.path == statusLine.configDirectory.path
         }
+        let reading = usesDefaultProfile ? statusLine.reading(for: account.accountUUID) : nil
+        let windows = reading?.quotaWindows(at: fetchedAt) ?? []
+        let status: AccountQuotaStatus = windows.isEmpty ? .noQuotaSource : .eligible
 
         return AccountFetch(
             usage: ProviderAccountUsage(
                 id: account.id,
                 accountID: account.accountID,
-                selector: selectedSelector,
+                selector: account.selector(fileManager: fileManager),
                 label: account.label,
-                quotaWindows: accountWindows,
+                quotaWindows: windows.isEmpty ? Self.unavailableQuotaWindows(providerID: id) : windows,
                 todayUsage: parsed.today,
                 // The same daily series that goes into the provider-level merge, kept per
                 // account so a surface can answer "which account is spending more" over time
                 // instead of only right now.
                 dailyTotals: parsed.dailyTotals,
                 configDirectories: account.configDirectories.map(\.path),
-                unreadableDirectories: unreadableDirectories,
-                quotaStatus: quotaStatus,
-                quotaStatusDetail: quotaStatusDetail
+                unreadableDirectories: discovery.unreadableDirectories,
+                quotaStatus: status
             ),
             parsed: parsed,
-            warnings: warnings,
-            authenticated: authenticated
+            warnings: discovery.warnings + parsed.warnings
         )
-    }
-
-    private static func quotaStatus(for error: Error) -> (status: AccountQuotaStatus, detail: String) {
-        guard let error = error as? ClaudeUsageError else {
-            return (.requestFailed, "Claude quota request failed.")
-        }
-        switch error {
-        case .missingCredentials:
-            return (.noQuotaSource, "Claude usage credentials were not found.")
-        case .expiredCredentials:
-            return (.expiredCredentials, "Claude usage credentials are expired.")
-        case .cooldownActive, .rateLimited:
-            return (.cooldown, "Claude quota requests are cooling down.")
-        case .unauthorized:
-            return (.requestFailed, "Claude usage credentials were rejected.")
-        case .unexpectedResponse, .unrecognizedResponse, .httpStatus:
-            return (.requestFailed, "Claude quota request failed.")
-        }
     }
 
     /// Keeps cached timestamp buckets aligned with the effective calendar after a timezone
     /// change. The next refresh reparses unchanged files from their original timestamps.
     public func updateCalendar(_ calendar: Calendar) async {
         await parser.updateCalendar(calendar)
-    }
-
-    /// This identity's live quota, from the first of its config directories that answers.
-    ///
-    /// The happy path stays **one request**: the canonical directory is tried first and, when
-    /// its credentials work, nothing else is asked. A sibling is reached only when the
-    /// canonical produced nothing — its Keychain item absent (the canonical directory is not
-    /// required to exist on disk), signed out, or expired. Every directory of an identity
-    /// authenticates to the same Anthropic account, so the fallback re-asks the same question
-    /// about the same quota rather than adding a second account's worth of load.
-    private func liveQuotaWindows(
-        for account: ClaudeAccount
-    ) async throws -> (windows: [QuotaWindow], profile: ClaudeAccount?) {
-        var firstFailure: Error?
-        for candidate in account.credentialCandidates {
-            if let failed = failedQuotaAttempts[candidate],
-               now().timeIntervalSince(failed.date) >= 0,
-               now().timeIntervalSince(failed.date) < ClaudeUsageClientImpl.freshCacheInterval {
-                if firstFailure == nil { firstFailure = failed.error }
-                continue
-            }
-            // Stamp before suspending: even a failed/missing Keychain lookup has
-            // the quota cadence, and concurrent refreshes cannot spawn it twice.
-            let attemptedAt = now()
-            failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive)
-            do {
-                let windows = try await usageClientFactory(candidate).fetchQuotaWindows()
-                failedQuotaAttempts.removeValue(forKey: candidate)
-                if !windows.isEmpty { return (windows, candidate) }
-            } catch {
-                failedQuotaAttempts[candidate] = (attemptedAt, error)
-                // Report the canonical's failure, not the last sibling's: the fallback is an
-                // internal retry, and naming a directory the user never pointed Tokei at
-                // would make the warning harder to act on, not easier.
-                if firstFailure == nil { firstFailure = error }
-            }
-        }
-        if let firstFailure { throw firstFailure }
-        return ([], nil)
     }
 
     /// A path that is simply not there, as opposed to one that refused to be read. Both
@@ -529,3 +403,28 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
 }
 
 extension ClaudeCodeProvider: CalendarAwareProvider {}
+
+private extension ClaudeStatusReading {
+    func quotaWindows(at now: Date) -> [QuotaWindow] {
+        guard observedAt <= now, let current = rates.current(at: now) else { return [] }
+        return [
+            quotaWindow(current.fiveHour, type: .session, key: "five_hour",
+                        duration: ClaudeStatusRates.fiveHours),
+            quotaWindow(current.sevenDay, type: .weekly, key: "seven_day",
+                        duration: ClaudeStatusRates.sevenDays)
+        ].compactMap { $0 }
+    }
+
+    func quotaWindow(
+        _ reading: ClaudeStatusWindow?, type: QuotaWindowType, key: String, duration: TimeInterval
+    ) -> QuotaWindow? {
+        guard let reading else { return nil }
+        return QuotaWindow(
+            providerID: .claudeCode, type: type, used: reading.usedPercentage,
+            limit: 100, remaining: 100 - reading.usedPercentage,
+            resetAt: Date(timeIntervalSince1970: reading.resetsAt),
+            confidence: .providerReported, source: "Claude Code status line", bucketKey: key,
+            observedAt: observedAt, windowDuration: duration
+        )
+    }
+}
