@@ -16,6 +16,7 @@ import AIUsageDashboardCore
 /// (progress, the single ◆ marker, the one primary button).
 struct ProviderDetailView: View {
     let snapshot: ProviderSnapshot
+    var detailQuota: ProviderDetailQuota?
     /// §4 `trend(for:)` — ranged daily totals, oldest→newest (the 30d history).
     var trend: [(date: Date, tokens: Int)] = []
     /// §4 `peakHour(for:)`.
@@ -52,9 +53,9 @@ struct ProviderDetailView: View {
 
     // MARK: - Derived state
 
-    private var activeWindows: [QuotaWindow] {
-        snapshot.quotaWindows.filter { $0.confidence != .unavailable }
-    }
+    var quota: ProviderDetailQuota { detailQuota ?? ProviderDetailQuota(snapshot: snapshot, snapshots: []) }
+
+    private var activeWindows: [QuotaWindow] { quota.windows }
 
     var nonCreditsWindows: [QuotaWindow] {
         activeWindows.filter { $0.type != .credits }
@@ -184,9 +185,8 @@ struct ProviderDetailView: View {
     }
 
     private var headerConfidence: MetricConfidence {
-        snapshot.todayUsage.confidence != .unavailable
-            ? snapshot.todayUsage.confidence
-            : (copilotBillingWindows.first?.confidence ?? value?.confidence ?? .unavailable)
+        [snapshot.todayUsage.confidence, copilotBillingWindows.first?.confidence,
+         quota.readingConfidence, value?.confidence].compactMap { $0 }.first { $0 != .unavailable } ?? .unavailable
     }
 
     private var routeChip: some View {

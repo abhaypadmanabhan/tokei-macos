@@ -30,7 +30,7 @@ public enum SharedQuotaPool {
             }
             guard holders.count > 1 else { continue }
             let current = holders.filter { _, window in
-                !hasReset(window, now: now) && UtilizationEngine.usedPercent(from: window) != nil
+                isUsable(window, now: now)
             }
             let candidates = current.isEmpty ? holders : current
             if candidates.contains(where: { $0.0 == owner }) {
@@ -48,10 +48,7 @@ public enum SharedQuotaPool {
             })
             let hasExpiredReading = snapshot.quotaWindows.contains { isShared($0) && hasReset($0, now: now) }
             guard !dropped.isEmpty || hasExpiredReading else { return snapshot }
-            let names = dropped.sorted().map { key in
-                "Quota: \(key == superGrokBucketKey ? superGrokLabel : key), shared with "
-                    + "\(displayName(keeper[key])); counted once there."
-            }
+            let names = dropped.sorted().map { notice(for: $0, keptBy: keeper[$0]) }
             return snapshot.replacingQuota(
                 windows: snapshot.quotaWindows.compactMap { window in
                     guard let key = window.bucketKey, owners[key] != nil else { return window }
@@ -61,6 +58,38 @@ public enum SharedQuotaPool {
                 extraWarnings: names.map { ProviderWarning(message: $0, level: .info) }
             )
         }
+    }
+
+    /// The detail screen can show the canonical pool from the other provider without
+    /// giving it a second window in totals or routing. Cursor must have reported the pool.
+    public static func alternateSuperGrokReading(
+        for snapshot: ProviderSnapshot, in snapshots: [ProviderSnapshot], now: Date
+    ) -> QuotaWindow? {
+        guard !snapshot.quotaWindows.contains(where: {
+            $0.bucketKey == superGrokBucketKey && isUsable($0, now: now)
+        }) else { return nil }
+        let other: ProviderID
+        switch snapshot.providerID {
+        case .grok: other = .cursor
+        case .cursor:
+            guard snapshot.warnings.contains(where: { $0.message == notice(for: superGrokBucketKey, keptBy: .grok) })
+            else { return nil }
+            other = .grok
+        default: return nil
+        }
+        return snapshots.first(where: { $0.providerID == other })?.quotaWindows.first {
+            $0.bucketKey == superGrokBucketKey && isUsable($0, now: now)
+        }
+    }
+
+    private static func isUsable(_ window: QuotaWindow, now: Date) -> Bool {
+        window.confidence != .unavailable && !hasReset(window, now: now)
+            && UtilizationEngine.usedPercent(from: window) != nil
+    }
+
+    private static func notice(for key: String, keptBy provider: ProviderID?) -> String {
+        "Quota: \(key == superGrokBucketKey ? superGrokLabel : key), shared with "
+            + "\(displayName(provider)); counted once there."
     }
 
     private static func hasReset(_ window: QuotaWindow, now: Date) -> Bool {

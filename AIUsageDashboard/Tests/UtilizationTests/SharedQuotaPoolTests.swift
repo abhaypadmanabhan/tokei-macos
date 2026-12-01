@@ -8,11 +8,12 @@ final class SharedQuotaPoolTests: XCTestCase {
     private let now = Date()
 
     private func pool(
-        _ provider: ProviderID, used: Double, observedAt: Date? = nil, resetAt: Date? = nil
+        _ provider: ProviderID, used: Double, observedAt: Date? = nil, resetAt: Date? = nil,
+        confidence: MetricConfidence = .providerReported
     ) -> QuotaWindow {
         QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100, remaining: 100 - used,
                     resetAt: resetAt ?? now.addingTimeInterval(3 * 86_400),
-                    confidence: .providerReported, source: "fixture",
+                    confidence: confidence, source: "fixture",
                     label: SharedQuotaPool.superGrokLabel, bucketKey: SharedQuotaPool.superGrokBucketKey,
                     observedAt: observedAt ?? now, windowDuration: 7 * 86_400)
     }
@@ -72,6 +73,13 @@ final class SharedQuotaPoolTests: XCTestCase {
         let windows = SharedQuotaPool.deduplicated([cursor, grok]).flatMap(\.quotaWindows)
         XCTAssertEqual(windows.map(\.providerID), [.cursor])
         XCTAssertEqual(windows.compactMap(\.used), [7])
+    }
+
+    func testUnavailableGrokReadingDoesNotDisplaceCursor() {
+        let cursor = snapshot(.cursor, [pool(.cursor, used: 7)])
+        let grok = snapshot(.grok, [pool(.grok, used: 95, confidence: .unavailable)])
+        let windows = SharedQuotaPool.deduplicated([cursor, grok], now: now).flatMap(\.quotaWindows)
+        XCTAssertEqual(windows.map(\.providerID), [.cursor])
     }
 
     func testWithoutTheOwnerTheFreshestReadingWins() {
