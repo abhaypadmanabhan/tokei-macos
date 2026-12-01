@@ -118,7 +118,10 @@ enum BurnDebug {
     static func fixedSnapshot(now: Date) -> BurnSnapshot? {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "TokeiBurnEmpty") { return .empty(now: now) }
-        if defaults.bool(forKey: "TokeiBurnSample") || DemoFixture.isActive { return .sample(now: now) }
+        // Explicit NO keeps live Burn calculations on the isolated demo providers.
+        let usesSample = defaults.object(forKey: "TokeiBurnSample") == nil
+            ? DemoFixture.isActive : defaults.bool(forKey: "TokeiBurnSample")
+        if usesSample { return .sample(now: now) }
         return nil
     }
 

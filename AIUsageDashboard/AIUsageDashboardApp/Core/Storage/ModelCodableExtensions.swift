@@ -160,39 +160,6 @@ extension ProviderSnapshot: Codable {
         }
     }
 
-    private static func modelCacheReads(_ models: [Date: [String: TokenUsage]]?) -> [Date: Int] {
-        (models ?? [:]).mapValues { day in
-            TokenArithmetic.sum(day.values.compactMap(\.cacheReadTokens).map { max(0, $0) })
-        }
-    }
-
-    private struct LegacyDays {
-        let headline: [Date: Int]?
-        let reads: [Date: Int]?
-        let unsplit: [Date: Int]?
-    }
-
-    private static func splitLegacyDays(
-        _ daily: [Date: Int]?, reads: [Date: Int]
-    ) -> LegacyDays {
-        var headline: [Date: Int] = [:]
-        var cache: [Date: Int] = [:]
-        var unsplit: [Date: Int] = [:]
-        for (day, total) in daily ?? [:] {
-            if let known = reads[day], known >= 0, known <= total {
-                headline[day] = total - known
-                cache[day] = known
-            } else if total == 0 {
-                headline[day] = 0
-            } else {
-                unsplit[day] = total
-            }
-        }
-        return LegacyDays(headline: headline.isEmpty ? nil : headline,
-                          reads: cache.isEmpty ? nil : cache,
-                          unsplit: unsplit.isEmpty ? nil : unsplit)
-    }
-
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(providerID, forKey: .providerID)

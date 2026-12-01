@@ -190,7 +190,7 @@ private struct BurnHero: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .rollingNumber(snapshot.today.valueUSD ?? Double(snapshot.today.tokens), reduceMotion: reduceMotion)
-                    Text("burned \(BurnCopy.todayOnPlans), \(BurnCopy.goalPhrase(snapshot.today.goal) ?? "")")
+                    Text(BurnCopy.todayCaption(snapshot.today))
                         .font(.sans(size: 15))
                         .foregroundColor(PadzyTheme.ink3)
                 }
@@ -213,6 +213,11 @@ private struct BurnHero: View {
                     }
                     .buttonStyle(.plain)
                     .help("Plan costs set a break-even daily goal")
+                    if snapshot.today.tokens > 0 || snapshot.today.cacheReadTokens > 0 {
+                        Text(BurnCopy.todayAmount(snapshot.today))
+                            .font(.sans(size: 15))
+                            .foregroundColor(PadzyTheme.ink3)
+                    }
                 }
             }
             if snapshot.today.cacheReadTokens > 0 {

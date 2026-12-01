@@ -58,14 +58,14 @@ extension OverviewView {
             let ranged = tokens[id] ?? 0
             let reads = viewModel.rangedCacheReads(for: id)
             guard ranged > 0 || reads > 0 else { return nil }
-            let today = viewModel.snapshot(for: id)?.todayUsage
+            let today = viewModel.todayIsUnknown ? nil : viewModel.snapshot(for: id)?.todayUsage
             return AgentCellModel(
                 providerID: id, name: displayName(id),
                 stat: TokenFormatter.format(ranged), statValue: Double(ranged),
                 statColor: PadzyTheme.ink,
-                substat: reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" :
-                    today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
-                substatColor: PadzyTheme.ink4, substatIsWords: reads > 0,
+                substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
+                substatColor: PadzyTheme.ink4,
+                cacheReadsCaption: reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : nil,
                 isEstimated: today?.confidence == .estimated,
                 hasHeadroom: id == headroom
             )

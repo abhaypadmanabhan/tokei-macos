@@ -247,6 +247,9 @@ final class CacheReadHeadlineTests: XCTestCase {
         XCTAssertEqual(savedMultiple, expected, accuracy: 1e-12)
     }
 
+}
+
+extension CacheReadHeadlineTests {
     func testCacheReadTotalsSurviveSavedSnapshotRoundTrip() throws {
         let day = utc.startOfDay(for: now)
         let snapshot = ProviderSnapshot(

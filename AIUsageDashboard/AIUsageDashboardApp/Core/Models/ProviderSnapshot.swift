@@ -36,7 +36,7 @@ public struct ProviderSnapshot: Sendable, Identifiable {
     public let dailyCacheReadTotals: [Date: Int]?
     /// Overrides reconstructed all-kind totals where the source reports a different daily
     /// count or a legacy day has no known split. Never used for headline charts.
-    let dailyAllKindTotals: [Date: Int]?
+    public let dailyAllKindTotals: [Date: Int]?
 
     /// A provider's cache reads per day: its own per-day field when it has one, else its
     /// per-model detail, else today's usage when it synced today.
@@ -105,6 +105,41 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         self.headlineAccountID = headlineAccountID
         self.dailyCacheReadTotals = dailyCacheReadTotals
         self.dailyAllKindTotals = dailyAllKindTotals
+    }
+}
+
+extension ProviderSnapshot {
+    static func modelCacheReads(_ models: [Date: [String: TokenUsage]]?) -> [Date: Int] {
+        (models ?? [:]).mapValues { day in
+            TokenArithmetic.sum(day.values.compactMap(\.cacheReadTokens).map { max(0, $0) })
+        }
+    }
+
+    struct LegacyDays {
+        let headline: [Date: Int]?
+        let reads: [Date: Int]?
+        let unsplit: [Date: Int]?
+    }
+
+    static func splitLegacyDays(
+        _ daily: [Date: Int]?, reads: [Date: Int]
+    ) -> LegacyDays {
+        var headline: [Date: Int] = [:]
+        var cache: [Date: Int] = [:]
+        var unsplit: [Date: Int] = [:]
+        for (day, total) in daily ?? [:] {
+            if let known = reads[day], known >= 0, known <= total {
+                headline[day] = total - known
+                cache[day] = known
+            } else if total == 0 {
+                headline[day] = 0
+            } else {
+                unsplit[day] = total
+            }
+        }
+        return LegacyDays(headline: headline.isEmpty ? nil : headline,
+                          reads: cache.isEmpty ? nil : cache,
+                          unsplit: unsplit.isEmpty ? nil : unsplit)
     }
 }
 
