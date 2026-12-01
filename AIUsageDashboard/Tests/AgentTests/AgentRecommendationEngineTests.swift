@@ -154,7 +154,7 @@ final class AgentRecommendationEngineTests: XCTestCase {
 
     /// Belt-and-braces behind the confidence gate: a provider could serve a cached
     /// reading *without* downgrading its confidence (nothing in the codebase enforces
-    /// that convention — `ClaudeUsageClient` and `AntigravityQuotaClient` each do it by
+    /// that convention — `ClaudeCodeProvider` and `AntigravityQuotaClient` each do it by
     /// hand). An officially-labelled but hours-old number is still not live data.
     func testOfficialButStaleReadingIsNotRoutable() {
         let rec = AgentRecommendationEngine.recommend(

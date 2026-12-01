@@ -13,17 +13,21 @@ struct LiveQuotaSettingsSection: View {
     let displayName: (ProviderID) -> String
     /// The provider's latest warning for an official sign-in, for the row under its switch.
     var signInProblem: (OfficialSignIn) -> String? = { _ in nil }
+    var claudeSyncedAt: Date?
     let onChange: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Live quota")
-            Text("Off means local logs only for that agent: no request leaves your Mac for it.")
+            Text("Network switches let Tokei request quota from those providers.")
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink5)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: PadzySpace.s) {
                 ForEach(providers, id: \.self) { id in
+                    if id == .claudeCode {
+                        ClaudeStatusLineRow(syncedAt: claudeSyncedAt, onChange: onChange)
+                    }
                     if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
                         LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
                     }

@@ -30,7 +30,8 @@ public actor FileWatcher {
         let roots = (try? manager.contentsOfDirectory(at: gemini, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         let optional = roots.filter { $0.lastPathComponent.hasPrefix("antigravity") }
             .map { $0.appendingPathComponent("conversations", isDirectory: true) } + [
-                home.appendingPathComponent(".copilot/session-state", isDirectory: true)
+                home.appendingPathComponent(".copilot/session-state", isDirectory: true),
+                ClaudeStatusLine(home: home).readingsDirectory
             ]
         return [home.appendingPathComponent(".claude/projects", isDirectory: true)] + claudeProjects + codexSessions + overrides + [
             home.appendingPathComponent(".codex/sessions", isDirectory: true),
@@ -204,6 +205,7 @@ public actor FileWatcher {
         let parent = root.deletingLastPathComponent().lastPathComponent
         switch root.lastPathComponent {
         case "projects" where parent == ".claude" || parent.hasPrefix(".claude-"): return .claudeCode
+        case "claude-statusline" where parent == "AIUsageDashboard": return .claudeCode
         case "sessions" where parent == ".codex" || parent.hasPrefix(".codex-"): return .codex
         case "sessions" where root.path.hasSuffix("/.cline/data/sessions"): return .cline
         case "session-state" where parent == ".copilot": return .copilot

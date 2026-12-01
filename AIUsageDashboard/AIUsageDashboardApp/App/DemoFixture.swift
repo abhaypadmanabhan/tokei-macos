@@ -26,7 +26,6 @@ enum DemoFixture {
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
-            "claudeNetworkUsageEnabled": true,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
             "antigravityOnlineQuotaEnabled": false

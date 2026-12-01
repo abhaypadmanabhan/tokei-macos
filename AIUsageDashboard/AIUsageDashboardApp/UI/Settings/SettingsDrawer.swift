@@ -116,6 +116,7 @@ struct SettingsDrawer: View {
                 providers: quotaProviders,
                 displayName: displayName,
                 signInProblem: signInProblem,
+                claudeSyncedAt: viewModel.snapshot(for: .claudeCode)?.lastSyncedAt,
                 onChange: { Task { await viewModel.refresh() } }
             )
             QuotaAlertsSection(
@@ -129,8 +130,7 @@ struct SettingsDrawer: View {
         }
     }
 
-    /// Agents on the canvas that can read live quota: the ones with a network switch and
-    /// a quota to alert on.
+    /// Agents on the canvas with a plan usage source.
     private var quotaProviders: [ProviderID] {
         activeProviders.filter { ProviderMetadata.liveQuotaProviders.contains($0) }
     }

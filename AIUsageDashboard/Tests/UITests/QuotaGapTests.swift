@@ -4,6 +4,10 @@ import XCTest
 /// WP-3 AC3: a quota row without a live reading says why, and never sits on "FETCHING…"
 /// after the sync has finished.
 final class QuotaGapTests: XCTestCase {
+    func testClaudePlanUsageHasNoNetworkPreference() {
+        XCTAssertNil(ProviderMetadata.liveQuotaEnabledKey(for: .claudeCode))
+    }
+
     private func gap(_ id: ProviderID, enabled: Bool, syncing: Bool = false, reason: String? = nil) -> QuotaGap {
         QuotaGap.classify(id, isEnabled: { _ in enabled }, isSyncing: syncing, reason: reason)
     }
@@ -19,7 +23,7 @@ final class QuotaGapTests: XCTestCase {
         XCTAssertEqual(gap(.antigravity, enabled: true, syncing: true), .checking)
         XCTAssertEqual(gap(.antigravity, enabled: true, syncing: false), .noReading(reason: nil))
         XCTAssertEqual(
-            gap(.claudeCode, enabled: true, reason: "sign-in expired"),
+            gap(.cursor, enabled: true, reason: "sign-in expired"),
             .noReading(reason: "sign-in expired")
         )
     }

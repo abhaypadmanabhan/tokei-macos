@@ -19,7 +19,8 @@ extension OverviewView {
             id,
             isEnabled: { UserDefaults.standard.bool(forKey: $0) },
             isSyncing: viewModel.isLoading,
-            reason: QuotaGap.reason(for: viewModel.snapshot(for: id))
+            reason: QuotaGap.reason(for: viewModel.snapshot(for: id)),
+            claudeStatus: id == .claudeCode ? ClaudeStatusLine().status() : nil
         ))
     }
 

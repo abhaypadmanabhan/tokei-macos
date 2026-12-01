@@ -110,24 +110,30 @@ final class LimitsProcessTests: XCTestCase {
         XCTAssertEqual(try run(["--json"], at: url).code, 69)
     }
 
-    func testClaudeScopedWindowsAndLocalAntigravityReachTheExport() throws {
+    func testClaudeStatusLineAndLocalAntigravityReachTheExport() async throws {
         let now = Date()
-        let reset = ISO8601DateFormatter().string(from: now.addingTimeInterval(3_600))
-        let payload = """
-            {"rate_limits":{"five_hour":{"utilization":12,"resets_at":"\(reset)"},
-            "seven_day":{"utilization":48,"resets_at":"\(reset)"},
-            "model_scoped":[{"display_name":"Fable","utilization":74,"resets_at":"\(reset)"}],
-            "extra_usage":{"is_enabled":false,"monthly_limit":5000,"used_credits":2152,"currency":"USD"}}}
+        let home = try CLITestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let statusLine = ClaudeStatusLine(home: home)
+        let identity = #"{"oauthAccount":{"accountUuid":"fixture-account"}}"#
+        try Data(identity.utf8).write(to: home.appendingPathComponent(".claude.json"))
+        let helper = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tokei")
+        try statusLine.enable(helper: helper)
+        let settings = statusLine.configDirectory.appendingPathComponent("settings.json")
+        let registration = try XCTUnwrap(ClaudeStatusSettings(data: Data(contentsOf: settings)).registration)
+        let reset = now.addingTimeInterval(3_600).timeIntervalSince1970
+        let input = """
+            {"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":\(reset)},
+            "seven_day":{"used_percentage":48,"resets_at":\(reset)}}}
             """
-        let claude = try ClaudeUsageClientImpl.decodeQuotaWindows(Data(payload.utf8))
-            .map { $0.withObservedAt(now) }
-        XCTAssertTrue(claude.contains { $0.bucketKey == "claude_extra_usage" })
+        try statusLine.capture(Data(input.utf8), registrationID: registration.id, configOverride: nil, now: now)
+        let provider = ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:], now: { now })
+        let claude = try await provider.fetchSnapshot()
         let antigravity = QuotaWindow(providerID: .antigravity, type: .fiveHour, used: 54, limit: 100,
                                       confidence: .providerReported, source: "antigravity-local-rpc",
                                       label: "Gemini Models", observedAt: now)
         let providers: [ProviderSnapshot] = [
-            .init(providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
-                  quotaWindows: claude, todayUsage: .unavailable, weekUsage: .unavailable),
+            claude,
             .init(providerID: .antigravity, displayName: "Antigravity", authStatus: .authenticated,
                   quotaWindows: [antigravity], todayUsage: .unavailable, weekUsage: .unavailable)
         ]
@@ -141,9 +147,9 @@ final class LimitsProcessTests: XCTestCase {
         let rows = try XCTUnwrap(root["accounts"] as? [[String: Any]])
         let claudeRow = try XCTUnwrap(rows.first { $0["provider"] as? String == "claude_code" })
         let windows = try XCTUnwrap(claudeRow["windows"] as? [[String: Any]])
-        XCTAssertEqual(windows.compactMap { $0["usedPercent"] as? Double }, [12, 48, 74])
-        XCTAssertEqual(windows.last?["label"] as? String, "Weekly · Fable")
-        XCTAssertEqual(windows.last?["kind"] as? String, "weekly")
+        XCTAssertEqual(windows.compactMap { $0["usedPercent"] as? Double }, [12, 48])
+        XCTAssertEqual(windows.compactMap { $0["kind"] as? String }, ["session", "weekly"])
+        XCTAssertTrue(windows.allSatisfy { $0["source"] as? String == "Claude Code status line" })
         let local = try XCTUnwrap(rows.first { $0["provider"] as? String == "antigravity" })
         XCTAssertEqual((local["windows"] as? [[String: Any]])?.first?["usedPercent"] as? Double, 54)
         XCTAssertEqual(rows.first { $0["provider"] as? String == "gemini" }?["status"] as? String, "unsupported")
@@ -154,16 +160,13 @@ final class LimitsProcessTests: XCTestCase {
         let directory = try CLITestSupport.temporaryDirectory()
         let url = directory.appendingPathComponent("agent-snapshot.json")
         trackForCleanup(url)
-        for (used, reason, expected) in [(2_500, "null", 50.0), (5_000, "\"out_of_credits\"", 100.0)] {
-            let payload = """
-                {"model_scoped":[{"display_name":"Fable","utilization":20}],
-                "extra_usage":{"is_enabled":true,"monthly_limit":5000,"used_credits":\(used),
-                "currency":"USD","disabled_reason":\(reason)}}
-                """
-            let readings = try ClaudeUsageClientImpl.decodeQuotaWindows(Data(payload.utf8))
-                .map { $0.withObservedAt(now) }
+        for used in [50.0, 100.0] {
+            // Keep the version-one export contract for snapshots from older Tokei builds.
+            let reading = QuotaWindow(providerID: .claudeCode, type: .credits, used: used, limit: 100,
+                                      confidence: .providerReported, source: "Claude monthly USD enabled",
+                                      bucketKey: "claude_extra_usage", observedAt: now)
             let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
-                                            authStatus: .authenticated, quotaWindows: readings,
+                                            authStatus: .authenticated, quotaWindows: [reading],
                                             todayUsage: .unavailable, weekUsage: .unavailable)
             let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
             _ = try CLITestSupport.writeSnapshot(snapshot, in: directory)
@@ -175,7 +178,7 @@ final class LimitsProcessTests: XCTestCase {
             let windows = try XCTUnwrap(row["windows"] as? [[String: Any]])
             let monthly = try XCTUnwrap(windows.first { $0["kind"] as? String == "monthly" })
             XCTAssertEqual(monthly["label"] as? String, "Monthly spend")
-            XCTAssertEqual(monthly["usedPercent"] as? Double, expected)
+            XCTAssertEqual(monthly["usedPercent"] as? Double, used)
         }
     }
 

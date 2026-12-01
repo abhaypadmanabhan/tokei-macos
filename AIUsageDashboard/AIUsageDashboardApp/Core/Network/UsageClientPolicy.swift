@@ -76,8 +76,7 @@ public enum UsageClientPolicy {
     ///
     /// Staleness is a number, not a string. Do **not** append `" (stale)"` to `source` —
     /// `source` names where a reading came from, and consumers cannot do date arithmetic
-    /// on a suffix. (`ClaudeUsageClient` still writes that suffix for display
-    /// compatibility; it is cosmetic there and carries `observedAt` alongside.)
+    /// on a suffix.
     public static func replayedFromCache(_ windows: [QuotaWindow], observedAt: Date) -> [QuotaWindow] {
         windows.map { window in
             QuotaWindow(

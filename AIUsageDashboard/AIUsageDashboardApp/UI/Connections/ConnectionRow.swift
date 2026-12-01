@@ -200,7 +200,10 @@ struct ConnectionRow: View {
 
     @ViewBuilder
     private var liveQuotaControl: some View {
-        if connectable {
+        if providerID == .claudeCode {
+            Button("Plan usage settings") { viewModel.showingSettings = true }
+                .help("Get plan usage from the Claude Code status line.")
+        } else if connectable {
             HStack(spacing: 8) {
                 Text("Live quota \(liveStateLabel)")
                     .font(.sans(size: 12))
@@ -245,8 +248,6 @@ struct ConnectionRow: View {
     /// said plainly.
     static func liveDisclosure(for providerID: ProviderID) -> String {
         switch providerID {
-        case .claudeCode:
-            return "Reads your own Claude account. May break if Anthropic changes their API."
         case .cursor:
             return "Makes an authenticated request to Cursor's servers using your local session token to fetch real token and quota usage."
         case .antigravity:
