@@ -407,7 +407,8 @@ extension ProofRoute {
             costUsage: snapshot.costUsage, warnings: snapshot.warnings,
             lastSyncedAt: snapshot.lastSyncedAt, dailyTotals: snapshot.dailyTotals,
             hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: dailyModelUsage ?? snapshot.dailyModelUsage,
-            accounts: snapshot.accounts, headlineAccountID: snapshot.headlineAccountID
+            accounts: snapshot.accounts, headlineAccountID: snapshot.headlineAccountID,
+            dailyCacheReadTotals: snapshot.dailyCacheReadTotals, dailyAllKindTotals: snapshot.dailyAllKindTotals
         )
     }
 }

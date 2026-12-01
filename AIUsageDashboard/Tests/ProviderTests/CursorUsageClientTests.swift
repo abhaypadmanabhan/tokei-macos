@@ -42,7 +42,7 @@ final class CursorUsageCSVTests: XCTestCase {
         XCTAssertEqual(first.cacheWriteTokens, 200)      // 1200 − 1000
         XCTAssertEqual(first.cacheReadTokens, 500)
         XCTAssertEqual(first.outputTokens, 300)
-        XCTAssertEqual(first.totalTokens, 2000)
+        XCTAssertEqual(first.totalTokens, 1500)
         XCTAssertEqual(first.cost, 0.05, accuracy: 0.0001)
     }
 

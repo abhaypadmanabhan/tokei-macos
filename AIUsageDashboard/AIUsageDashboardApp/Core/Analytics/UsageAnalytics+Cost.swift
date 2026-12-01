@@ -123,14 +123,15 @@ extension UsageAnalytics {
             let day = calendar.startOfDay(for: date)
             days[day] = days[day] ?? CostDay()
             for (model, usage) in models.sorted(by: { $0.key < $1.key }) {
-                let tokens = usage.totalTokens ?? 0
-                named[day, default: 0] += tokens
+                let tokens = usage.allTokensIncludingCacheReads ?? 0
+                named[day, default: 0] = TokenArithmetic.adding(named[day, default: 0], tokens)
                 let usd = pricing.cost(model: model, tokens: usage)
                 days[day]?.add(usd.map { CostDay(usd: $0, pricedTokens: tokens) } ?? CostDay(unpricedTokens: tokens))
             }
         }
-        let totals = normalizedDailyTotals(snapshot.dailyTotals ?? [:], calendar: calendar).filter { $0.value > 0 }
-        for (day, tokens) in totals {
+        let headline = normalizedDailyTotals(snapshot.dailyTotals ?? [:], calendar: calendar)
+        let totals = snapshot.dailyAllTokens(calendar: calendar, today: today, headline: headline)
+        for (day, tokens) in totals where tokens > 0 {
             if let breakdown = named[day] {
                 days[day]?.add(CostDay(unpricedTokens: max(0, tokens - breakdown)))
             } else {

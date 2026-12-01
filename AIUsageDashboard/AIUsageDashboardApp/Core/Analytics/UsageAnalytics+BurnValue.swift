@@ -17,7 +17,7 @@ extension UsageAnalytics {
                 let models = UsageAggregation.sumModels(days.compactMap { date, models in
                     date >= month.start && date <= now ? models : nil
                 })
-                let active = models.filter { ($0.value.totalTokens ?? 0) > 0 }
+                let active = models.filter { ($0.value.allTokensIncludingCacheReads ?? 0) > 0 }
                 let priced = active.sorted { $0.key < $1.key }.compactMap { pricing.cost(model: $0.key, tokens: $0.value) }
                 amount = active.isEmpty ? 0 : (priced.isEmpty ? nil : priced.reduce(0, +))
             } else {
@@ -32,7 +32,7 @@ extension UsageAnalytics {
         _ snapshot: ProviderSnapshot, pricing: PricingEngine, month: DateInterval, now: Date
     ) -> Double? {
         guard let usage = snapshot.monthUsage, usage.confidence != .unavailable,
-              let total = usage.totalTokens else { return nil }
+              let total = usage.allTokensIncludingCacheReads else { return nil }
         let model: String
         switch snapshot.providerID {
         case .claudeCode: model = "claude-sonnet-4-6"
@@ -41,9 +41,20 @@ extension UsageAnalytics {
         case .antigravity, .cline, .opencode, .gemini, .copilot, .grok: return nil
         }
         guard let amount = pricing.cost(model: model, tokens: usage) else { return nil }
-        guard let days = snapshot.dailyTotals else { return amount }
-        let mtd = TokenArithmetic.sum(days.filter { $0.key >= month.start && $0.key <= now }.values.map { max(0, $0) })
+        guard snapshot.dailyTotals != nil || snapshot.dailyAllKindTotals != nil else { return amount }
+        let mtd = monthToDateAllTokens(snapshot, month: month, now: now)
         guard total > 0 else { return mtd == 0 ? amount : nil }
         return amount * min(Double(mtd) / Double(total), 1)
+    }
+
+    /// Month-to-date tokens of every kind, for scaling a rolling-window price. `dailyTotals`
+    /// excludes cache reads (issue #80), so the per-day cache reads are added back; a
+    /// snapshot saved before #80 has no cache-read field and all-kind `dailyTotals`.
+    static func monthToDateAllTokens(_ snapshot: ProviderSnapshot, month: DateInterval, now: Date) -> Int {
+        let inMonth: (Date) -> Bool = { $0 >= month.start && $0 <= now }
+        var totals = snapshot.dailyTotals ?? [:]
+        totals.merge(snapshot.dailyCacheReadTotals ?? [:], uniquingKeysWith: TokenArithmetic.adding)
+        totals.merge(snapshot.dailyAllKindTotals ?? [:]) { _, reported in reported }
+        return TokenArithmetic.sum(totals.filter { inMonth($0.key) }.values.map { max(0, $0) })
     }
 }

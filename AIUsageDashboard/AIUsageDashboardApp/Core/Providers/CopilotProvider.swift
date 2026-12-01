@@ -150,7 +150,8 @@ public actor CopilotProvider: UsageProvider {
             warnings: history.warnings + (hasLocalUsage || billing.authenticated ? [] : [warning]) + billing.warnings,
             lastSyncedAt: hasLocalUsage || billing.authenticated ? fetchedAt : nil,
             dailyTotals: history.dailyTotals,
-            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage
+            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage,
+            dailyAllKindTotals: history.dailyAllKindTotals
         )
     }
 

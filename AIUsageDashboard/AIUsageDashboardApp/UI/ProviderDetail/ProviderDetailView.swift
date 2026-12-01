@@ -236,12 +236,14 @@ struct ProviderDetailView: View {
         let today = snapshot.todayUsage
 
         // 1 — cache-read dominance (only when we can name a value multiple).
-        if let total = today.totalTokens, total > 0,
+        if let total = today.allTokensIncludingCacheReads, total > 0,
            let cacheRead = today.cacheReadTokens, cacheRead > 0,
            let multiple = value?.valueMultiple {
             let share = Double(cacheRead) / Double(total)
             if share >= 0.5 {
-                return "\(Int((share * 100).rounded()))% of today's tokens are cache reads — heavy reuse keeps real spend well under the \(MaxxerMath.formatMultiple(multiple)) you'd pay on API."
+                let percent = Int((share * 100).rounded())
+                return "Cache reads made up \(percent)% of all token activity today. "
+                    + "Heavy reuse keeps real spend well under the \(MaxxerMath.formatMultiple(multiple)) you'd pay on API."
             }
         }
 
@@ -395,9 +397,11 @@ struct ProviderDetailView: View {
     }
 
     private var todayTokenSub: String {
-        let cache = todayDeltaSub
-        if cache.isEmpty { return "incl. cache" }
-        return "incl. cache · \(cache)"
+        // Cache reads are not in the headline (issue #80): name them as their own number.
+        let reads = snapshot.todayUsage.cacheReadTokens ?? 0
+        let cache = reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : "excl. cache reads"
+        let delta = todayDeltaSub
+        return delta.isEmpty ? cache : "\(cache) · \(delta)"
     }
 
     /// A number with its caption under it ("340M" / "Tokens today"), then its context line.

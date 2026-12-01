@@ -79,8 +79,10 @@ final class BurnCopyTests: XCTestCase {
         XCTAssertEqual(BurnCopy.todayAmount(usd), "$14.62")
         XCTAssertEqual(BurnCopy.goalPhrase(usd.goal), "of a $9.68 goal")
         let tokens = BurnDay(day: now, valueUSD: 3, tokens: 4_200_000, goal: BurnGoal(unit: .tokens, target: 6_200_000), progress: 0.68)
-        XCTAssertEqual(BurnCopy.todayAmount(tokens), "4.20M tokens", "a token goal shows tokens even when priced")
-        XCTAssertEqual(BurnCopy.goalPhrase(tokens.goal), "of a 6.20M-token goal")
+        XCTAssertEqual(BurnCopy.todayAmount(tokens), "4.20M new tokens")
+        XCTAssertEqual(BurnCopy.todayCaption(tokens), "on your plans today")
+        XCTAssertTrue(BurnCopy.goalSource(tokens.goal).contains("6.20M-token goal includes cache reads"))
+        XCTAssertEqual(BurnCopy.todayCaption(usd), "burned on your plans today, of a $9.68 goal")
         XCTAssertNil(BurnCopy.goalPhrase(nil))
         XCTAssertEqual(BurnCopy.todayOnPlans, "on your plans today", "plan burn, never the Cost view's today")
     }

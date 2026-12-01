@@ -46,7 +46,9 @@ enum SavedSnapshotAging {
                     quotaStatusDetail: account.quotaStatusDetail
                 )
             },
-            headlineAccountID: snapshot.headlineAccountID
+            headlineAccountID: snapshot.headlineAccountID,
+            dailyCacheReadTotals: snapshot.dailyCacheReadTotals,
+            dailyAllKindTotals: snapshot.dailyAllKindTotals
         )
     }
 

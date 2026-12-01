@@ -130,6 +130,7 @@ public actor AgentSnapshotWriter {
                 }
             },
             headlineAccountID: headlineAccountID,
+            cacheReadTokensToday: snapshot.todayUsage.cacheReadTokens,
             planLabel: AgentSnapshot.publicQuotaText(UtilizationEngine.planLabel(from: snapshot.warnings))
         )
     }

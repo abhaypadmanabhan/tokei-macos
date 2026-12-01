@@ -17,6 +17,7 @@ struct AgentCellModel: Identifiable {
     var substatColor: Color = PadzyTheme.ink5
     /// A caption of words ("no price data") reads in the body font; mono is for numbers.
     var substatIsWords = false
+    var cacheReadsCaption: String?
     /// Estimated today tokens → subtle dotted underline + a `.help` tooltip.
     let isEstimated: Bool
     /// The single emptiest quota-bearing agent → a green "route here" dot.
@@ -119,7 +120,8 @@ struct AgentGridCell: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(model.name), \(model.stat)\(model.isEstimated ? ", estimated" : "")")
+        .accessibilityLabel([model.name, model.stat, model.isEstimated ? "estimated" : nil,
+                             model.substat, model.cacheReadsCaption].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens \(model.name) detail")
     }
 
@@ -149,6 +151,11 @@ struct AgentGridCell: View {
                     .monospacedDigit()
                     .foregroundColor(model.substatColor)
                     .lineLimit(1)
+            }
+            if let caption = model.cacheReadsCaption {
+                Text(caption)
+                    .font(.sans(size: 12))
+                    .foregroundColor(model.substatColor)
             }
         }
     }

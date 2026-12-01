@@ -35,11 +35,18 @@ extension OverviewView {
         return visibleProviders.filter { (tokens[$0] ?? 0) > 0 }
     }
 
+    /// Cost lens: also keeps an agent whose only priced usage in the range is cache reads,
+    /// which the headline count leaves out (issue #80).
+    func costActiveInRange(_ cost: CostSummary) -> [ProviderID] {
+        let active = Set(activeInRange)
+        return visibleProviders.filter { active.contains($0) || cost.providers[$0] != nil }
+    }
+
     /// Visible providers with no tokens in the range. They collapse into one quiet line
     /// (each name still opens its drill-in) instead of a row of 0 and — tiles.
     var quietInRange: [ProviderID] {
         let tokens = rangedTokens
-        return visibleProviders.filter { (tokens[$0] ?? 0) == 0 }
+        return visibleProviders.filter { (tokens[$0] ?? 0) == 0 && viewModel.rangedCacheReads(for: $0) == 0 }
     }
 
     /// One tile per agent that used tokens in the range: the range's tokens, with today's
@@ -47,15 +54,18 @@ extension OverviewView {
     var agentModels: [AgentCellModel] {
         let headroom = headroomProviderID
         let tokens = rangedTokens
-        return activeInRange.map { id in
+        return visibleProviders.compactMap { id in
             let ranged = tokens[id] ?? 0
-            let today = viewModel.snapshot(for: id)?.todayUsage
+            let reads = viewModel.rangedCacheReads(for: id)
+            guard ranged > 0 || reads > 0 else { return nil }
+            let today = viewModel.todayIsUnknown ? nil : viewModel.snapshot(for: id)?.todayUsage
             return AgentCellModel(
                 providerID: id, name: displayName(id),
                 stat: TokenFormatter.format(ranged), statValue: Double(ranged),
                 statColor: PadzyTheme.ink,
                 substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
                 substatColor: PadzyTheme.ink4,
+                cacheReadsCaption: reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : nil,
                 isEstimated: today?.confidence == .estimated,
                 hasHeadroom: id == headroom
             )
@@ -65,7 +75,7 @@ extension OverviewView {
     /// One tile per agent with tokens in the range, in the Cost lens: the range's API
     /// estimate, a provider-reported all-time figure, or "no price data", never $0.
     func costAgentModels(_ cost: CostSummary) -> [AgentCellModel] {
-        activeInRange.map { id in
+        costActiveInRange(cost).map { id in
             let stat: String
             let caption: String?
             switch cost.providers[id] ?? .noPriceData {
@@ -155,14 +165,15 @@ extension OverviewView {
         case .usage:
             let count = activeAgentCount
             let agents = "\(count) active agent\(count == 1 ? "" : "s")"
-            guard viewModel.showingSavedSnapshots else { return "tokens today across \(agents) · incl. cache" }
+            let cache = viewModel.todayCacheReadPhrase
+            guard viewModel.showingSavedSnapshots else { return "tokens today across \(agents) · \(cache)" }
             // Saved numbers: name the day they describe and say they are being refreshed.
             let now = Date()
             let day = SavedAgeCopy.dayPhrase(savedAt: viewModel.savedSnapshotsDate, now: now)
             let age = SavedAgeCopy.statusLine(
                 savedAt: viewModel.savedSnapshotsDate, updating: viewModel.isLoading, now: now
             )
-            return "tokens \(day) across \(agents) · incl. cache · \(age.prefix(1).lowercased())\(age.dropFirst())"
+            return "tokens \(day) across \(agents) · \(cache) · \(age.prefix(1).lowercased())\(age.dropFirst())"
         case .cost:
             let cost = viewModel.overviewCost
             guard cost.todayUSD != nil else {
