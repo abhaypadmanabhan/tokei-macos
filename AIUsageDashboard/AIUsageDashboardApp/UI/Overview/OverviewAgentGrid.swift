@@ -17,7 +17,7 @@ struct AgentCellModel: Identifiable {
     var substatColor: Color = PadzyTheme.ink5
     /// A caption of words ("no price data") reads in the body font; mono is for numbers.
     var substatIsWords = false
-    var cacheReadsCaption: String? = nil
+    var cacheReadsCaption: String?
     /// Estimated today tokens → subtle dotted underline + a `.help` tooltip.
     let isEstimated: Bool
     /// The single emptiest quota-bearing agent → a green "route here" dot.
