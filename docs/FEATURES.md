@@ -16,7 +16,7 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 | SuperGrok shared pool | Settings › live quota › Grok on (`grokNetworkUsageEnabled`, off by default) with the Grok CLI signed in (`~/.grok/auth.json`); `tokei status [--json]` | One Grok row: weekly "SuperGrok pool" percent from `cli-chat-proxy.grok.com/v1/billing?format=credits`, reset at the period end. A Cursor Super reading of the same pool is tagged `supergrok_pool` and kept once. A current Grok reading wins if a legacy Cursor reading of the same pool exists. Grok Build credits without confirmed unified billing are shown separately. The CLI's login key lasts about 6 hours and Tokei never renews it; an expired login shows "run `grok` once". | `Core/Network/GrokBillingClient.swift`, `Core/Providers/GrokProvider.swift`, `Core/Utilization/SharedQuotaPool.swift` (applied in `Core/Sync/SyncEngine.swift`), `Core/Providers/CursorProvider.swift`, `Core/Network/CursorUsageParsing.swift` | Core scheme: `GrokProviderTests`, `SharedQuotaPoolTests`, `CursorProviderTests` (encrypted sign-in, Super pool). Live: an isolated copy of the dev app (disposable bundle id, synthetic home linking `~/.grok`) then its helper's `tokei status --json` |
 | Factory quota limits | `tokei limits --json` | One versioned JSON object from the app's most recent agent snapshot. Exit 0 with at least one current reading, 69 when quota data is unavailable, stale or missing, and 64 for incorrect arguments. | `TokeiCLI/LimitsCommand.swift` | Core scheme: `LimitsProcessTests` |
 | Cursor CLI plan limits | Settings › Live quota › Cursor, with a CLI token or API key already available to the Tokei process | Shows monthly Auto, API and Total percentages supplied by Cursor and their billing-cycle reset. With no default-endpoint CLI sign-in, the provider detail explains how to sign in. The limits export includes each reported window. | `Core/Network/CursorCLILimitsClient.swift`, `Core/Providers/CursorProvider.swift` | Core scheme: `CursorCLILimitsTests` (stub HTTP) |
-| Claude and Google limits | Claude and Antigravity provider detail, or `tokei limits --json` | Claude reports the session, weekly and any model-scoped windows actually supplied by the usage source. Antigravity reports local model limits when its language server is available and shows an unavailable reason otherwise. Gemini subscription limits are unsupported. | `Core/Network/ClaudeUsageClient.swift`, `Core/Providers/GeminiProvider.swift`, `Core/Providers/AntigravityProvider.swift` | Core scheme: `ClaudeUsageDecoderTests`, `LimitsProcessTests`, `GeminiProviderTests`, `AntigravityQuotaClientTests` |
+| Claude and Google limits | Claude and Antigravity provider detail, or `tokei limits --json` | Claude reports the session and weekly windows supplied by Claude Code’s status line. Antigravity reports local model limits when its language server is available and shows an unavailable reason otherwise. Gemini subscription limits are unsupported. | `Core/Connect/ClaudeStatusLine.swift`, `Core/Providers/GeminiProvider.swift`, `Core/Providers/AntigravityProvider.swift` | Core scheme: `ClaudeStatusLineTests`, `LimitsProcessTests`, `GeminiProviderTests`, `AntigravityQuotaClientTests` |
 
 Tokei uses an inherited `CURSOR_AUTH_TOKEN` or exchanges an inherited
 `CURSOR_API_KEY` at Cursor's default endpoint. If the CLI environment is
@@ -43,11 +43,8 @@ The app refreshes that input while running. Existing status JSON keeps its contr
   still prints JSON before exiting 69. Missing or stale snapshots produce a
   diagnostic on stderr. Use the exit code before pacing work.
 
-Claude model windows such as `Weekly · Fable` appear only when the usage source reports them.
-This change leaves Claude's connection in place. Issue #81 tracks the separate Claude Code
-statusline integration. Until that integration exposes scoped windows, a statusline that
-provides only session and weekly data yields only those readings. The optional monthly spend
-window is shown when extra usage is enabled and the source reports an amount and a positive USD cap.
+Claude's status line supplies the session and weekly plan windows while Claude Code is running.
+Version-one exports can still read model and monthly spend windows from older snapshots.
 
 Core paths are relative to `AIUsageDashboard/AIUsageDashboardApp/`. Native app navigation, production signing and distribution were not verified in WP-5.
 
