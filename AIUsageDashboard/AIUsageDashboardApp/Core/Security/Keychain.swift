@@ -24,75 +24,106 @@ public protocol SecretStore: Sendable {
     func removeSecret(for account: String) async throws
 }
 
+/// One place a Keychain item can live: a service in either the data-protection keychain or
+/// the file-based login keychain. The lookup query carries no accessibility filter, so an
+/// item saved before the accessibility rule stays readable and removable.
+struct KeychainLocation: Sendable {
+    let service: String
+    let dataProtection: Bool
+
+    func query(account: String) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        if dataProtection { query[kSecUseDataProtectionKeychain as String] = true }
+        return query
+    }
+}
+
 public actor Keychain {
     public static let shared = Keychain()
     public static let service = "ai.AIUsageDashboard"
 
-    private let service: String
+    /// Where secrets are saved: the data-protection keychain, which enforces
+    /// `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`.
+    nonisolated let primary: KeychainLocation
+    /// Where sign-ins saved before the move live (the login keychain, which ignores the
+    /// accessibility attribute). Read as a fallback and moved to `primary` when found.
+    nonisolated let legacy: KeychainLocation
+    /// Set once `primary` answers `errSecMissingEntitlement`: a build without a keychain
+    /// entitlement cannot use the data-protection keychain, so it keeps the login keychain
+    /// rather than losing every sign-in (credential policy, known limits).
+    private(set) var primaryMissingEntitlement = false
 
-    /// `service` is fixed in the app; it is a parameter only so a manual proof can use a
-    /// throwaway service instead of Tokei's real one.
+    /// `service` is fixed in the app; it is a parameter only so tests and manual proofs can
+    /// use a throwaway service instead of Tokei's real one.
     public init(service: String = Keychain.service) {
-        self.service = service
+        self.init(
+            primary: KeychainLocation(service: service, dataProtection: true),
+            legacy: KeychainLocation(service: service, dataProtection: false)
+        )
     }
 
-    /// Adds the item, or updates its data when one already exists for `account`. Both paths
-    /// write `storedAttributes`, so an item saved before the accessibility rule gains it on
-    /// its next save.
+    init(primary: KeychainLocation, legacy: KeychainLocation) {
+        self.primary = primary
+        self.legacy = legacy
+    }
+
+    /// Whether saves land where the accessibility rule is enforced.
+    var enforcesAccessibility: Bool { primary.dataProtection && !primaryMissingEntitlement }
+
+    /// Saves to `primary` (add, or update when it exists) and then removes any legacy copy.
+    /// Falls back to `legacy` only when `primary` lacks the entitlement.
     public func save(password: String, account: String) throws {
-        let stored = Self.storedAttributes(Data(password.utf8))
-        let add = baseQuery(account: account).merging(stored) { _, new in new }
-        let status = SecItemAdd(add as CFDictionary, nil)
-        if status == errSecDuplicateItem {
-            let updateStatus = SecItemUpdate(baseQuery(account: account) as CFDictionary, stored as CFDictionary)
-            guard updateStatus == errSecSuccess else {
-                throw KeychainError.unexpectedStatus(updateStatus)
-            }
+        let data = Data(password.utf8)
+        if try upsertPrimary(data, account: account) {
+            try Self.remove(legacy.query(account: account))
             return
         }
-        guard status == errSecSuccess else {
-            throw KeychainError.unexpectedStatus(status)
-        }
+        let status = Self.upsert(data, query: legacy.query(account: account))
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
     }
 
+    /// Reads `primary`, then `legacy`. A legacy hit is moved to `primary` when it can be;
+    /// the legacy copy is deleted only after the move succeeds, so no sign-in is lost.
     public func retrieve(account: String) throws -> String {
-        var query = baseQuery(account: account)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess else {
-            throw status == errSecItemNotFound ? KeychainError.itemNotFound : KeychainError.unexpectedStatus(status)
+        if let data = try primaryRead(account: account) { return try Self.string(data) }
+        guard let data = try Self.read(legacy.query(account: account)) else {
+            throw KeychainError.itemNotFound
         }
-        guard let data = result as? Data, let password = String(data: data, encoding: .utf8) else {
-            throw KeychainError.conversionFailed
+        if (try? upsertPrimary(data, account: account)) == true {
+            try? Self.remove(legacy.query(account: account))
         }
-        return password
+        return try Self.string(data)
     }
 
-    /// Whether an item exists, asking for attributes only so the secret never loads.
+    /// Whether an item exists in either place, asking for attributes only so the secret
+    /// never loads.
     public func contains(account: String) throws -> Bool {
-        var query = baseQuery(account: account)
-        query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if !primaryMissingEntitlement {
+            let status = Self.attributesStatus(primary.query(account: account))
+            if status == errSecSuccess { return true }
+            try notePrimaryFailure(status)
+        }
+        let status = Self.attributesStatus(legacy.query(account: account))
         if status == errSecItemNotFound { return false }
         guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
         return true
     }
 
+    /// Deletes from both places; deleting a missing item is not an error.
     public func delete(account: String) throws {
-        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainError.unexpectedStatus(status)
+        if !primaryMissingEntitlement {
+            let status = SecItemDelete(primary.query(account: account) as CFDictionary)
+            if status != errSecSuccess { try notePrimaryFailure(status) }
         }
+        try Self.remove(legacy.query(account: account))
     }
 
     /// What every save writes: the secret, readable only while the Mac is unlocked and never
     /// migrated to another device (credential policy, docs/10-credential-policy.md).
-    /// The data-protection keychain enforces this; the file-based login keychain Tokei uses
-    /// today accepts and ignores it (checked 2026-12-01), so it takes effect when Tokei moves.
     static func storedAttributes(_ data: Data) -> [String: Any] {
         [
             kSecValueData as String: data,
@@ -100,14 +131,78 @@ public actor Keychain {
         ]
     }
 
-    /// Lookup keys only. Reads, checks and deletes must not filter on accessibility, or an
-    /// item saved before the rule would become invisible and impossible to remove.
-    nonisolated func baseQuery(account: String) -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
+    // MARK: - Primary location
+
+    /// `true` when saved to `primary`; `false` when `primary` lacks the entitlement.
+    private func upsertPrimary(_ data: Data, account: String) throws -> Bool {
+        guard !primaryMissingEntitlement else { return false }
+        let status = Self.upsert(data, query: primary.query(account: account))
+        if status == errSecSuccess { return true }
+        try notePrimaryFailure(status)
+        return false
+    }
+
+    private func primaryRead(account: String) throws -> Data? {
+        guard !primaryMissingEntitlement else { return nil }
+        do {
+            return try Self.read(primary.query(account: account))
+        } catch KeychainError.unexpectedStatus(let status) {
+            try notePrimaryFailure(status)
+            return nil
+        }
+    }
+
+    /// Missing entitlement or not-found is recorded or ignored; anything else is an error.
+    private func notePrimaryFailure(_ status: OSStatus) throws {
+        if status == errSecMissingEntitlement {
+            primaryMissingEntitlement = true
+        } else if status != errSecItemNotFound {
+            throw KeychainError.unexpectedStatus(status)
+        }
+    }
+
+    // MARK: - Security framework calls
+
+    /// Adds the item, or updates its data when one already exists. Both paths write
+    /// `storedAttributes`, so an older item gains the accessibility rule on its next save.
+    static func upsert(_ data: Data, query: [String: Any]) -> OSStatus {
+        let stored = storedAttributes(data)
+        let status = SecItemAdd(query.merging(stored) { _, new in new } as CFDictionary, nil)
+        guard status == errSecDuplicateItem else { return status }
+        return SecItemUpdate(query as CFDictionary, stored as CFDictionary)
+    }
+
+    /// The item's data, or `nil` when there is none.
+    static func read(_ query: [String: Any]) throws -> Data? {
+        var query = query
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
+        guard let data = result as? Data else { throw KeychainError.conversionFailed }
+        return data
+    }
+
+    static func attributesStatus(_ query: [String: Any]) -> OSStatus {
+        var query = query
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        return SecItemCopyMatching(query as CFDictionary, &result)
+    }
+
+    static func remove(_ query: [String: Any]) throws {
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw KeychainError.unexpectedStatus(status)
+        }
+    }
+
+    private static func string(_ data: Data) throws -> String {
+        guard let password = String(data: data, encoding: .utf8) else { throw KeychainError.conversionFailed }
+        return password
     }
 }
 
