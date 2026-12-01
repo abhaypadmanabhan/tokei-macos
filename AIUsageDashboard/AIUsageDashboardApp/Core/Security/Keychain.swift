@@ -36,15 +36,15 @@ public actor Keychain {
         self.service = service
     }
 
-    /// Adds the item, or updates its data when one already exists for `account`.
+    /// Adds the item, or updates its data when one already exists for `account`. Both paths
+    /// write `storedAttributes`, so an item saved before the accessibility rule gains it on
+    /// its next save.
     public func save(password: String, account: String) throws {
-        let data = Data(password.utf8)
-        var add = baseQuery(account: account)
-        add[kSecValueData as String] = data
+        let stored = Self.storedAttributes(Data(password.utf8))
+        let add = baseQuery(account: account).merging(stored) { _, new in new }
         let status = SecItemAdd(add as CFDictionary, nil)
         if status == errSecDuplicateItem {
-            let update = [kSecValueData as String: data]
-            let updateStatus = SecItemUpdate(baseQuery(account: account) as CFDictionary, update as CFDictionary)
+            let updateStatus = SecItemUpdate(baseQuery(account: account) as CFDictionary, stored as CFDictionary)
             guard updateStatus == errSecSuccess else {
                 throw KeychainError.unexpectedStatus(updateStatus)
             }
@@ -89,7 +89,20 @@ public actor Keychain {
         }
     }
 
-    private func baseQuery(account: String) -> [String: Any] {
+    /// What every save writes: the secret, readable only while the Mac is unlocked and never
+    /// migrated to another device (credential policy, docs/10-credential-policy.md).
+    /// The data-protection keychain enforces this; the file-based login keychain Tokei uses
+    /// today accepts and ignores it (checked 2026-12-01), so it takes effect when Tokei moves.
+    static func storedAttributes(_ data: Data) -> [String: Any] {
+        [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+    }
+
+    /// Lookup keys only. Reads, checks and deletes must not filter on accessibility, or an
+    /// item saved before the rule would become invisible and impossible to remove.
+    nonisolated func baseQuery(account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
