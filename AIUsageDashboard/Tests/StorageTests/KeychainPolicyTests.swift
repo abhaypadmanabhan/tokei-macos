@@ -51,6 +51,30 @@ final class KeychainPolicyTests: XCTestCase {
         )
     }
 
+    func testProtectedBuildRefusesLoginKeychainFallback() async throws {
+        let primary = locations(service)[0]
+        let legacy = locations(service)[1]
+        guard Keychain.attributesStatus(primary.query(account: "acct")) == errSecMissingEntitlement else {
+            throw XCTSkip("requires an ad-hoc test host without a Keychain entitlement")
+        }
+        seed("old-token", in: legacy)
+        let keychain = Keychain(primary: primary, legacy: legacy, allowsLegacyFallback: false)
+
+        do {
+            try await keychain.save(password: "new", account: "acct")
+            XCTFail("a signed build must fail when the protected store is unavailable")
+        } catch KeychainError.unexpectedStatus(let status) {
+            XCTAssertEqual(status, errSecMissingEntitlement)
+        }
+        do {
+            _ = try await keychain.retrieve(account: "acct")
+            XCTFail("a signed build must not return an unprotected legacy credential")
+        } catch KeychainError.unexpectedStatus(let status) {
+            XCTAssertEqual(status, errSecMissingEntitlement)
+        }
+        XCTAssertEqual(try Keychain.read(legacy.query(account: "acct")), Data("old-token".utf8))
+    }
+
     func testSaveWritesWhenUnlockedThisDeviceOnlyAndNeverSyncs() {
         let stored = Keychain.storedAttributes(Data("fake".utf8))
 

@@ -47,12 +47,19 @@ command -v xcodegen >/dev/null || { echo "xcodegen missing: brew install xcodege
 # 1. Generate Xcode project (idempotent; AIUsageDashboard.xcodeproj is gitignored)
 (cd "$ROOT" && xcodegen generate)
 
-# 2. Build app headless
+# 2. Build app headless. Local ad-hoc builds have no authorized access group.
+signing_settings=(
+  CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGNING_ALLOWED=YES
+  ENABLE_HARDENED_RUNTIME="$HARDENED"
+)
+if [ "$SIGN_ID" = "-" ]; then
+  signing_settings+=(
+    CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER=
+    TOKEI_KEYCHAIN_FLAGS=TOKEI_AD_HOC_KEYCHAIN
+  )
+fi
 xcodebuild -project "$ROOT/AIUsageDashboard.xcodeproj" -scheme AIUsageDashboardApp -configuration "$CONFIG" \
-  -derivedDataPath "$DERIVED" \
-  CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGNING_ALLOWED=YES \
-  ENABLE_HARDENED_RUNTIME="$HARDENED" \
-  build | tail -5
+  -derivedDataPath "$DERIVED" "${signing_settings[@]}" build | tail -5
 
 # 3. Stage output
 APP_SRC="$DERIVED/Build/Products/$CONFIG/Tokei.app"
@@ -86,7 +93,7 @@ if [ "$SIGN_ID" != "-" ]; then
   if [ -f "$HELPER" ]; then
     codesign --force $SIGN_FLAGS --sign "$SIGN_ID" "$HELPER"
   fi
-  codesign --force $SIGN_FLAGS --sign "$SIGN_ID" "$APP"
+  codesign --force $SIGN_FLAGS --preserve-metadata=entitlements --sign "$SIGN_ID" "$APP"
 fi
 
 # 5. Verify seal
@@ -99,6 +106,6 @@ codesign --verify --strict --deep "$ROOT/dist/Tokei.app"
 # The launch half needs an Aqua session; with no GUI session it is SKIPPED and
 # says so explicitly (the static half still runs). Set
 # TOKEI_VERIFY_REQUIRE_LAUNCH=1 to turn that skip into a hard failure.
-bash "$ROOT/scripts/verify-app.sh" "$ROOT/dist/Tokei.app"
+TOKEI_VERIFY_KEYCHAIN_PROFILE="${TOKEI_RELEASE:-0}" bash "$ROOT/scripts/verify-app.sh" "$ROOT/dist/Tokei.app"
 
 echo "Built: $ROOT/dist/Tokei.app"

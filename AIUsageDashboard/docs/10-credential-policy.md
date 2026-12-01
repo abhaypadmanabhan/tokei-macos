@@ -1,8 +1,8 @@
 # 10 — Credential-handling policy
 
 Applies to every connector that touches a credential: a key the person pastes into
-Settings, or another app's session token that Tokei reads (Claude's OAuth token, Gemini's
-`oauth_creds.json`, Cursor's session JWT, Antigravity's local CSRF token). A new connector
+Settings, or another app's session token that Tokei reads (Gemini or Grok CLI credentials,
+a Cursor CLI sign-in, or Antigravity's local CSRF token). A new connector
 that reads or sends a credential must meet every rule below before it merges. Issue #14.
 
 ## Rules
@@ -18,10 +18,10 @@ that reads or sends a credential must meet every rule below before it merges. Is
    `errSecDuplicateItem`) and writes the attribute on both paths. A sign-in saved earlier in
    the login keychain is read as a fallback, copied to the data-protection keychain, and
    deleted from the login keychain only after the copy succeeds, so no sign-in is lost.
-   Lookups never filter on accessibility. Never set `kSecAttrSynchronizable`. A build that
-   lacks the keychain entitlement gets `errSecMissingEntitlement` (-34018) and keeps using
-   the login keychain (see Known limits). Locked by `KeychainPolicyTests`, which save,
-   replace, move and delete real items in a throwaway service.
+   Lookups never filter on accessibility. Never set `kSecAttrSynchronizable`.
+   Signed release builds require the protected Keychain. Ad-hoc development builds
+   can use the login Keychain when macOS reports a missing entitlement.
+   `KeychainPolicyTests` exercises save, replace, move and delete in a throwaway service.
 3. **Where it may be sent.** Only to the provider's own HTTPS host, as a fixed URL in code,
    through `UsageHTTPSession` (ephemeral, no URL or cookie cache, redirects only to the same
    HTTPS host and port), with the server's certificate pinned. Pinning means the session's
@@ -43,31 +43,28 @@ that reads or sends a credential must meet every rule below before it merges. Is
    promoted to `main` or published:
 
    ```sh
-   bash scripts/verify-app.sh dist/Tokei.app   # every nested item: same Team ID, runtime, timestamp
+   TOKEI_VERIFY_KEYCHAIN_PROFILE=1 bash scripts/verify-app.sh dist/Tokei.app   # every nested item: same Team ID, runtime, timestamp
    codesign -dvv dist/Tokei.app 2>&1 | grep -E 'flags=.*runtime|Authority=Developer ID Application|TeamIdentifier=A47GG9FV27'
    spctl -a -t exec -vv dist/Tokei.app         # expect: accepted, source=Notarized Developer ID
    ```
 
    All three lines of the `grep` must print. The privacy policy names each credential a
-   shipped connector reads, where it is sent, and that it is not stored.
+   shipped connector reads, where it is sent, and whether it is stored in the Keychain or kept only in memory.
 
 ## Known limits (checked 2026-12-01)
 
-- **Accessibility is enforced only with an entitlement.** Tokei has no entitlements file or
-  provisioning profile, so the data-protection keychain refuses it with
-  `errSecMissingEntitlement` (-34018) and it keeps using the login keychain, which accepts
-  `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` and ignores it. Until then an item is
-  guarded by the login keychain's per-app access list (another app must ask the person),
-  and the login keychain does not sync to iCloud. The code already moves every sign-in
-  over once the entitlement is present; adding it needs a provisioning profile with an
-  application identifier and a `keychain-access-groups` entitlement in `project.yml`.
-  `KeychainPolicyTests.testStoredItemIsWhenUnlockedThisDeviceOnly` skips until then.
-- **Existing connectors are not pinned yet.** Claude (`api.anthropic.com`), Cursor
-  (`cursor.com`), Gemini (`oauth2.googleapis.com`, `cloudcode-pa.googleapis.com`), Grok
+- **Developer ID provisioning.** Release signing requires the profile named
+  `Tokei Developer ID` for bundle ID `ai.padzy.tokei` on team `A47GG9FV27`.
+  Install the profile in Xcode and run `TOKEI_RELEASE=1 bash scripts/build-app.sh`.
+  Xcode embeds the profile. The final signing pass preserves the app’s entitlements,
+  and the release check verifies the profile and group. Ad-hoc tests cannot prove
+  macOS enforces the accessibility class in a provisioned app.
+- **Existing connectors are not pinned yet.** Cursor
+  (`api2.cursor.sh`), Gemini (`oauth2.googleapis.com`, `cloudcode-pa.googleapis.com`), Grok
   (`cli-chat-proxy.grok.com`), GitHub (`api.github.com`) and OpenCode (`opencode.ai`)
   rely on fixed hosts, system trust and the redirect guard. They predate rule 3's pinning
   and must gain pins before any new token-reading connector ships. Antigravity talks to a
   local language server on `127.0.0.1` and needs its own rule.
 - **Release check (2026-12-01).** The installed 0.14.0 build passes the `codesign` and
-  `spctl` checks above (`flags=0x10000(runtime)`, Developer ID Application, Team
+  `spctl` checks above. It predates the Keychain provisioning requirement (`flags=0x10000(runtime)`, Developer ID Application, Team
   A47GG9FV27, `source=Notarized Developer ID`).

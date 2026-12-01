@@ -52,30 +52,36 @@ public actor Keychain {
     /// Where sign-ins saved before the move live (the login keychain, which ignores the
     /// accessibility attribute). Read as a fallback and moved to `primary` when found.
     nonisolated let legacy: KeychainLocation
-    /// Set once `primary` answers `errSecMissingEntitlement`: a build without a keychain
-    /// entitlement cannot use the data-protection keychain, so it keeps the login keychain
-    /// rather than losing every sign-in (credential policy, known limits).
+    private let allowsLegacyFallback: Bool
+    /// Unsigned development builds remember when they cannot reach the protected keychain.
     private(set) var primaryMissingEntitlement = false
 
     /// `service` is fixed in the app; it is a parameter only so tests and manual proofs can
     /// use a throwaway service instead of Tokei's real one.
     public init(service: String = Keychain.service) {
+        #if DEBUG || TOKEI_AD_HOC_KEYCHAIN
+        let allowsLegacyFallback = true
+        #else
+        let allowsLegacyFallback = false
+        #endif
         self.init(
             primary: KeychainLocation(service: service, dataProtection: true),
-            legacy: KeychainLocation(service: service, dataProtection: false)
+            legacy: KeychainLocation(service: service, dataProtection: false),
+            allowsLegacyFallback: allowsLegacyFallback
         )
     }
 
-    init(primary: KeychainLocation, legacy: KeychainLocation) {
+    init(primary: KeychainLocation, legacy: KeychainLocation, allowsLegacyFallback: Bool = false) {
         self.primary = primary
         self.legacy = legacy
+        self.allowsLegacyFallback = allowsLegacyFallback
     }
 
     /// Whether saves land where the accessibility rule is enforced.
     var enforcesAccessibility: Bool { primary.dataProtection && !primaryMissingEntitlement }
 
     /// Saves to `primary` (add, or update when it exists) and then removes any legacy copy.
-    /// Falls back to `legacy` only when `primary` lacks the entitlement.
+    /// Only ad-hoc development builds may save to the login keychain.
     public func save(password: String, account: String) throws {
         let data = Data(password.utf8)
         if try upsertPrimary(data, account: account) {
@@ -93,7 +99,7 @@ public actor Keychain {
         guard let data = try Self.read(legacy.query(account: account)) else {
             throw KeychainError.itemNotFound
         }
-        if (try? upsertPrimary(data, account: account)) == true {
+        if try upsertPrimary(data, account: account) {
             try? Self.remove(legacy.query(account: account))
         }
         return try Self.string(data)
@@ -138,8 +144,11 @@ public actor Keychain {
         guard !primaryMissingEntitlement else { return false }
         let status = Self.upsert(data, query: primary.query(account: account))
         if status == errSecSuccess { return true }
-        try notePrimaryFailure(status)
-        return false
+        if status == errSecMissingEntitlement, allowsLegacyFallback {
+            primaryMissingEntitlement = true
+            return false
+        }
+        throw KeychainError.unexpectedStatus(status)
     }
 
     private func primaryRead(account: String) throws -> Data? {
@@ -154,7 +163,7 @@ public actor Keychain {
 
     /// Missing entitlement or not-found is recorded or ignored; anything else is an error.
     private func notePrimaryFailure(_ status: OSStatus) throws {
-        if status == errSecMissingEntitlement {
+        if status == errSecMissingEntitlement, allowsLegacyFallback {
             primaryMissingEntitlement = true
         } else if status != errSecItemNotFound {
             throw KeychainError.unexpectedStatus(status)

@@ -26,7 +26,8 @@
 # Headless: assertion 2 needs an Aqua session. With no GUI session it is
 # SKIPPED — reported distinctly and never as OK — while assertion 1 still runs
 # and still catches the signing bug this script was written for.
-#   TOKEI_VERIFY_REQUIRE_LAUNCH=1  turn that skip into a hard failure (release CI)
+#   TOKEI_VERIFY_KEYCHAIN_PROFILE=1  require the signed app’s Keychain group and profile
+#   TOKEI_VERIFY_REQUIRE_LAUNCH=1    turn that skip into a hard failure (release CI)
 #   TOKEI_VERIFY_SKIP_LAUNCH=1     skip the launch assertion unconditionally
 #   TOKEI_VERIFY_LAUNCH_SECONDS=N  liveness window, default 6
 #
@@ -99,6 +100,41 @@ echo "verify-app: app TeamIdentifier=$APP_TEAM hardened_runtime=$APP_RUNTIME tim
 # and its error message is far clearer than the per-item mismatch below.
 if [ "$APP_TEAM" = "not set" ] && [ "$APP_RUNTIME" = "YES" ]; then
   fail "ad-hoc signature (no Team ID) combined with hardened runtime — library validation cannot be satisfied"
+fi
+
+if [ "${TOKEI_VERIFY_KEYCHAIN_PROFILE:-0}" = "1" ]; then
+  [ -f "$APP/Contents/embedded.provisionprofile" ] || fail "Developer ID profile is missing from the staged app"
+  python3 - "$APP" "$APP_TEAM" <<'PYTHON'
+from datetime import datetime, timezone
+from pathlib import Path
+import plistlib
+import subprocess
+import sys
+
+app, team = Path(sys.argv[1]), sys.argv[2]
+with (app / "Contents/Info.plist").open("rb") as info:
+    bundle_id = plistlib.load(info)["CFBundleIdentifier"]
+profile = plistlib.loads(subprocess.check_output(
+    ["/usr/bin/security", "cms", "-D", "-i", app / "Contents/embedded.provisionprofile"]
+))
+entitlements = plistlib.loads(subprocess.check_output(
+    ["/usr/bin/codesign", "--display", "--entitlements", "-", "--xml", app]
+))
+profile_entitlements = profile["Entitlements"]
+profile_id = profile_entitlements.get("com.apple.application-identifier", "")
+prefix, _, identifier = profile_id.partition(".")
+allowed_groups = profile_entitlements.get("keychain-access-groups", [])
+if (team not in profile.get("TeamIdentifier", [])
+        or profile.get("ProvisionsAllDevices") is not True
+        or profile["ExpirationDate"].replace(tzinfo=timezone.utc) <= datetime.now(timezone.utc)
+        or identifier != bundle_id):
+    sys.exit("verify-app: FAIL — the embedded Developer ID profile must be current and match this app and team")
+if (entitlements.get("com.apple.application-identifier") != profile_id
+        or entitlements.get("keychain-access-groups") != [profile_id]
+        or (profile_id not in allowed_groups and f"{prefix}.*" not in allowed_groups)):
+    sys.exit("verify-app: FAIL — the signed app must claim only its authorized Keychain access group")
+print("verify-app: Developer ID profile authorizes the signed app's private Keychain group")
+PYTHON
 fi
 
 # Enumerate nested code rather than hardcoding a list: `codesign --verify --deep`
