@@ -52,6 +52,8 @@ func printUsage(to handle: FileHandle = .standardOutput) {
 let arguments = Array(CommandLine.arguments.dropFirst())
 
 switch arguments.first {
+case "_claude-statusline":
+    exit(ClaudeStatusLineCommand.run(arguments: Array(arguments.dropFirst())))
 case "status":
     let wantsJSON = arguments.dropFirst().contains("--json")
     exit(StatusCommand.run(json: wantsJSON))

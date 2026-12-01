@@ -41,6 +41,9 @@ extension ProviderDetailView {
         guard tightestWindow != nil else {
             return "\(sum) Per-account numbers are in Accounts below."
         }
+        if snapshot.providerID == .claudeCode {
+            return "\(sum) Plan usage is from the default Claude Code profile."
+        }
         if let account = headlineAccount {
             return "\(sum) Quota windows are \(account.label), the account with the most headroom."
         }

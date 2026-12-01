@@ -22,38 +22,6 @@ final class ClaudeAccountTests: XCTestCase {
 
     // MARK: - Keychain service derivation
 
-    /// Claude Code stores the default config dir's credentials under the bare service
-    /// name, and every other config dir under `<service>-<sha256(path) prefix>`.
-    func testDefaultConfigDirectoryUsesUnsuffixedKeychainService() {
-        let home = URL(fileURLWithPath: "/Users/example", isDirectory: true)
-        let account = ClaudeAccount(configDirectory: home.appendingPathComponent(".claude"), home: home)
-        XCTAssertEqual(account.keychainService, "Claude Code-credentials")
-    }
-
-    /// Verified against the real login keychain on 2026-07-27: `~/.claude-account-1`
-    /// hashes to `a337dfc1` and `~/.claude-account-2` to `aa058b15`, both of which are
-    /// present as `Claude Code-credentials-<hash>` items.
-    func testNonDefaultConfigDirectoryUsesSHA256PrefixedKeychainService() {
-        let home = URL(fileURLWithPath: "/Users/abhayp", isDirectory: true)
-        let one = ClaudeAccount(configDirectory: home.appendingPathComponent(".claude-account-1"), home: home)
-        let two = ClaudeAccount(configDirectory: home.appendingPathComponent(".claude-account-2"), home: home)
-
-        XCTAssertEqual(one.keychainService, "Claude Code-credentials-a337dfc1")
-        XCTAssertEqual(two.keychainService, "Claude Code-credentials-aa058b15")
-    }
-
-    /// Cache and cooldown files must not collide, or accounts overwrite each other's
-    /// readings and the last one to sync wins.
-    func testAccountsGetDistinctStorageKeys() {
-        let home = URL(fileURLWithPath: "/Users/abhayp", isDirectory: true)
-        let base = ClaudeAccount(configDirectory: home.appendingPathComponent(".claude"), home: home)
-        let one = ClaudeAccount(configDirectory: home.appendingPathComponent(".claude-account-1"), home: home)
-
-        XCTAssertNotEqual(base.storageKey, one.storageKey)
-        // The default account keeps the historical filename so existing caches survive.
-        XCTAssertEqual(base.storageKey, "")
-    }
-
     func testDisplayLabelUsesTheConfigDirectoryName() {
         let home = URL(fileURLWithPath: "/Users/abhayp", isDirectory: true)
         XCTAssertEqual(
@@ -182,14 +150,7 @@ final class ClaudeAccountTests: XCTestCase {
         )
     }
 
-    /// The account's whole persistent identity — `id` (which is `Identifiable`, and what an
-    /// agent exports as `CLAUDE_CONFIG_DIR`), `storageKey`, `keychainService` and the label
-    /// the user reads — is derived from the canonical directory. Deriving the canonical from
-    /// `projects/` mtime made all four a function of which directory was written to last:
-    /// one session under a sibling `CLAUDE_CONFIG_DIR` destroyed and rebuilt the SwiftUI row,
-    /// renamed `claude-usage-cooldown<storageKey>.json` (so the app could re-hit the
-    /// Anthropic usage endpoint inside its own backoff window), abandoned the quota cache,
-    /// and changed the label with no action from the user.
+    /// Updating a sibling's logs leaves the canonical directory and its label stable.
     func testASessionInAnotherDirectoryDoesNotMoveTheAccountsIdentity() throws {
         try makeConfigDirectory(".claude-account-1", identity: "uuid-b", configInside: true)
         try makeConfigDirectory(".claude-account-3", identity: "uuid-b", configInside: true)
@@ -206,8 +167,6 @@ final class ClaudeAccountTests: XCTestCase {
         )
 
         XCTAssertEqual(before.id, after.id, "id is Identifiable and a usable CLAUDE_CONFIG_DIR")
-        XCTAssertEqual(before.storageKey, after.storageKey, "cache and cooldown filenames")
-        XCTAssertEqual(before.keychainService, after.keychainService)
         XCTAssertEqual(before.label, after.label)
     }
 

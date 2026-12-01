@@ -62,7 +62,6 @@ enum ProviderMetadata {
 
     static func liveQuotaEnabledKey(for providerID: ProviderID) -> String? {
         switch providerID {
-        case .claudeCode: return "claudeNetworkUsageEnabled"
         case .codex: return CodexProvider.liveQuotaEnabledKey
         case .cursor: return "cursorNetworkUsageEnabled"
         case .antigravity: return "antigravityOnlineQuotaEnabled"
@@ -138,8 +137,16 @@ enum QuotaGap: Equatable {
         _ providerID: ProviderID,
         isEnabled: (String) -> Bool,
         isSyncing: Bool,
-        reason: String?
+        reason: String?,
+        claudeStatus: ClaudeStatusLine.Status? = nil
     ) -> QuotaGap {
+        if providerID == .claudeCode {
+            switch claudeStatus ?? .off {
+            case .off: return .networkOff
+            case .waiting, .received: return .noReading(reason: "send a message in Claude Code to update plan usage")
+            case .reconnect, .unavailable: return .networkOff
+            }
+        }
         guard let key = ProviderMetadata.liveQuotaEnabledKey(for: providerID) else { return .noSource }
         if !isEnabled(key) { return .networkOff }
         // Codex reads local logs when its optional quota probe has nothing; that is not a

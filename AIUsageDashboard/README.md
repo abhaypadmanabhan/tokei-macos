@@ -87,24 +87,25 @@ engineering detail behind it.
   concerned, and their usage is added together. The only fix is to give each account its
   own directory (`docs/09-multi-account.md` §4). The app says this in the Claude Code
   view rather than claiming a detection it cannot perform.
-- **Credentials:** each config directory has its own Keychain item. The default directory
-  uses the bare service name; every other one uses
-  `Claude Code-credentials-<first 8 hex of SHA-256 of the directory path>`. Tokei reads
-  those items; it never writes or refreshes them.
-- **How the numbers combine:** `tokensToday` is the **sum** across accounts. The headline
-  quota is the account with the **most headroom** — you can send work to whichever account
-  you like, so available capacity is the best account's, not an average of accounts that
-  don't individually exist. An account with no usable reading is skipped, never counted
-  as 0%.
+- **How the numbers combine:** `tokensToday` is the **sum** across accounts. Plan
+  percentages come from the default profile when you turn on plan usage.
 - **Per-account detail** is preserved: the dashboard labels each account (`default`,
   `account-2`, …), and `tokei status --json` / the MCP `get_usage` tool expose an
   `accounts[]` array. Join on the opaque provider-scoped `accountID`, not on
   `accounts[].id` (the legacy local path) or the label. To launch an account, pass its
   structured `selector.env` map to the process API without building a shell command.
 
-If an account's OAuth token has expired, Tokei reports it rather than refreshing it —
-refreshing would race the Claude CLI's own token rotation. Run
-`CLAUDE_CONFIG_DIR=~/.claude-account-2 claude` once to let the CLI rotate it.
+## Enable Claude plan usage (optional)
+
+In Settings → Live quota → Claude Code, choose **Turn on plan usage**. Tokei adds a
+command to your default Claude Code profile and chains to an existing user-level
+status line. Send a message in Claude Code to get the first reading.
+
+The [Claude Code status line](https://code.claude.com/docs/en/statusline#rate-limit-usage)
+reports the account's 5-hour and weekly plan usage after an API response. Tokei saves
+only plan percentages, reset times, and the time of the reading. A project or managed
+status line that takes precedence over user settings can prevent updates in that session.
+**Turn off** restores your previous user-level command.
 
 ## Enable Gemini (optional)
 
