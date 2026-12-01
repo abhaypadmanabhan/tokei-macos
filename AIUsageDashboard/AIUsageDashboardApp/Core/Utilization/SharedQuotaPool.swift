@@ -89,7 +89,8 @@ extension ProviderSnapshot {
             lastSyncedAt: lastSyncedAt, dailyTotals: dailyTotals, hourlyTotals: hourlyTotals,
             dailyModelUsage: dailyModelUsage,
             accounts: accounts, headlineAccountID: headlineAccountID,
-            dailyCacheReadTotals: dailyCacheReadTotals
+            dailyCacheReadTotals: dailyCacheReadTotals,
+            dailyAllKindTotals: dailyAllKindTotals
         )
     }
 }

@@ -31,11 +31,41 @@ public struct ProviderSnapshot: Sendable, Identifiable {
     /// id instead of re-deriving the rule. The public agent schema separately projects the
     /// stable `accountID`. `nil` when there is no account breakdown or usable reading.
     public let headlineAccountID: String?
-    /// Cache-read tokens per calendar day, for providers on the legacy (no model detail)
-    /// value path. `dailyTotals` excludes cache reads (issue #80); value scaling adds these
-    /// back so the dollar figure does not change. `nil` in snapshots saved before #80,
-    /// whose `dailyTotals` still include cache reads.
+    /// Cache-read tokens by calendar day, where the source has that breakdown.
+    /// Headline totals are separate. Cost and goal calculations can use both.
     public let dailyCacheReadTotals: [Date: Int]?
+    /// Overrides reconstructed all-kind totals where the source reports a different daily
+    /// count or a legacy day has no known split. Never used for headline charts.
+    let dailyAllKindTotals: [Date: Int]?
+
+    /// A provider's cache reads per day: its own per-day field when it has one, else its
+    /// per-model detail, else today's usage when it synced today.
+    public func cacheReadDays(now: Date, calendar: Calendar) -> [Date: Int] {
+        let today = calendar.startOfDay(for: now)
+        var days: [Date: Int] = [:]
+        if let totals = dailyCacheReadTotals {
+            days = UsageAnalytics.normalizedDailyTotals(totals, calendar: calendar)
+        } else {
+            for (date, models) in dailyModelUsage ?? [:] {
+                let reads = models.values.reduce(0) { TokenArithmetic.adding($0, max(0, $1.cacheReadTokens ?? 0)) }
+                let day = calendar.startOfDay(for: date)
+                days[day] = TokenArithmetic.adding(days[day, default: 0], reads)
+            }
+        }
+        if days[today] == nil, let synced = lastSyncedAt, calendar.isDate(synced, inSameDayAs: now) {
+            days[today] = todayUsage.cacheReadTokens
+        }
+        return days.filter { $0.key <= today }.mapValues { max(0, $0) }
+    }
+
+    func dailyAllTokens(calendar: Calendar, today: Date, headline: [Date: Int]) -> [Date: Int] {
+        var totals = headline
+        let reads = cacheReadDays(now: today, calendar: calendar)
+        totals.merge(reads, uniquingKeysWith: TokenArithmetic.adding)
+        let reported = UsageAnalytics.normalizedDailyTotals(dailyAllKindTotals ?? [:], calendar: calendar)
+        totals.merge(reported) { _, saved in saved }
+        return totals
+    }
 
     public init(
         providerID: ProviderID,
@@ -54,7 +84,8 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         dailyModelUsage: [Date: [String: TokenUsage]]? = nil,
         accounts: [ProviderAccountUsage]? = nil,
         headlineAccountID: String? = nil,
-        dailyCacheReadTotals: [Date: Int]? = nil
+        dailyCacheReadTotals: [Date: Int]? = nil,
+        dailyAllKindTotals: [Date: Int]? = nil
     ) {
         self.providerID = providerID
         self.displayName = displayName
@@ -73,6 +104,7 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         self.accounts = accounts
         self.headlineAccountID = headlineAccountID
         self.dailyCacheReadTotals = dailyCacheReadTotals
+        self.dailyAllKindTotals = dailyAllKindTotals
     }
 }
 

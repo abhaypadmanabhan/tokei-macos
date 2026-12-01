@@ -16,12 +16,12 @@ public enum BurnEngine {
         let monthlyUSD = plans.sorted { $0.key.rawValue < $1.key.rawValue }.map(\.value).reduce(0, +)
         let today = calendar.startOfDay(for: now)
         let goal = history.goal(on: today, monthlyUSD: monthlyUSD, calendar: calendar)
-        let burned = goal?.unit == .usd ? history.todayUSD : history.tokens[today].map(Double.init)
+        let burned = goal?.unit == .usd ? history.todayUSD : history.goalTokens[today].map(Double.init)
         let progress = goal.flatMap { goal in burned.map { $0 / goal.target } }
         let todayReads = TokenArithmetic.sum(history.providerCacheReads.values.compactMap { $0[today] })
         let day = BurnDay(day: today, valueUSD: history.todayUSD, tokens: history.tokens[today] ?? 0,
                           goal: goal, progress: progress, cacheReadTokens: todayReads)
-        let hits = Set(history.tokens.keys).union(history.dollars.keys).filter {
+        let hits = Set(history.goalTokens.keys).union(history.dollars.keys).filter {
             history.hit(on: $0, monthlyUSD: monthlyUSD, calendar: calendar)
         }.sorted()
         let runs = streak(hits: hits, today: today, todayHit: day.goalHit,

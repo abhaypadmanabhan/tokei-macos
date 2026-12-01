@@ -110,6 +110,7 @@ extension ProviderSnapshot: Codable {
         case accounts
         case headlineAccountID
         case dailyCacheReadTotals
+        case dailyAllKindTotals
         /// Written as `true` since issue #80: day and hour totals hold the headline only.
         case headlineExcludesCacheReads
     }
@@ -138,36 +139,58 @@ extension ProviderSnapshot: Codable {
         let hourly = try container.decodeIfPresent([Date: Int].self, forKey: .hourlyTotals)
         let cacheReads = try container.decodeIfPresent([Date: Int].self, forKey: .dailyCacheReadTotals)
         let marked = try container.decodeIfPresent(Bool.self, forKey: .headlineExcludesCacheReads) == true
-        let sawCacheReads = [todayUsage, weekUsage, monthUsage, lifetimeUsage]
-            .contains { ($0?.cacheReadTokens ?? 0) > 0 }
-        if marked || !sawCacheReads {
+        if marked {
             dailyTotals = daily
             hourlyTotals = hourly
             dailyCacheReadTotals = cacheReads
+            dailyAllKindTotals = try container.decodeIfPresent([Date: Int].self, forKey: .dailyAllKindTotals)
         } else {
-            // Saved before issue #80: the totals still hold cache reads. Hours cannot be
-            // split, so they wait for the next refresh.
-            let moved = Self.movingCacheReads(outOf: daily, models: dailyModelUsage)
-            dailyTotals = moved.headline
+            // Older providers saved all-kind totals. Keep unsplit days for dollar and
+            // goal math, but only chart a day once its cache-read count is known.
+            var knownReads = Self.modelCacheReads(dailyModelUsage)
+            if let lastSyncedAt, let reads = todayUsage.cacheReadTokens {
+                knownReads[Calendar.current.startOfDay(for: lastSyncedAt)] = reads
+            }
+            knownReads.merge(cacheReads ?? [:]) { _, explicit in explicit }
+            let legacy = Self.splitLegacyDays(daily, reads: knownReads)
+            dailyTotals = legacy.headline
             hourlyTotals = nil
-            dailyCacheReadTotals = moved.cacheReads.isEmpty ? cacheReads : moved.cacheReads
+            dailyCacheReadTotals = legacy.reads
+            dailyAllKindTotals = legacy.unsplit
         }
     }
 
-    /// Each day's known cache reads (from its per-model detail) move out of an old all-kind
-    /// day total, so charts show the headline and month-to-date dollars stay the same.
-    private static func movingCacheReads(
-        outOf daily: [Date: Int]?, models: [Date: [String: TokenUsage]]?
-    ) -> (headline: [Date: Int]?, cacheReads: [Date: Int]) {
-        var headline = daily
-        var moved: [Date: Int] = [:]
-        for (day, dayModels) in models ?? [:] {
-            let reads = dayModels.values.reduce(0) { TokenArithmetic.adding($0, max(0, $1.cacheReadTokens ?? 0)) }
-            guard reads > 0, let total = headline?[day] else { continue }
-            headline?[day] = max(0, total - reads)
-            moved[day] = reads
+    private static func modelCacheReads(_ models: [Date: [String: TokenUsage]]?) -> [Date: Int] {
+        (models ?? [:]).mapValues { day in
+            TokenArithmetic.sum(day.values.compactMap(\.cacheReadTokens).map { max(0, $0) })
         }
-        return (headline, moved)
+    }
+
+    private struct LegacyDays {
+        let headline: [Date: Int]?
+        let reads: [Date: Int]?
+        let unsplit: [Date: Int]?
+    }
+
+    private static func splitLegacyDays(
+        _ daily: [Date: Int]?, reads: [Date: Int]
+    ) -> LegacyDays {
+        var headline: [Date: Int] = [:]
+        var cache: [Date: Int] = [:]
+        var unsplit: [Date: Int] = [:]
+        for (day, total) in daily ?? [:] {
+            if let known = reads[day], known >= 0, known <= total {
+                headline[day] = total - known
+                cache[day] = known
+            } else if total == 0 {
+                headline[day] = 0
+            } else {
+                unsplit[day] = total
+            }
+        }
+        return LegacyDays(headline: headline.isEmpty ? nil : headline,
+                          reads: cache.isEmpty ? nil : cache,
+                          unsplit: unsplit.isEmpty ? nil : unsplit)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -191,6 +214,7 @@ extension ProviderSnapshot: Codable {
         try container.encodeIfPresent(accounts, forKey: .accounts)
         try container.encodeIfPresent(headlineAccountID, forKey: .headlineAccountID)
         try container.encodeSortedDates(dailyCacheReadTotals, forKey: .dailyCacheReadTotals)
+        try container.encodeSortedDates(dailyAllKindTotals, forKey: .dailyAllKindTotals)
         try container.encode(true, forKey: .headlineExcludesCacheReads)
     }
 }
@@ -204,6 +228,7 @@ extension ProviderAccountUsage: Codable {
         case quotaWindows
         case todayUsage
         case dailyTotals
+        case headlineExcludesCacheReads
         case configDirectories
         case unreadableDirectories
         case quotaStatus
@@ -221,7 +246,8 @@ extension ProviderAccountUsage: Codable {
         // The three below arrived with per-account history; snapshots written before it
         // simply lack the keys, so they decode as "no series, no directories known"
         // rather than failing the whole cache.
-        dailyTotals = try container.decodeIfPresent([Date: Int].self, forKey: .dailyTotals)
+        let marked = try container.decodeIfPresent(Bool.self, forKey: .headlineExcludesCacheReads) == true
+        dailyTotals = marked ? try container.decodeIfPresent([Date: Int].self, forKey: .dailyTotals) : nil
         configDirectories = try container.decodeIfPresent([String].self, forKey: .configDirectories) ?? []
         unreadableDirectories = try container.decodeIfPresent([String].self, forKey: .unreadableDirectories) ?? []
         quotaStatus = try container.decodeIfPresent(AccountQuotaStatus.self, forKey: .quotaStatus) ?? .unknown
@@ -237,6 +263,7 @@ extension ProviderAccountUsage: Codable {
         try container.encode(quotaWindows, forKey: .quotaWindows)
         try container.encode(todayUsage, forKey: .todayUsage)
         try container.encodeSortedDates(dailyTotals, forKey: .dailyTotals)
+        try container.encode(true, forKey: .headlineExcludesCacheReads)
         if !configDirectories.isEmpty {
             try container.encode(configDirectories, forKey: .configDirectories)
         }

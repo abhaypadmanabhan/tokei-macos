@@ -283,6 +283,7 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(parsed.today.cacheReadTokens, 20)
         XCTAssertTrue(parsed.dailyTotals.values.allSatisfy { $0 >= 0 }, "\(parsed.dailyTotals)")
         XCTAssertEqual(parsed.lifetime.totalTokens, 80)
+        XCTAssertEqual(parsed.dailyTotals.values.reduce(0, +), 80)
     }
 
     /// Review round 1 (#80): a same-day reclassification must lower that day's history to

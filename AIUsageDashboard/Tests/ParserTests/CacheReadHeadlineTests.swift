@@ -122,6 +122,91 @@ final class CacheReadHeadlineTests: XCTestCase {
         XCTAssertEqual(usage.hourlyTotals?[hour], 300)
     }
 
+    func testCodexReportedTotalDoesNotOverrideHeadlineComponents() async throws {
+        let line = #"{"timestamp":"2026-07-06T09:00:00Z","type":"event_msg","payload":{"type":"token_count","#
+            + #""info":{"last_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"#
+            + #""output_tokens":100,"reasoning_output_tokens":0,"total_tokens":1200}}}}"#
+        let url = tempDirectory.appendingPathComponent("codex-different-total.jsonl")
+        try line.write(to: url, atomically: true, encoding: .utf8)
+        let fixedNow = now
+        let parser = CodexJSONLParser(calendar: utc, now: { fixedNow })
+        let usage = await parser.parse(logSources: [LogSource(providerID: .codex, url: url, sessionID: "s")])
+        XCTAssertEqual(usage.deltaReportedTotalTokens, 1_200)
+        XCTAssertEqual(usage.today.totalTokens, 300)
+        XCTAssertEqual(usage.dailyTotals[utc.startOfDay(for: now)], 300)
+        XCTAssertEqual(usage.hourlyTotals?.values.first, 300)
+    }
+
+    func testCacheReadsStillCountTowardTokenGoalAndStreak() {
+        let fixture = BurnFixtures()
+        let yesterday = TokenUsage(inputTokens: 50, cacheReadTokens: 50, confidence: .localParsed)
+        let today = TokenUsage(inputTokens: 10, cacheReadTokens: 110, confidence: .localParsed)
+        let snapshot = ProviderSnapshot(
+            providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            todayUsage: today, weekUsage: today.merging(yesterday), lastSyncedAt: fixture.now,
+            dailyTotals: [fixture.day(-1): 50, fixture.day(0): 10],
+            dailyModelUsage: [fixture.day(-1): ["test-model": yesterday], fixture.day(0): ["test-model": today]]
+        )
+        let burn = fixture.evaluate([snapshot], plans: [:]).snapshot
+        XCTAssertEqual(burn.today.tokens, 10)
+        XCTAssertEqual(burn.today.goal?.target, 100)
+        XCTAssertEqual(burn.today.progress, 1.2)
+        XCTAssertTrue(burn.today.goalHit)
+    }
+
+    func testCursorCacheOnlyDayStillCountsTowardUnpricedShare() {
+        let day = utc.startOfDay(for: now)
+        let claude = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, dailyTotals: [day: 100],
+            dailyModelUsage: [day: ["priced": TokenUsage(inputTokens: 100, confidence: .localParsed)]]
+        )
+        let cursor = ProviderSnapshot(
+            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable,
+            dailyTotals: [day: 0], dailyCacheReadTotals: [day: 300]
+        )
+        let pricing = PricingEngine(table: PricingTable(rates: [
+            "priced": PricingRate(inputPerMillion: 1, cachedInputPerMillion: 0.1, outputPerMillion: 5)
+        ]))
+        let cost = UsageAnalytics.costSummary(snapshots: [claude, cursor], range: .sevenDay,
+                                              pricing: pricing, calendar: utc, now: now)
+        XCTAssertEqual(cost.todayExcludedShare, 0.75)
+        XCTAssertEqual(cost.todayUSD, 0.0001)
+    }
+
+    func testLegacyCursorHistoryWithoutBreakdownIsKeptOnlyForAllKindMath() throws {
+        let day = utc.startOfDay(for: now)
+        let legacy = ProviderSnapshot(
+            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable,
+            dailyTotals: [day: 1_100], hourlyTotals: [day: 1_100]
+        )
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
+        json.removeValue(forKey: "headlineExcludesCacheReads")
+        let legacyData = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(ProviderSnapshot.self, from: legacyData)
+        let roundTrip = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(decoded))
+        XCTAssertNil(roundTrip.dailyTotals)
+        XCTAssertNil(roundTrip.hourlyTotals)
+        let month = try XCTUnwrap(utc.dateInterval(of: .month, for: now))
+        XCTAssertEqual(UsageAnalytics.monthToDateAllTokens(roundTrip, month: month, now: now), 1_100)
+    }
+
+    func testLegacyAccountKeepsTodayUsageButWithholdsUnsplitHistory() throws {
+        let day = utc.startOfDay(for: now)
+        let usage = TokenUsage(inputTokens: 100, cacheReadTokens: 1_000, confidence: .localParsed)
+        let account = ProviderAccountUsage(id: "sample", label: "Sample", quotaWindows: [],
+                                           todayUsage: usage, dailyTotals: [day: 1_100])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any])
+        json.removeValue(forKey: "headlineExcludesCacheReads")
+        let legacyData = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(ProviderAccountUsage.self, from: legacyData)
+        XCTAssertNil(decoded.dailyTotals)
+        XCTAssertEqual(decoded.todayUsage.totalTokens, 100)
+        XCTAssertEqual(decoded.todayUsage.cacheReadTokens, 1_000)
+    }
+
     /// Legacy (no model detail) value: a cache-read-only day this month, with uncached use
     /// last month in the rolling window, keeps the dollar value the all-kind scaling gave.
     func testLegacyMonthValueKeepsCacheOnlyDaysPriced() throws {
@@ -200,12 +285,13 @@ final class CacheReadHeadlineTests: XCTestCase {
     /// hours dropped until the next refresh, and the same month-to-date all-kind count.
     func testSnapshotSavedBeforeUpgradeLoadsHeadlineChartTotals() throws {
         let day = utc.startOfDay(for: now)
+        let olderDay = try XCTUnwrap(utc.date(byAdding: .day, value: -2, to: day))
         let usage = TokenUsage(inputTokens: 100, outputTokens: 0, cacheReadTokens: 1_000,
                                cacheCreationTokens: 0, confidence: .localParsed)
         let legacy = ProviderSnapshot(
             providerID: .claudeCode, displayName: "Claude", authStatus: .authenticated,
             todayUsage: usage, weekUsage: usage, monthUsage: usage,
-            dailyTotals: [day: 1_100], hourlyTotals: [day: 1_100],
+            dailyTotals: [olderDay: 2_000, day: 1_100], hourlyTotals: [day: 1_100],
             dailyModelUsage: [day: ["claude-sonnet-4-6": usage]]
         )
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any])
@@ -216,11 +302,11 @@ final class CacheReadHeadlineTests: XCTestCase {
         XCTAssertEqual(decoded.dailyCacheReadTotals, [day: 1_000])
         XCTAssertNil(decoded.hourlyTotals)
         let month = try XCTUnwrap(utc.dateInterval(of: .month, for: now))
-        XCTAssertEqual(UsageAnalytics.monthToDateAllTokens(decoded, month: month, now: now), 1_100)
+        XCTAssertEqual(UsageAnalytics.monthToDateAllTokens(decoded, month: month, now: now), 3_100)
 
         // A snapshot saved after #80 is read back untouched.
         let current = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(legacy))
-        XCTAssertEqual(current.dailyTotals, [day: 1_100])
+        XCTAssertEqual(current.dailyTotals, [olderDay: 2_000, day: 1_100])
         XCTAssertEqual(current.hourlyTotals, [day: 1_100])
         XCTAssertNil(current.dailyCacheReadTotals)
     }

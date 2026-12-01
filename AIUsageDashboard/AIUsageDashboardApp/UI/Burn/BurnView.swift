@@ -193,12 +193,6 @@ private struct BurnHero: View {
                     Text("burned \(BurnCopy.todayOnPlans), \(BurnCopy.goalPhrase(snapshot.today.goal) ?? "")")
                         .font(.sans(size: 15))
                         .foregroundColor(PadzyTheme.ink3)
-                    if snapshot.today.cacheReadTokens > 0 {
-                        // Issue #80: cache reads stand apart from the token count above.
-                        Text("+ \(TokenFormatter.format(snapshot.today.cacheReadTokens)) cache reads today")
-                            .font(.sans(size: 15))
-                            .foregroundColor(BurnTone.caption)
-                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
@@ -220,6 +214,11 @@ private struct BurnHero: View {
                     .buttonStyle(.plain)
                     .help("Plan costs set a break-even daily goal")
                 }
+            }
+            if snapshot.today.cacheReadTokens > 0 {
+                Text("+ \(TokenFormatter.format(snapshot.today.cacheReadTokens)) cache reads today")
+                    .font(.sans(size: 15))
+                    .foregroundColor(BurnTone.caption)
             }
             streakLine
             momentLine

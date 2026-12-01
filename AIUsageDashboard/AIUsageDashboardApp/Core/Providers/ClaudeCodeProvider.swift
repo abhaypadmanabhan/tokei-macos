@@ -169,7 +169,8 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
             accounts: accountUsages,
             // Internal/UI compatibility: ProviderSnapshot names the legacy account row id.
             // The public AgentSnapshot writer projects the stable accountID separately.
-            headlineAccountID: headline?.account.id
+            headlineAccountID: headline?.account.id,
+            dailyCacheReadTotals: UsageAggregation.merge(perAccountUsage.map(\.dailyCacheReadTotals))
         )
     }
 

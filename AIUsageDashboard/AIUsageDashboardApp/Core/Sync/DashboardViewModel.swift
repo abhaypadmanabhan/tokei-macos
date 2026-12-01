@@ -195,6 +195,12 @@ public final class DashboardViewModel: ObservableObject {
     private(set) var calendarGeneration = 0
 
     var analyticsTimeZone: TimeZone { calendar.timeZone }
+    public func rangedCacheReads(for providerID: ProviderID) -> Int {
+        let reference = now()
+        let days = snapshot(for: providerID)?.cacheReadDays(now: reference, calendar: calendar) ?? [:]
+        return UsageAnalytics.total(dailyTotals: days, range: range, calendar: calendar, now: reference)
+    }
+
     var analyticsCalendar: Calendar { calendar }
 
     func noteEffectiveTimezoneChange(_ calendar: Calendar) {

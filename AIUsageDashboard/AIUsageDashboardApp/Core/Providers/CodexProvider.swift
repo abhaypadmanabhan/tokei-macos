@@ -118,7 +118,11 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
             hourlyTotals: UsageAggregation.merge(collected.aggregates.compactMap(\.hourlyTotals)),
             dailyModelUsage: dailyModels,
             accounts: attributedUsages.isEmpty ? nil : attributedUsages,
-            headlineAccountID: headline?.account.id
+            headlineAccountID: headline?.account.id,
+            dailyCacheReadTotals: UsageAggregation.merge(collected.aggregates.map { aggregate in
+                aggregate.dailyUsage.compactMapValues(\.cacheReadTokens)
+            }),
+            dailyAllKindTotals: UsageAggregation.merge(collected.aggregates.map(\.dailyReportedTotals))
         )
     }
 

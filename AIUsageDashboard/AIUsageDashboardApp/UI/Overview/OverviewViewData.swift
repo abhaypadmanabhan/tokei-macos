@@ -46,7 +46,7 @@ extension OverviewView {
     /// (each name still opens its drill-in) instead of a row of 0 and — tiles.
     var quietInRange: [ProviderID] {
         let tokens = rangedTokens
-        return visibleProviders.filter { (tokens[$0] ?? 0) == 0 }
+        return visibleProviders.filter { (tokens[$0] ?? 0) == 0 && viewModel.rangedCacheReads(for: $0) == 0 }
     }
 
     /// One tile per agent that used tokens in the range: the range's tokens, with today's
@@ -54,15 +54,18 @@ extension OverviewView {
     var agentModels: [AgentCellModel] {
         let headroom = headroomProviderID
         let tokens = rangedTokens
-        return activeInRange.map { id in
+        return visibleProviders.compactMap { id in
             let ranged = tokens[id] ?? 0
+            let reads = viewModel.rangedCacheReads(for: id)
+            guard ranged > 0 || reads > 0 else { return nil }
             let today = viewModel.snapshot(for: id)?.todayUsage
             return AgentCellModel(
                 providerID: id, name: displayName(id),
                 stat: TokenFormatter.format(ranged), statValue: Double(ranged),
                 statColor: PadzyTheme.ink,
-                substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
-                substatColor: PadzyTheme.ink4,
+                substat: reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" :
+                    today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
+                substatColor: PadzyTheme.ink4, substatIsWords: reads > 0,
                 isEstimated: today?.confidence == .estimated,
                 hasHeadroom: id == headroom
             )

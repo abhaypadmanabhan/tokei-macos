@@ -7,6 +7,7 @@ public actor ClaudeJSONLParser {
         public let month: TokenUsage
         public let lifetime: TokenUsage
         /// Tokens per calendar day (start-of-day key) per served model, rolling 92 days.
+        let dailyCacheReadTotals: [Date: Int]
         public let dailyModelUsage: [Date: [String: TokenUsage]]
         /// Total tokens per calendar day (start-of-day key) for records with timestamps.
         public let dailyTotals: [Date: Int]
@@ -289,6 +290,7 @@ public actor ClaudeJSONLParser {
             week: snapshot.week,
             month: snapshot.month,
             lifetime: snapshot.lifetime,
+            dailyCacheReadTotals: aggregate.dailyUsage.compactMapValues(\.cacheReadTokens),
             dailyModelUsage: UsageAggregation.recentModelUsage(
                 aggregate.dailyModelUsage, calendar: calendar, now: reference),
             dailyTotals: snapshot.dailyTotals,

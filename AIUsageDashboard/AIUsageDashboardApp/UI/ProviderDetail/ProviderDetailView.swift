@@ -241,7 +241,9 @@ struct ProviderDetailView: View {
            let multiple = value?.valueMultiple {
             let share = Double(cacheRead) / Double(total)
             if share >= 0.5 {
-                return "\(Int((share * 100).rounded()))% of today's tokens are cache reads — heavy reuse keeps real spend well under the \(MaxxerMath.formatMultiple(multiple)) you'd pay on API."
+                let percent = Int((share * 100).rounded())
+                return "Cache reads made up \(percent)% of all token activity today. "
+                    + "Heavy reuse keeps real spend well under the \(MaxxerMath.formatMultiple(multiple)) you'd pay on API."
             }
         }
 

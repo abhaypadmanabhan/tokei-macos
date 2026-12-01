@@ -41,7 +41,7 @@ extension UsageAnalytics {
         case .antigravity, .cline, .opencode, .gemini, .copilot, .grok: return nil
         }
         guard let amount = pricing.cost(model: model, tokens: usage) else { return nil }
-        guard snapshot.dailyTotals != nil else { return amount }
+        guard snapshot.dailyTotals != nil || snapshot.dailyAllKindTotals != nil else { return amount }
         let mtd = monthToDateAllTokens(snapshot, month: month, now: now)
         guard total > 0 else { return mtd == 0 ? amount : nil }
         return amount * min(Double(mtd) / Double(total), 1)
@@ -52,8 +52,9 @@ extension UsageAnalytics {
     /// snapshot saved before #80 has no cache-read field and all-kind `dailyTotals`.
     static func monthToDateAllTokens(_ snapshot: ProviderSnapshot, month: DateInterval, now: Date) -> Int {
         let inMonth: (Date) -> Bool = { $0 >= month.start && $0 <= now }
-        let headline = (snapshot.dailyTotals ?? [:]).filter { inMonth($0.key) }.values.map { max(0, $0) }
-        let cacheReads = (snapshot.dailyCacheReadTotals ?? [:]).filter { inMonth($0.key) }.values.map { max(0, $0) }
-        return TokenArithmetic.sum(headline + cacheReads)
+        var totals = snapshot.dailyTotals ?? [:]
+        totals.merge(snapshot.dailyCacheReadTotals ?? [:], uniquingKeysWith: TokenArithmetic.adding)
+        totals.merge(snapshot.dailyAllKindTotals ?? [:]) { _, reported in reported }
+        return TokenArithmetic.sum(totals.filter { inMonth($0.key) }.values.map { max(0, $0) })
     }
 }
