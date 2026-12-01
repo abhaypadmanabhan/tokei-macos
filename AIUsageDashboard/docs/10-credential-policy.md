@@ -17,7 +17,8 @@ that reads or sends a credential must meet every rule below before it merges. Is
    `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; it upserts (add, or update on
    `errSecDuplicateItem`) and writes the attribute on both paths. A sign-in saved earlier in
    the login keychain is read as a fallback, copied to the data-protection keychain, and
-   deleted from the login keychain only after the copy succeeds, so no sign-in is lost.
+   deleted from the login keychain after the copy succeeds. If the Mac blocks the copy,
+   Tokei keeps the older entry and waits for a successful move before using it.
    Lookups never filter on accessibility. Never set `kSecAttrSynchronizable`.
    Signed release builds require the protected Keychain. Ad-hoc development builds
    can use the login Keychain when macOS reports a missing entitlement.

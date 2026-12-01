@@ -54,7 +54,7 @@ final class KeychainPolicyTests: XCTestCase {
     func testProtectedBuildRefusesLoginKeychainFallback() async throws {
         let primary = locations(service)[0]
         let legacy = locations(service)[1]
-        guard Keychain.attributesStatus(primary.query(account: "acct")) == errSecMissingEntitlement else {
+        guard SecItemDelete(primary.query(account: "acct") as CFDictionary) == errSecMissingEntitlement else {
             throw XCTSkip("requires an ad-hoc test host without a Keychain entitlement")
         }
         seed("old-token", in: legacy)
