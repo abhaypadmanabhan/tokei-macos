@@ -57,6 +57,8 @@ Follow the Bible §2 merge order. For each accepted worktree, per package:
 1. **Review the diff** (`git -C <wt> diff dev...HEAD`) — read it, don't rubber-stamp.
    Check architecture rules: no UI→provider direct calls, new metrics carry confidence
    labels, no secrets outside Keychain, raw responses debug-only.
+   Apply the [review-bot evidence rule](../README.md#review-bot-findings) to any
+   changes to protocol, wire format, or negotiation prompted by a bot.
 2. **Targeted tests** in the worktree before merge:
    `cd <wt>/AIUsageDashboard && xcodegen generate && xcodebuild -project AIUsageDashboard.xcodeproj -scheme AIUsageDashboardCore -destination 'platform=macOS' test`.
 3. **Merge into `dev`** from the main checkout, preserving clean history:

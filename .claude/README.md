@@ -31,6 +31,16 @@ Branch model: `main` (release, protected) ← `dev` (integration) ← `patch/<da
 (one per agent, in its own worktree under `../tokei-worktrees/`). Each package merges to
 `dev` as one `--no-ff` commit, so rollback is a single `git revert -m 1 <sha>`.
 
+## Review-bot findings
+
+Before accepting a review-bot finding that changes protocol, wire format, or
+negotiation behavior, verify its premise against the pre-change code and check
+the proposed behavior against the applicable published spec. In the PR, cite
+the spec revision and section and show a regression test that fails before
+the fix and passes after it. For compatibility changes, run the affected client
+against the built artifact and record the result. Keep the finding open until
+that evidence is present. See the [0.7.0 MCP outage audit](../tasks/reports/issue-63-pr-58-review-audit.md).
+
 ## Commands (`.claude/commands/`)
 
 | Command | Role |
