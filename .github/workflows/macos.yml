@@ -1,0 +1,21 @@
+name: macOS
+
+on:
+  pull_request:
+    branches: [main, dev]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    # Match the local toolchain. Xcode 26.6 crashes compiling account pressure.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: bash .claude/gates/build.sh
+      - run: bash .claude/gates/test.sh
