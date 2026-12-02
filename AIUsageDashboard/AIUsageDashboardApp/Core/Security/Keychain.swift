@@ -32,13 +32,13 @@ struct KeychainLocation: Sendable {
     let dataProtection: Bool
 
     func query(account: String) -> [String: Any] {
-        var query: [String: Any] = [
+        // An omitted selector can search both stores, including during legacy deletion.
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account
+            kSecAttrAccount as String: account,
+            kSecUseDataProtectionKeychain as String: dataProtection
         ]
-        if dataProtection { query[kSecUseDataProtectionKeychain as String] = true }
-        return query
     }
 }
 

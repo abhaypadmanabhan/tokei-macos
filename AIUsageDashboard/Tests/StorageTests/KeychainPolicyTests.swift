@@ -146,7 +146,8 @@ final class KeychainPolicyTests: XCTestCase {
 
         XCTAssertEqual(primary[kSecAttrService as String] as? String, "test.service")
         XCTAssertEqual(primary[kSecUseDataProtectionKeychain as String] as? Bool, true)
-        XCTAssertNil(legacy[kSecUseDataProtectionKeychain as String], "legacy is the login keychain")
+        XCTAssertEqual(legacy[kSecUseDataProtectionKeychain as String] as? Bool, false,
+                       "legacy lookup and cleanup must never touch the protected copy")
         for query in [primary, legacy] {
             XCTAssertNil(query[kSecAttrAccessible as String])
             XCTAssertNil(query[kSecValueData as String], "a lookup never carries the secret")
