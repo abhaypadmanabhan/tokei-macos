@@ -104,7 +104,9 @@ public actor ClineMessagesParser {
         fileCache.removeValue(forKey: url.path)
         // The read stays bounded even if the file grows after stat. Malformed/oversized
         // content is cached too; I/O failures retry, and a write during the read is never cached.
-        let data = try readFile(url, Int(maxFileSizeBytes) + 1)
+        // Leave room for the extra byte in the Int passed to FileHandle.
+        let readLimit = Int(min(maxFileSizeBytes, UInt64(Int.max - 1))) + 1
+        let data = try readFile(url, readLimit)
         let decoded: Result<ClineSessionFile?, Error> = Result {
             guard data.count <= maxFileSizeBytes else { return nil }
             return try JSONDecoder().decode(ClineSessionFile.self, from: data)

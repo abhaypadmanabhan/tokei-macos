@@ -72,10 +72,10 @@ append completion note. Dispatch it the same way morning-patch Step 8 does: chec
 `HERDR_ENV=1`, resolve the fixing agent's kind to its verified auto-approve flag
 (see the table in `/morning-patch` Step 8 / `herdr-agent-fleet-test` memory), split
 a pane at the fix worktree, `agent start`, submit the prompt (marker-based
-completion check for cline, long timeout for opencode), then wait/poll for
+completion check for cline and agy, long timeout for opencode), then wait/poll for
 done/blocked the same way as morning-patch Step 8.5 — including reading pane output
 before treating `idle` as done (herdr's `agent_status` can miss a real blocked-on-
-question state). If `HERDR_ENV` is unset or the kind is GLM, fall back to printing
+question state). If `HERDR_ENV` is unset or the kind is Kimi or GLM, fall back to printing
 the copy-paste block instead.
 
 If the fix was herdr-dispatched and confirmed done, automatically run

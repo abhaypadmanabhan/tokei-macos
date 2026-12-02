@@ -172,7 +172,7 @@ do NOT open a PR. The pre-commit hook runs secret/artifact/format checks — res
 
 When done, APPEND a completion note to the Patch Bible §8 (branch+commits, what's done,
 what's stubbed, tests run + result, files touched, risks), then print the exact line
-HERDR_TEST_DONE as your last line if you are cline (marker convention — see below).
+HERDR_TEST_DONE as your last line if you are cline or agy (see Step 8.5).
 ```
 
 Tailor scope/criteria/tests per package. Then, per package, resolve its assigned
@@ -203,12 +203,10 @@ herdr agent start "<wp-slug>" --kind <kind> --pane <pane_id> --timeout 45000 -- 
 Submit the prompt:
 - **claude / codex / opencode:** `herdr agent prompt "<wp-slug>" "<prompt text>" --wait --timeout <ms>`
   (use a long timeout for opencode per the caveat above).
-- **cursor / cline:** these apply bracketed-paste text asynchronously — submit as two
-  separate calls instead: `herdr pane send-text <pane_id> "<prompt text>"` then
+- **cursor / cline / agy:** submit as two separate calls:
+  `herdr pane send-text <pane_id> "<prompt text>"` then
   `herdr pane send-keys <pane_id> enter`. Cursor still has real lifecycle tracking
-  afterward (`agent wait`); cline does not — its `agent_status` is not trustworthy,
-  confirm completion only via the `HERDR_TEST_DONE`-style marker you asked it to
-  print, read back with `herdr pane read <pane_id> --source recent-unwrapped`.
+  afterward (`agent wait`). For cline and agy, use the Step 8.5 completion check.
 
 If a prompt lands in the composer but doesn't submit (`agent_prompt_stalled`), don't
 resend the text — send one bare `herdr agent send-keys "<name>" enter` and re-check.
@@ -221,8 +219,8 @@ e.g. 20 iterations max so this can never hang forever):
 - claude/codex/cursor: `herdr agent wait "<name>" --until blocked --timeout 60000`
   (or poll `herdr agent list` for status) run concurrently across all dispatched
   names.
-- cline: poll `herdr pane read <pane_id> --source recent-unwrapped` for its
-  completion marker; ignore `agent_status` for it entirely.
+- cline / agy: poll `herdr pane read <pane_id> --source recent-unwrapped` for
+  the final `HERDR_TEST_DONE` line.
 - opencode: same polling, much longer per-iteration timeout (local model).
 
 **`agent_status` is not sufficient proof of completion — it can report `idle` for an
@@ -245,8 +243,7 @@ anything.
 
 ## Step 9 — Auto-collect (was: tell the user to run `/agents-done`)
 
-**If any package fell back to a copy-paste prompt** (`HERDR_ENV` unset, or a
-GLM/kind-with-no-herdr-support package — see the Fallback block below), do NOT run
+**If any package fell back to a copy-paste prompt** (see the Fallback block below), do NOT run
 this step automatically for those packages. Stop and ask the human to confirm each
 fallback package is committed before including it in collection; auto-collect only
 the herdr-dispatched packages that Step 8.5 actually confirmed done. Do not infer
@@ -271,7 +268,7 @@ gate that decides what reaches `dev`, not mundane collection.
 2. **Worktree map** (path → branch → agent).
 3. **Agent assignment table.**
 4. **Dispatch log** — which packages went via herdr (kind + pane id) vs. fell back
-   to a copy-paste block (GLM, or `HERDR_ENV` unset).
+   to a copy-paste block (Kimi, GLM, or `HERDR_ENV` unset).
 5. **Gates created/verified.**
 6. **Fleet wait outcome** — done/blocked/timed-out per package.
 7. **Collection results** — everything `/agents-done` used to output: per-agent
@@ -280,7 +277,7 @@ gate that decides what reaches `dev`, not mundane collection.
 8. **Next step:** `/dev-approved` if you expect manual testing to pass, or point at
    `/dev-reject` if something's already known-broken.
 
-### Fallback (no herdr, or GLM packages)
+### Fallback (no herdr, Kimi, or GLM packages)
 
 For any package without herdr dispatch, output its fenced copy-paste prompt block
 (same shape as above) instead, and do not include it in Step 8.5's polling — it

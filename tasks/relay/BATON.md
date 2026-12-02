@@ -157,11 +157,11 @@ not the relay rules at the top of this file.
 - Trigger: live dry run of the newly-restructured /morning-patch pipeline (direct herdr
   dispatch to agent CLIs + automatic inline collection, replacing the old copy-paste +
   manual /agents-done flow). User also mandated including the MCP-integration issue.
-- Selection correction: 4 of 8 initial candidates (#41, #48, #55, plus already-known
-  #49/#51/#54) turned out already shipped but left open on GitHub — caught by
-  cross-checking prior Patch Bibles + live source before dispatch. Recommend bulk-closing
-  all seven stale issues. See `tasks/reports/morning-patch-dryrun-hindrances-2026-07-24.md`
-  for the full pipeline-assessment writeup (a real gap: nothing closes issues on merge).
+- Selection correction: three issues (#41, #48, #55) were newly confirmed shipped
+  and still open. With #49, #51, and #54 from the prior run, that made six
+  confirmed. The Patch Bible lists two more candidates (#1, #2) for verification
+  before closing. See `tasks/reports/morning-patch-dryrun-hindrances-2026-07-24.md`
+  for the pipeline gap that left shipped issues open.
 - Merged into `dev` (not `main`), in order WP-3 → WP-2 → WP-1:
   - **WP-3 (#19 Core slice, Cline):** Cline-log 16MB size cap, atomic `UsageStore.persist()`
     via `replaceItemAt` + new-file `0600` perms (existing files never chmod'd), Claude
