@@ -12,7 +12,8 @@ does support. The client decides whether to continue. Tokei added that fallback 
 The audit compares the [original review][review] against `03cddb4^` and checks what the
 [fix commit][fix] actually changed. The 12 groups below cover 13 inline comments.
 The commit grouped the two fallback comments as one fix. The single fixture comment
-covered two test methods.
+covered two test methods. A [second CodeRabbit review][second-review] flagged
+the Cline integer-limit and Kimi recovery gaps that this audit fixes.
 
 | Finding | Evidence and disposition |
 | --- | --- |
@@ -73,3 +74,4 @@ initialization and routing. The unsigned Debug app build also passed.
 [release-070]: https://github.com/abhaypadmanabhan/tokei-macos/releases/tag/v0.7.0
 [issue-59]: https://github.com/abhaypadmanabhan/tokei-macos/issues/59
 [issue-60]: https://github.com/abhaypadmanabhan/tokei-macos/issues/60
+[second-review]: https://github.com/abhaypadmanabhan/tokei-macos/pull/58#pullrequestreview-4776772652

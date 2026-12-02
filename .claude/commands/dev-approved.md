@@ -37,6 +37,8 @@ open the PR manually. Report PR URL/state either way.
 
 If a Greptile app/integration is configured on the repo, request/inspect its review and
 summarize findings. If not available, say so and rely on `/security-review` + `/code-review`.
+When triaging any review bot, apply the [review-bot evidence rule](../README.md#review-bot-findings)
+before accepting a protocol, wire-format, or negotiation change.
 
 ## Step 4 — Security review
 
