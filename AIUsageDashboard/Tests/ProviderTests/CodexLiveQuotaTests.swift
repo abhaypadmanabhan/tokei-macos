@@ -107,6 +107,54 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(otherAccount.accounts?.first?.quotaWindows.first?.used, 10, "Another account never borrows")
     }
 
+    func testSigningInOrOutShowsAtOnceDespiteTheFiveMinuteThrottle() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        let cliCalls = LiveQuotaProbe()
+        await cliCalls.set(live(used: 10))
+        let ownedData = live(used: 70)
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            root == owned ? ownedData : try await cliCalls.run()
+        }
+        _ = try await provider.fetchSnapshot()
+
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        clock.advance(10)
+        let signedIn = try await provider.fetchSnapshot()
+        XCTAssertEqual(signedIn.accounts?.first?.quotaWindows.first?.used, 70, "Sign-in shows without waiting")
+
+        try FileManager.default.removeItem(at: owned)
+        clock.advance(10)
+        let signedOut = try await provider.fetchSnapshot()
+        XCTAssertEqual(signedOut.accounts?.first?.quotaWindows.first?.used, 10, "Sign-out drops the owned reading")
+        let cliProbes = await cliCalls.calls
+        XCTAssertEqual(cliProbes, 2, "Sign-out re-reads the CLI login at once")
+    }
+
+    func testSignedInAccountWithoutACLIProfileStillGetsQuota() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        let (ownedData, cliData) = (live("chatgpt-only", used: 55), live(used: 10))
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            root == owned ? ownedData : cliData
+        }
+        let snapshot = try await provider.fetchSnapshot()
+        let onlyID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "chatgpt-only")
+        let cliID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "fixture-account")
+        let row = try XCTUnwrap(snapshot.accounts?.first { $0.accountID == onlyID })
+        XCTAssertEqual(row.quotaWindows.first?.used, 55)
+        XCTAssertEqual(row.quotaStatus, .eligible)
+        XCTAssertEqual(snapshot.accounts?.first { $0.accountID == cliID }?.quotaWindows.first?.used, 10)
+
+        defaults.set(false, forKey: CodexProvider.liveQuotaEnabledKey)
+        clock.advance(301)
+        let off = try await provider.fetchSnapshot()
+        XCTAssertNil(off.accounts?.first { $0.accountID == onlyID }, "Off means no sign-in row either")
+    }
+
     func testDefaultOnLiveWinsFailureKeepsBarsAndNewerLogWins() async throws {
         let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
         try writeLog(at: clock.read().addingTimeInterval(-4200))

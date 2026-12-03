@@ -20,6 +20,10 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     private let userDefaultsReader: ProviderUserDefaultsReader
     private var liveReadings: [String: CodexRateLimitClient.Reading] = [:]
     private var lastProbeAt: [String: Date] = [:]
+    /// The sign-in folder's file number: a new sign-in or a sign-out changes it.
+    private var signInStamp: Int?
+    private var ownedReading: CodexRateLimitClient.Reading?
+    private var ownedProbeAt: Date?
     private var identityAttribution = CodexIdentityAttribution()
 
     private struct AccountCollection {
@@ -66,7 +70,8 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     }
 
     public func detectAvailability() async -> ProviderAvailability {
-        ((try? discoverer.discover(context: discoveryContext)) ?? []).isEmpty
+        let signedIn = signInHome.map { fileManager.fileExists(atPath: $0.path) } ?? false
+        return ((try? discoverer.discover(context: discoveryContext)) ?? []).isEmpty && !signedIn
             ? .notInstalled
             : .installed
     }
@@ -132,10 +137,16 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     ) async -> [ProviderAccountUsage] {
         guard let liveQuotaClient,
               userDefaultsReader.bool(forKey: Self.liveQuotaEnabledKey, defaultValue: true) else { return usages }
+        await refreshOwnedReading(liveQuotaClient)
         let currentIDs = Set(accounts.map(\.id))
         liveReadings = liveReadings.filter { currentIDs.contains($0.key) }
         lastProbeAt = lastProbeAt.filter { currentIDs.contains($0.key) }
         for account in accounts {
+            // Tokei's own sign-in wins for the same account.
+            if let ownedReading, ownedReading.accountID == account.id {
+                liveReadings[account.id] = ownedReading
+                continue
+            }
             guard let profile = account.preferredProfile else { continue }
             let date = now()
             if let previous = lastProbeAt[account.id], date.timeIntervalSince(previous) < 300 { continue }
@@ -143,39 +154,13 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
             lastProbeAt[account.id] = date
             // A failed/mismatched probe never clears the last good reading, and a
             // profile that switched identities during the request cannot borrow it.
-            if let reading = await liveReading(liveQuotaClient, accountID: account.id, root: profile.root),
-               reading.windows.contains(where: { UtilizationEngine.usedPercent(from: $0) != nil }) {
+            if let reading = try? await liveQuotaClient.fetch(root: profile.root),
+               reading.accountID == account.id, Self.hasQuota(reading) {
                 liveReadings[account.id] = reading
                 lastProbeAt[account.id] = now()
             }
         }
-        return usages.map { usage in
-            guard let accountID = usage.accountID, let reading = liveReadings[accountID] else { return usage }
-            let liveWindows = reading.windows.filter { live in
-                let logs = usage.quotaWindows.filter { Self.sameQuota($0, live) }
-                return (live.observedAt ?? .distantPast) > (logs.compactMap(\.observedAt).max() ?? .distantPast)
-            }
-            guard !liveWindows.isEmpty else { return usage }
-            let logOnly = usage.quotaWindows.filter { log in !liveWindows.contains { Self.sameQuota(log, $0) } }
-            return ProviderAccountUsage(
-                id: usage.id, accountID: usage.accountID, selector: usage.selector,
-                label: usage.label, quotaWindows: liveWindows + logOnly, todayUsage: usage.todayUsage,
-                dailyTotals: usage.dailyTotals, configDirectories: usage.configDirectories,
-                unreadableDirectories: usage.unreadableDirectories, quotaStatus: .eligible
-            )
-        }
-    }
-
-    /// Tokei's own sign-in first, when it is this account; otherwise the CLI's own login.
-    private func liveReading(
-        _ client: CodexRateLimitClient, accountID: String, root: URL
-    ) async -> CodexRateLimitClient.Reading? {
-        if let signInHome, fileManager.fileExists(atPath: signInHome.path),
-           let owned = try? await client.fetch(root: signInHome), owned.accountID == accountID {
-            return owned
-        }
-        guard let reading = try? await client.fetch(root: root), reading.accountID == accountID else { return nil }
-        return reading
+        return usages.map(applyLiveReading) + signedInOnlyUsage(currentIDs: currentIDs)
     }
 
     private static func sameQuota(_ lhs: QuotaWindow, _ rhs: QuotaWindow) -> Bool {
@@ -280,3 +265,59 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
 }
 
 extension CodexProvider: CalendarAwareProvider {}
+
+// Live-quota helpers, including Tokei's own ChatGPT sign-in (`CodexSignIn`).
+extension CodexProvider {
+    private func applyLiveReading(_ usage: ProviderAccountUsage) -> ProviderAccountUsage {
+        guard let accountID = usage.accountID, let reading = liveReadings[accountID] else { return usage }
+        let liveWindows = reading.windows.filter { live in
+            let logs = usage.quotaWindows.filter { Self.sameQuota($0, live) }
+            return (live.observedAt ?? .distantPast) > (logs.compactMap(\.observedAt).max() ?? .distantPast)
+        }
+        guard !liveWindows.isEmpty else { return usage }
+        let logOnly = usage.quotaWindows.filter { log in !liveWindows.contains { Self.sameQuota(log, $0) } }
+        return ProviderAccountUsage(
+            id: usage.id, accountID: usage.accountID, selector: usage.selector,
+            label: usage.label, quotaWindows: liveWindows + logOnly, todayUsage: usage.todayUsage,
+            dailyTotals: usage.dailyTotals, configDirectories: usage.configDirectories,
+            unreadableDirectories: usage.unreadableDirectories, quotaStatus: .eligible
+        )
+    }
+
+    /// Reads quota through Tokei's own sign-in, at most every five minutes. Signing in or out
+    /// changes the folder, which drops every throttle and reading so the change shows at once.
+    private func refreshOwnedReading(_ client: CodexRateLimitClient) async {
+        let stamp = signInHome.flatMap {
+            (try? fileManager.attributesOfItem(atPath: $0.path))?[.systemFileNumber] as? Int
+        }
+        if stamp != signInStamp {
+            signInStamp = stamp
+            ownedReading = nil
+            ownedProbeAt = nil
+            liveReadings = [:]
+            lastProbeAt = [:]
+        }
+        guard let signInHome, stamp != nil else { return }
+        let date = now()
+        if let ownedProbeAt, date.timeIntervalSince(ownedProbeAt) < 300 { return }
+        ownedProbeAt = date
+        if let reading = try? await client.fetch(root: signInHome), Self.hasQuota(reading) {
+            ownedReading = reading
+            ownedProbeAt = now()
+        }
+    }
+
+    /// A ChatGPT sign-in whose account no CLI profile on this Mac uses still gets its row.
+    private func signedInOnlyUsage(currentIDs: Set<String>) -> [ProviderAccountUsage] {
+        guard let ownedReading, let signInHome, !currentIDs.contains(ownedReading.accountID) else { return [] }
+        return [ProviderAccountUsage(
+            id: signInHome.path, accountID: ownedReading.accountID, label: "ChatGPT sign-in",
+            quotaWindows: ownedReading.windows, todayUsage: UsageWindows.emptyUsage(.localParsed),
+            quotaStatus: .eligible
+        )]
+    }
+
+    private static func hasQuota(_ reading: CodexRateLimitClient.Reading) -> Bool {
+        reading.windows.contains { UtilizationEngine.usedPercent(from: $0) != nil }
+    }
+}
