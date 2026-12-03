@@ -1,0 +1,212 @@
+import Foundation
+
+/// Tokei's own Codex login ("Sign in with ChatGPT"). It runs `codex app-server` with
+/// `CODEX_HOME` set to a Tokei-owned folder (mode 0700) and drives the device-code login over
+/// JSON-RPC. The CLI writes and refreshes its own credentials there; Tokei never opens,
+/// copies or logs a file in that folder, and only keeps the plan name it is told.
+public struct CodexSignIn: Sendable {
+    public struct DeviceCode: Sendable, Equatable {
+        public let verificationURL: URL
+        public let userCode: String
+    }
+
+    public struct Account: Sendable, Equatable {
+        /// The ChatGPT plan, e.g. "Pro"; nil when Codex does not know it.
+        public let plan: String?
+
+        public var label: String {
+            plan.map { "Signed in with ChatGPT (\($0))" } ?? "Signed in with ChatGPT"
+        }
+    }
+
+    public enum State: Sendable, Equatable {
+        case signedOut
+        /// Tokei's folder exists but Codex no longer reports a ChatGPT account.
+        case expired
+        case signedIn(Account)
+    }
+
+    public enum Failure: Error, Equatable {
+        case missingCLI, cancelled, timedOut, rejected, serverBroken
+
+        /// Plain words for the Settings row; nil when nothing needs saying.
+        public var message: String? {
+            switch self {
+            case .missingCLI: return "Install the Codex CLI first: npm install -g @openai/codex"
+            case .cancelled: return nil
+            case .timedOut: return "The sign-in timed out. Try again."
+            case .rejected: return "ChatGPT did not accept the sign-in. Try again."
+            case .serverBroken: return "Codex did not respond. Update the Codex CLI and try again."
+            }
+        }
+    }
+
+    public static var defaultHome: URL {
+        BearerUsageTransport.defaultStorageDirectory().appendingPathComponent("codex-home", isDirectory: true)
+    }
+
+    public let home: URL
+    private let resolve: @Sendable () -> URL?
+    private let loginTimeout: TimeInterval
+    private let requestTimeout: TimeInterval = 10
+
+    public init(
+        home: URL = CodexSignIn.defaultHome,
+        resolveBinary: (@Sendable () -> URL?)? = nil,
+        loginTimeout: TimeInterval = 15 * 60
+    ) {
+        self.home = home
+        self.resolve = resolveBinary ?? { CodexRateLimitClient.resolveBinary() }
+        self.loginTimeout = loginTimeout
+    }
+
+    public var isCLIInstalled: Bool { resolve() != nil }
+
+    /// Whether Tokei's own folder holds a login. Never starts Codex when the folder is absent.
+    public func state() async throws -> State {
+        guard FileManager.default.fileExists(atPath: home.path) else { return .signedOut }
+        let binary = try binaryOrThrow()
+        let account = try await Self.background { [home, requestTimeout] _ in
+            try CodexAppServer.withSession(binary: binary, root: home, timeout: requestTimeout) { session in
+                try session.handshake()
+                return Self.account(from: try session.request("account/read", params: [:]))
+            }
+        }
+        return account.map(State.signedIn) ?? .expired
+    }
+
+    /// Starts a device-code login, hands the link and code to `onCode`, and waits for Codex
+    /// to report the result. Task cancellation cancels the login. A failed attempt removes
+    /// the folder, so it never reads as an expired login.
+    public func signIn(onCode: @escaping @Sendable (DeviceCode) -> Void) async throws -> Account {
+        let binary = try binaryOrThrow()
+        try prepareHome()
+        do {
+            return try await Self.background { [home, requestTimeout, loginTimeout] isCancelled in
+                try CodexAppServer.withSession(
+                    binary: binary, root: home, timeout: requestTimeout, isCancelled: isCancelled
+                ) { session in
+                    try Self.login(&session, loginTimeout: loginTimeout, requestTimeout: requestTimeout, onCode: onCode)
+                }
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: home)
+            throw error
+        }
+    }
+
+    /// Logs out through Codex, then deletes Tokei's folder whatever Codex said.
+    public func signOut() async {
+        defer { try? FileManager.default.removeItem(at: home) }
+        guard FileManager.default.fileExists(atPath: home.path), let binary = resolve() else { return }
+        _ = try? await Self.background { [home, requestTimeout] _ in
+            try CodexAppServer.withSession(binary: binary, root: home, timeout: requestTimeout) { session in
+                try session.handshake()
+                _ = try session.request("account/logout")
+            }
+        }
+    }
+
+    // MARK: Protocol
+
+    private static func login(
+        _ session: inout CodexAppServer.Session,
+        loginTimeout: TimeInterval,
+        requestTimeout: TimeInterval,
+        onCode: @Sendable (DeviceCode) -> Void
+    ) throws -> Account {
+        try session.handshake()
+        let started = try session.request("account/login/start", params: ["type": "chatgptDeviceCode"])
+        guard let loginID = started["loginId"] as? String,
+              let code = started["userCode"] as? String, !code.isEmpty,
+              let link = (started["verificationUrl"] as? String).flatMap(URL.init(string:)),
+              link.scheme == "https" else { throw Failure.serverBroken }
+        onCode(DeviceCode(verificationURL: link, userCode: code))
+        session.setTimeout(loginTimeout)
+        let completed: [String: Any]
+        do {
+            completed = try waitForCompletion(&session, loginID: loginID)
+        } catch {
+            // Best effort: the process group is killed on the way out either way.
+            try? session.notify("account/login/cancel", params: ["loginId": loginID])
+            throw error
+        }
+        guard completed["success"] as? Bool == true else { throw Failure.rejected }
+        session.setTimeout(requestTimeout)
+        guard let account = account(from: try session.request("account/read", params: [:])) else {
+            throw Failure.rejected
+        }
+        return account
+    }
+
+    private static func waitForCompletion(
+        _ session: inout CodexAppServer.Session, loginID: String
+    ) throws -> [String: Any] {
+        while true {
+            let params = try session.notification("account/login/completed")
+            if let id = params["loginId"] as? String, id != loginID { continue }
+            return params
+        }
+    }
+
+    /// Only the plan is kept; every other field (email, ids, anything token-shaped) is dropped.
+    static func account(from result: [String: Any]) -> Account? {
+        guard let account = result["account"] as? [String: Any],
+              account["type"] as? String == "chatgpt" else { return nil }
+        return Account(plan: planName(account["planType"] as? String))
+    }
+
+    static func planName(_ raw: String?) -> String? {
+        guard let raw, raw != "unknown", raw.count <= 40,
+              raw.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return nil }
+        return raw.split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
+    // MARK: Plumbing
+
+    private func binaryOrThrow() throws -> URL {
+        guard let binary = resolve() else { throw Failure.missingCLI }
+        return binary
+    }
+
+    private func prepareHome() throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // An existing folder keeps its old mode unless it is set again.
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path)
+    }
+
+    /// Runs blocking session work off the cooperative pool and maps transport errors.
+    private static func background<T: Sendable>(
+        _ work: @escaping @Sendable (_ isCancelled: @escaping () -> Bool) throws -> T
+    ) async throws -> T {
+        let flag = CancelFlag()
+        do {
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    DispatchQueue.global(qos: .utility).async {
+                        continuation.resume(with: Result { try work { flag.isSet } })
+                    }
+                }
+            } onCancel: {
+                flag.set()
+            }
+        } catch let failure as Failure {
+            throw failure
+        } catch CodexAppServer.Failure.cancelled {
+            throw Failure.cancelled
+        } catch CodexAppServer.Failure.timeout {
+            throw Failure.timedOut
+        } catch {
+            throw Failure.serverBroken
+        }
+    }
+}
+
+private final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
