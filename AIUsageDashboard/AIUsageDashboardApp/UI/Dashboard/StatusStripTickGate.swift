@@ -21,11 +21,14 @@ final class SecondTicker: ObservableObject {
 
     private var timer: Timer?
     private let clock: () -> Date
-    private let interval: TimeInterval
+    private let schedule: (Timer) -> Void
 
-    init(interval: TimeInterval = 1, clock: @escaping () -> Date = Date.init) {
-        self.interval = interval
+    init(
+        clock: @escaping () -> Date = Date.init,
+        schedule: @escaping (Timer) -> Void = { RunLoop.main.add($0, forMode: .common) }
+    ) {
         self.clock = clock
+        self.schedule = schedule
         now = clock()
     }
 
@@ -39,12 +42,13 @@ final class SecondTicker: ObservableObject {
         }
         guard timer == nil else { return }
         now = clock()
+        let interval: TimeInterval = 1
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         timer.tolerance = interval / 5
-        RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        schedule(timer)
     }
 
     #if DEBUG
