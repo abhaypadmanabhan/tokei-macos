@@ -1,18 +1,23 @@
+import AIUsageDashboardCore
 import Foundation
 import XCTest
 
 final class SettingsVersionTests: XCTestCase {
-    func testSettingsUsesBundleVersionWithoutHardcodedFallback() throws {
-        let settings = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("AIUsageDashboardApp/UI/Settings/SettingsDrawer.swift")
-        let source = try String(contentsOf: settings, encoding: .utf8)
+    func testReadsShortVersionFromBuiltBundle() throws {
+        let bundle = Bundle(for: Self.self)
+        let version = try XCTUnwrap(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        XCTAssertEqual(AppVersion.display(in: bundle.infoDictionary), version)
+    }
 
-        XCTAssertTrue(source.contains("Bundle.main"))
-        XCTAssertTrue(source.contains("\"CFBundleShortVersionString\""))
-        XCTAssertNil(
-            source.range(of: #""[^"\n]*\b\d+\.\d+\.\d+\b[^"\n]*""#, options: .regularExpression),
-            "Settings must not display a fixed app version when bundle metadata is missing"
-        )
+    func testPrefersShortVersionOverBuildNumber() {
+        let info = ["CFBundleShortVersionString": "8.3.2", "CFBundleVersion": "42"]
+        XCTAssertEqual(AppVersion.display(in: info), "8.3.2")
+    }
+
+    func testOmitsVersionWhenMetadataIsUnavailable() {
+        XCTAssertNil(AppVersion.display(in: nil))
+        XCTAssertNil(AppVersion.display(in: ["CFBundleVersion": "42"]))
+        XCTAssertNil(AppVersion.display(in: ["CFBundleShortVersionString": ""]))
+        XCTAssertNil(AppVersion.display(in: ["CFBundleShortVersionString": 42]))
     }
 }
