@@ -59,35 +59,30 @@ final class TargetedRefreshTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let claudeRoot = root.appendingPathComponent(".claude/projects")
-        let codexRoot = root.appendingPathComponent(".codex/sessions")
+        let change = FileWatcher.Event(path: claudeRoot.path)
         let claude = CountingRefreshProvider(.claudeCode)
-        let codex = CountingRefreshProvider(.codex)
         let clock = RefreshClock()
         let engine = SyncEngine(
-            registry: ProviderRegistry(providers: [claude, codex]), store: UsageStore(directory: root),
+            registry: ProviderRegistry(providers: [claude]), store: UsageStore(directory: root),
             quotaSeriesStore: QuotaSeriesStore(directory: root), agentSnapshotWriter: AgentSnapshotWriter(directory: root),
-            watcher: FileWatcher(paths: [claudeRoot, codexRoot]), evaluateThresholds: { _ in },
+            watcher: FileWatcher(paths: [claudeRoot]), evaluateThresholds: { _ in },
             sleep: { try await clock.sleep($0) }, now: { clock.now() }
         )
         await engine.visibilityChanged(false)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
-        await engine.handleFileEvent(.init(path: codexRoot.path))
+        await engine.handleFileEvent(change)
         await claude.hold()
         clock.advance(to: 15)
-        let first = Task { await engine.handleFileEvent(.init(path: claudeRoot.path)) }
+        let first = Task { await engine.handleFileEvent(change) }
         await eventually { await claude.calls == 2 }
-        clock.advance(to: 16)
-        let second = Task { await engine.handleFileEvent(.init(path: codexRoot.path)) }
-        for _ in 0..<20 { await Task.yield() }
-        clock.advance(to: 17)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
+        // A second drain installs a deadline while the first drain is awaiting Claude.
+        await engine.handleFileEvent(change)
         await eventually { clock.hasDeadline(30) }
         await claude.release()
         await first.value
-        await second.value
-        for _ in 0..<100 { await Task.yield() }
+        await eventually { clock.hasDeadline(30) }
         XCTAssertEqual(clock.waitCount, 1, "reentrant drains must cancel replaced deadlines")
         await engine.stopAutoSync()
+        XCTAssertEqual(clock.waitCount, 0, "stopping sync must leave no file deadline behind")
         clock.advance(to: 100)
     }
 
