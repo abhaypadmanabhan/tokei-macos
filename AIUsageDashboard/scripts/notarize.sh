@@ -20,6 +20,9 @@ notarize_history_id() {
 }
 
 # Source from the release script. The optional third argument selects a test tool.
+# In 0.7.1, submit --wait hit SIGBUS mid-poll after the upload landed. Poll info
+# separately. Piping submit into grep -m1 also caused exit 141 (SIGPIPE) when
+# grep stopped reading after the ID, so capture the whole response before parsing.
 notarize() (
   local target="$1" prefix="notarize($2)"
   local -a tool=(xcrun notarytool)
