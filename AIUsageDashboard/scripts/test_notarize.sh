@@ -10,19 +10,33 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 PROFILE='fixture-profile'
 artifact="$scratch/Tokei test.zip"
+printf 'Synthetic release archive\n' >"$artifact"
 id_a=11111111-1111-1111-1111-111111111111
 id_b=22222222-2222-2222-2222-222222222222
+id_other=33333333-3333-3333-3333-333333333333
+
+history_entry() {
+  printf '  --------------------------------------------------\n    createdDate: %s\n    id: %s\n    name: %s\n    status: Accepted\n' "$1" "$2" "$3"
+}
 
 fake_notarytool() {
-  local action="$1" subject="$2" key="$1 $2" row response result expected time
-  if [[ $action == submit && $subject == "$artifact" ]]; then key='submit -'; fi
-  if [[ $# != 4 || $3 != --keychain-profile || $4 != "$PROFILE" ]]; then
+  local action="$1" subject key row response result expected time upload_name
+  shift
+  if [[ $action == history ]]; then subject=-; else subject="$1"; shift; fi
+  key="$action $subject"
+  if [[ $action == submit && $subject -ef $artifact ]]; then key='submit -'; fi
+  if [[ $# != 2 || $1 != --keychain-profile || $2 != "$PROFILE" ]]; then
     printf 'Wrong arguments for %s\n' "$key" >>"$scratch/errors"
     return 99
   fi
 
   read -r row <"$scratch/next"
-  if ! read -r expected subject time result response < <(awk -v row="$row" 'NR == row { print; exit }' "$scratch/steps"); then
+  read -r expected subject time result response < <(awk -v row="$row" 'NR == row { print; exit }' "$scratch/steps") || expected=
+  if [[ $action == history && $expected != history ]]; then
+    printf 'Successfully received submission history.\n  history\n'
+    return 0
+  fi
+  if [[ -z $expected ]]; then
     printf 'Unexpected %s at %ss\n' "$key" "$SECONDS" >>"$scratch/errors"
     return 99
   fi
@@ -37,6 +51,22 @@ fake_notarytool() {
     submit) if [[ -n $response ]]; then printf 'Successfully uploaded file.\n  id: %s\n' "$response"; fi ;;
     info)   if [[ -n $response ]]; then printf '  status: %s\n' "$response"; fi ;;
     log)    printf 'Synthetic diagnostic\n' ;;
+    history)
+      local -a links=("$scratch"/.notary.*/*-"${artifact##*/}")
+      if [[ ${#links[@]} != 1 || ! ${links[0]} -ef $artifact ]]; then
+        printf 'Expected one unique upload name for history lookup\n' >>"$scratch/errors"
+        return 99
+      fi
+      upload_name="${links[0]##*/}"
+      printf 'Successfully received submission history.\n  history\n'
+      history_entry 2026-12-02T20:03:00.000Z "$id_other" "prefix-$upload_name"
+      if [[ $response != empty ]]; then
+        history_entry 2026-12-02T20:01:00.000Z "$id_a" "$upload_name"
+      fi
+      if [[ $response == new ]]; then
+        history_entry 2026-12-02T20:02:00.000Z "$id_b" "$upload_name"
+      fi
+      ;;
   esac
   return "$result"
 }
@@ -69,6 +99,7 @@ run_case() {
   read -r next <"$scratch/next"
 
   if [[ $result == "$want" && $next == "$((steps + 1))" && ! -s $scratch/errors ]] \
+    && ! compgen -G "$scratch/.notary.*" >/dev/null \
     && grep -Fq -- "$log_text" "$scratch/output"; then
     printf 'PASS %s\n' "$name"
   else
@@ -90,10 +121,25 @@ submit - 0 138 $id_a
 info $id_a 0 0 Accepted
 EOF
 
-run_case 'retries a missing ID' 0 'resubmitting' <<EOF
+run_case 'recovers the newest exact basename match after history catches up' 0 "recovered submission $id_b" <<EOF
+history - 0 0 old
 submit - 0 138
-submit - 0 0 $id_b
-info $id_b 0 0 Accepted
+history - 0 0 old
+history - 5 0 new
+info $id_b 5 0 Accepted
+EOF
+
+run_case 'fails a missing ID when history has only a stale match' 1 'no new matching submission' <<EOF
+history - 0 0 old
+submit - 0 138
+history - 0 0 old
+history - 5 0 old
+history - 10 0 old
+EOF
+
+run_case 'fails a missing ID when the before snapshot fails' 1 'history snapshot is unavailable' <<EOF
+history - 0 138 old
+submit - 0 138
 EOF
 
 for elapsed in $(seq 0 20 260); do printf 'info %s %s 138\n' "$id_a" "$elapsed"; done >"$scratch/crashes"
@@ -138,17 +184,66 @@ info $id_a 320 0 Rejected
 log $id_a 320 0
 EOF
 
-run_case 'stops after one retry if both IDs are unusable' 1 '2 attempts' <<EOF
-submit - 0 138
-submit - 0 0 ${id_b%?}
+run_case 'fails a partial ID from a successful submit without a history match' 1 'no new matching submission' <<EOF
+history - 0 0 old
+submit - 0 0 ${id_a%?}
+history - 0 0 old
+history - 5 0 old
+history - 10 0 old
 EOF
 
-for elapsed in $(seq 320 20 580); do printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"; done >"$scratch/slow"
-run_case 'keeps polling after a missing ID already used the retry' 0 Accepted <<EOF
-submit - 0 138
+run_case 'recovers a missing ID on a wedged submission retry' 0 "recovered submission $id_b" <<EOF
 submit - 0 0 $id_a
-$(cat "$scratch/wedge" "$scratch/slow")
-info $id_a 600 0 Accepted
+$(cat "$scratch/wedge")
+history - 300 0 old
+submit - 300 138
+history - 300 0 new
+info $id_a 300 0 In Progress
+info $id_b 300 0 Accepted
+EOF
+
+run_case 'keeps polling the first ID if a failed retry only reveals the first upload' 0 "$id_a: Accepted" <<EOF
+submit - 0 0 $id_a
+$(cat "$scratch/wedge")
+history - 300 0 empty
+submit - 300 138
+history - 300 0 old
+history - 305 0 old
+history - 310 0 old
+info $id_a 310 0 Accepted
+EOF
+
+for elapsed in $(seq 320 20 360); do printf 'info %s %s 138\n' "$id_a" "$elapsed"; done >"$scratch/more-crashes"
+run_case 'waits for a known in-progress status after repeated info crashes' 0 'resubmitting' <<EOF
+submit - 0 0 $id_a
+$(cat "$scratch/crashes")
+info $id_a 280 0 In Progress
+info $id_a 300 138
+$(cat "$scratch/more-crashes")
+info $id_a 380 0 In Progress
+submit - 380 0 $id_b
+info $id_a 380 0 In Progress
+info $id_b 380 0 Accepted
+EOF
+
+run_case 'still accepts a complete submit ID if history is unavailable' 0 Accepted <<EOF
+history - 0 138 old
+submit - 0 138 $id_a
+info $id_a 0 0 Accepted
+EOF
+
+run_case 'tolerates a crashed history lookup during recovery' 0 "recovered submission $id_b" <<EOF
+history - 0 0 old
+submit - 0 138
+history - 0 138 new
+history - 5 0 new
+info $id_b 5 0 Accepted
+EOF
+
+run_case 'ignores a status printed by a failed info call' 0 "$id_a: Accepted" <<EOF
+submit - 0 0 $id_a
+info $id_a 0 138 Invalid
+info $id_a 20 0 Accepted
 EOF
 
 for elapsed in $(seq 300 20 2400); do
