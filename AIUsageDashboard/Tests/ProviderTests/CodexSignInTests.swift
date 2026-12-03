@@ -16,7 +16,13 @@ final class CodexSignInTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
         try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// Staging folders left next to `home`; a finished attempt leaves none.
+    private var leftovers: [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.contains("pending") }
     }
 
     private func stub(_ body: String, loginTimeout: TimeInterval = 1) throws -> CodexSignIn {
@@ -25,7 +31,7 @@ final class CodexSignInTests: XCTestCase {
         let script = """
         #!/bin/sh
         [ "$1" = "app-server" ] || exit 7
-        [ "$CODEX_HOME" = "\(home.path)" ] || exit 8
+        case "$CODEX_HOME" in "\(home.path)"|"\(directory.path)/.codex-home-pending-"*) ;; *) exit 8 ;; esac
         read -r line
         case "$line" in *initialize*) ;; *) exit 1 ;; esac
         printf '%s\\n' '{"id":1,"result":{}}'
@@ -67,11 +73,14 @@ final class CodexSignInTests: XCTestCase {
         let account = try await signIn.signIn { codes.append($0) }
         XCTAssertEqual(account, CodexSignIn.Account(plan: "Pro"))
         XCTAssertEqual(account.label, "Signed in with ChatGPT (Pro)")
-        XCTAssertEqual(codes.values, [CodexSignIn.DeviceCode(
-            verificationURL: URL(string: "https://auth.openai.com/codex/device")!, userCode: "ABCD-1234"
-        )])
+        XCTAssertEqual(codes.values.map(\.verificationURL), [URL(string: "https://auth.openai.com/codex/device")!])
+        XCTAssertEqual(codes.values.map(\.userCode), ["ABCD-1234"])
+        let expiry = try XCTUnwrap(codes.values.first?.expiresAt.timeIntervalSinceNow)
+        XCTAssertGreaterThan(expiry, 0)
+        XCTAssertLessThanOrEqual(expiry, 1)
         let mode = try FileManager.default.attributesOfItem(atPath: home.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o700)
+        XCTAssertEqual(leftovers, [])
         // Only the plan survives: no token, email or id reaches anything Tokei keeps or shows.
         let surfaces = [String(describing: account), account.label, String(reflecting: account)]
         for surface in surfaces {
@@ -89,6 +98,57 @@ final class CodexSignInTests: XCTestCase {
         await assertFailure(.rejected) { _ = try await signIn.signIn { _ in } }
         XCTAssertEqual(CodexSignIn.Failure.rejected.message, "ChatGPT did not accept the sign-in. Try again.")
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testFailedRetryKeepsTheLoginThatAlreadyWorks() async throws {
+        let kept = home.appendingPathComponent("kept")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: kept)
+        let signIn = try stub("""
+        \(started)
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":false}}'
+        while :; do sleep 1; done
+        """)
+        await assertFailure(.rejected) { _ = try await signIn.signIn { _ in } }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "A failed retry never deletes it")
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testSuccessfulLoginReplacesTheOldOneWhole() async throws {
+        let old = home.appendingPathComponent("old")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: old)
+        let signIn = try stub("""
+        \(started)
+        touch "$CODEX_HOME/new"
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
+        \(accountRead)
+        while :; do sleep 1; done
+        """)
+        _ = try await signIn.signIn { _ in }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testOnlyChatGPTsOwnDevicePageIsOpened() async throws {
+        let foreign = try stub("""
+        read -r line
+        printf '%s' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1",'
+        printf '%s\\n' '"verificationUrl":"https://example.com/codex/device","userCode":"X"}}'
+        while :; do sleep 1; done
+        """)
+        await assertFailure(.untrustedLink) { _ = try await foreign.signIn { _ in XCTFail("Shown") } }
+        XCTAssertNotNil(CodexSignIn.Failure.untrustedLink.message)
+        XCTAssertTrue(CodexSignIn.DeviceCode.isTrusted(URL(string: "https://auth.openai.com/codex/device")!))
+        let untrusted = [
+            "http://auth.openai.com/codex/device", "https://auth.openai.com.evil.example/codex/device",
+            "https://evil.example/auth.openai.com/codex/", "https://x@auth.openai.com/codex/device",
+            "https://auth.openai.com:8443/codex/device", "https://auth.openai.com/oauth/authorize",
+            "https://chatgpt.com/codex/device"
+        ]
+        for link in untrusted { XCTAssertFalse(CodexSignIn.DeviceCode.isTrusted(URL(string: link)!), link) }
     }
 
     func testUnfinishedLoginTimesOut() async throws {
@@ -97,6 +157,7 @@ final class CodexSignInTests: XCTestCase {
         await assertFailure(.timedOut) { _ = try await signIn.signIn { _ in } }
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        XCTAssertEqual(leftovers, [])
     }
 
     func testCancellingTheTaskCancelsTheLogin() async throws {
@@ -130,7 +191,7 @@ final class CodexSignInTests: XCTestCase {
         printf '%s\\n' '"verificationUrl":"http://example.com","userCode":"X"}}'
         while :; do sleep 1; done
         """)
-        await assertFailure(.serverBroken) { _ = try await insecure.signIn { _ in } }
+        await assertFailure(.untrustedLink) { _ = try await insecure.signIn { _ in } }
     }
 
     func testStateNeverStartsCodexWithoutTheFolder() async throws {
@@ -162,6 +223,8 @@ final class CodexSignInTests: XCTestCase {
 
     func testSignOutCallsLogoutThenDeletesTheFolder() async throws {
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let leftover = directory.appendingPathComponent(".codex-home-pending-stale", isDirectory: true)
+        try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: true)
         let marker = directory.appendingPathComponent("logged-out")
         let signIn = try stub("""
         read -r line
@@ -169,9 +232,33 @@ final class CodexSignInTests: XCTestCase {
         printf '%s\\n' '{"id":2,"result":{}}'
         while :; do sleep 1; done
         """)
-        await signIn.signOut()
+        try await signIn.signOut()
         XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        XCTAssertEqual(leftovers, [], "A replaced login left behind is swept too")
+    }
+
+    func testRemovingWithoutRevokeOrCLIStaysOffTheNetwork() async throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let marker = directory.appendingPathComponent("started")
+        let local = try stub("touch \"\(marker.path)\"; exit 9")
+        XCTAssertTrue(local.hasStoredLogin)
+        try await local.signOut(revoke: false)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), "Codex never started")
+        XCTAssertFalse(local.hasStoredLogin)
+
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let noCLI = CodexSignIn(home: home, resolveBinary: { nil })
+        try await noCLI.signOut()
+        XCTAssertFalse(noCLI.hasStoredLogin, "No CLI still removes the login")
+    }
+
+    func testSignOutThatCannotDeleteSaysSo() async throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        let signIn = CodexSignIn(home: home, resolveBinary: { nil })
+        await assertFailure(.removeFailed) { try await signIn.signOut() }
+        XCTAssertNotNil(CodexSignIn.Failure.removeFailed.message)
     }
 
     func testPlanNamesArePlainAndBounded() {

@@ -4,10 +4,20 @@ import Foundation
 /// `CODEX_HOME` set to a Tokei-owned folder (mode 0700) and drives the device-code login over
 /// JSON-RPC. The CLI writes and refreshes its own credentials there; Tokei never opens,
 /// copies or logs a file in that folder, and only keeps the plan name it is told.
+/// A login runs in its own staging folder and replaces `home` only once it succeeds, so a
+/// failed or cancelled attempt never touches a login that already works.
 public struct CodexSignIn: Sendable {
     public struct DeviceCode: Sendable, Equatable {
         public let verificationURL: URL
         public let userCode: String
+        /// When Tokei stops waiting for this code.
+        public let expiresAt: Date
+
+        /// Only ChatGPT's own device page is opened: a CLI that sends any other link fails.
+        static func isTrusted(_ url: URL) -> Bool {
+            url.scheme == "https" && url.host == "auth.openai.com" && url.port == nil
+                && url.user == nil && url.password == nil && url.path.hasPrefix("/codex/")
+        }
     }
 
     public struct Account: Sendable, Equatable {
@@ -27,7 +37,7 @@ public struct CodexSignIn: Sendable {
     }
 
     public enum Failure: Error, Equatable {
-        case missingCLI, cancelled, timedOut, rejected, serverBroken
+        case missingCLI, cancelled, timedOut, rejected, serverBroken, untrustedLink, removeFailed
 
         /// Plain words for the Settings row; nil when nothing needs saying.
         public var message: String? {
@@ -37,6 +47,8 @@ public struct CodexSignIn: Sendable {
             case .timedOut: return "The sign-in timed out. Try again."
             case .rejected: return "ChatGPT did not accept the sign-in. Try again."
             case .serverBroken: return "Codex did not respond. Update the Codex CLI and try again."
+            case .untrustedLink: return "Codex sent a sign-in link that is not ChatGPT's. Tokei did not open it."
+            case .removeFailed: return "Couldn't remove Tokei's ChatGPT sign-in. Try again."
             }
         }
     }
@@ -62,6 +74,9 @@ public struct CodexSignIn: Sendable {
 
     public var isCLIInstalled: Bool { resolve() != nil }
 
+    /// Whether Tokei's folder exists, so there is something to remove even without the CLI.
+    public var hasStoredLogin: Bool { FileManager.default.fileExists(atPath: home.path) }
+
     /// Whether Tokei's own folder holds a login. Never starts Codex when the folder is absent.
     public func state() async throws -> State {
         guard FileManager.default.fileExists(atPath: home.path) else { return .signedOut }
@@ -76,34 +91,42 @@ public struct CodexSignIn: Sendable {
     }
 
     /// Starts a device-code login, hands the link and code to `onCode`, and waits for Codex
-    /// to report the result. Task cancellation cancels the login. A failed attempt removes
-    /// the folder, so it never reads as an expired login.
+    /// to report the result. Task cancellation cancels the login. The login is written to a
+    /// fresh staging folder that replaces `home` only on success; a failure deletes only it.
     public func signIn(onCode: @escaping @Sendable (DeviceCode) -> Void) async throws -> Account {
         let binary = try binaryOrThrow()
-        try prepareHome()
-        do {
-            return try await Self.background { [home, requestTimeout, loginTimeout] isCancelled in
-                try CodexAppServer.withSession(
-                    binary: binary, root: home, timeout: requestTimeout, isCancelled: isCancelled
-                ) { session in
-                    try Self.login(&session, loginTimeout: loginTimeout, requestTimeout: requestTimeout, onCode: onCode)
-                }
+        let staging = try prepareStaging()
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let account = try await Self.background { [requestTimeout, loginTimeout] isCancelled in
+            try CodexAppServer.withSession(
+                binary: binary, root: staging, timeout: requestTimeout, isCancelled: isCancelled
+            ) { session in
+                try Self.login(&session, loginTimeout: loginTimeout, requestTimeout: requestTimeout, onCode: onCode)
             }
-        } catch {
-            try? FileManager.default.removeItem(at: home)
-            throw error
         }
+        try install(staging)
+        return account
     }
 
-    /// Logs out through Codex, then deletes Tokei's folder whatever Codex said.
-    public func signOut() async {
-        defer { try? FileManager.default.removeItem(at: home) }
-        guard FileManager.default.fileExists(atPath: home.path), let binary = resolve() else { return }
-        _ = try? await Self.background { [home, requestTimeout] _ in
-            try CodexAppServer.withSession(binary: binary, root: home, timeout: requestTimeout) { session in
-                try session.handshake()
-                _ = try session.request("account/logout")
+    /// Ends Tokei's login. With `revoke`, Codex logs out first (a network call, so the row
+    /// skips it when live quota is off or the CLI is gone). The folder and any leftover
+    /// staging folders are then deleted whatever Codex said; a failed delete throws.
+    public func signOut(revoke: Bool = true) async throws {
+        if revoke, hasStoredLogin, let binary = resolve() {
+            _ = try? await Self.background { [home, requestTimeout] _ in
+                try CodexAppServer.withSession(binary: binary, root: home, timeout: requestTimeout) { session in
+                    try session.handshake()
+                    _ = try session.request("account/logout")
+                }
             }
+        }
+        let manager = FileManager.default
+        let parent = home.deletingLastPathComponent()
+        let leftovers = ((try? manager.contentsOfDirectory(atPath: parent.path)) ?? [])
+            .filter { $0.hasPrefix(stagingPrefix) }
+            .map { parent.appendingPathComponent($0, isDirectory: true) }
+        for folder in [home] + leftovers where manager.fileExists(atPath: folder.path) {
+            do { try manager.removeItem(at: folder) } catch { throw Failure.removeFailed }
         }
     }
 
@@ -119,9 +142,14 @@ public struct CodexSignIn: Sendable {
         let started = try session.request("account/login/start", params: ["type": "chatgptDeviceCode"])
         guard let loginID = started["loginId"] as? String,
               let code = started["userCode"] as? String, !code.isEmpty,
-              let link = (started["verificationUrl"] as? String).flatMap(URL.init(string:)),
-              link.scheme == "https" else { throw Failure.serverBroken }
-        onCode(DeviceCode(verificationURL: link, userCode: code))
+              let link = (started["verificationUrl"] as? String).flatMap(URL.init(string:)) else {
+            throw Failure.serverBroken
+        }
+        guard DeviceCode.isTrusted(link) else {
+            try? session.notify("account/login/cancel", params: ["loginId": loginID])
+            throw Failure.untrustedLink
+        }
+        onCode(DeviceCode(verificationURL: link, userCode: code, expiresAt: Date().addingTimeInterval(loginTimeout)))
         session.setTimeout(loginTimeout)
         let completed: [String: Any]
         do {
@@ -169,11 +197,31 @@ public struct CodexSignIn: Sendable {
         return binary
     }
 
-    private func prepareHome() throws {
+    private var stagingPrefix: String { "." + home.lastPathComponent + "-pending-" }
+
+    /// A new 0700 sibling of `home`, unique to this attempt.
+    private func prepareStaging() throws -> URL {
         let manager = FileManager.default
-        try manager.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        // An existing folder keeps its old mode unless it is set again.
-        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path)
+        let parent = home.deletingLastPathComponent()
+        try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(
+            at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
+        )
+        return staging
+    }
+
+    /// Puts a successful login in place. An existing folder is swapped out in one rename and
+    /// then deleted, so `home` is never missing or half-written.
+    private func install(_ staging: URL) throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: home.path) else {
+            do { try manager.moveItem(at: staging, to: home) } catch { throw Failure.serverBroken }
+            return
+        }
+        guard renamex_np(staging.path, home.path, UInt32(RENAME_SWAP)) == 0 else { throw Failure.serverBroken }
+        // `staging` now holds the replaced login; the caller's defer deletes it, and sign-out
+        // sweeps it if that delete fails.
     }
 
     /// Runs blocking session work off the cooperative pool and maps transport errors.
