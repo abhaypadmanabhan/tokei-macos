@@ -1,32 +1,30 @@
 #!/usr/bin/env bash
-# Run in release CI after wiring the helper. The next command after the
-# set/ROOT/PROFILE/APP setup must be: source "$ROOT/scripts/notarize.sh"
-# Inspect release.sh without executing it or contacting Apple.
+# Run in release CI after wiring the helper. Inspect release.sh (or a test
+# fixture passed as the first argument) without executing it or contacting Apple.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-release="$SCRIPT_DIR/release.sh"
+release="${1:-$SCRIPT_DIR/release.sh}"
 
 "$BASH" "$SCRIPT_DIR/test_notarize.sh"
 "$BASH" -n "$release"
 
 awk '
-  /^[[:space:]]*(#|$)/ { next }
-  { statement++ }
-  statement == 1 && $0 == "set -euo pipefail" { setup++ }
-  statement == 2 && /^ROOT=".*"$/ { setup++ }
-  statement == 3 && /^PROFILE=".*"$/ { setup++ }
-  statement == 4 && /^APP=".*"$/ { setup++ }
-  $0 == "source \"$ROOT/scripts/notarize.sh\"" {
+  /^[[:space:]]*ROOT=/ && !root_line { root_line = NR }
+  /^[[:space:]]*(source|\.)[[:space:]]+"\$ROOT\/scripts\/notarize\.sh"([[:space:]]+#.*)?[[:space:]]*$/ {
     sources++
-    if (statement == 5 && setup == 4) wired = 1
+    source_line = NR
   }
-  /^[[:space:]]*(function[[:space:]]+notarize([[:space:](]|$)|notarize[[:space:]]*\()/ { shadowed = 1 }
+  /^[[:space:]]*(function[[:space:]]+notarize([[:space:](]|$)|notarize[[:space:]]*\()/ {
+    shadowed = 1
+    next
+  }
+  /^[[:space:]]*notarize([[:space:]]|$)/ && !first_call { first_call = NR }
   $0 == "notarize \"$ZIP\" app" { app = 1 }
   $0 == "notarize \"$DMG\" dmg" { dmg = 1 }
   END {
-    if (!wired || sources != 1) {
-      print "[release-tooling] FAIL load scripts/notarize.sh once, directly after release setup"
+    if (sources != 1 || !root_line || source_line <= root_line || !first_call || source_line >= first_call) {
+      print "[release-tooling] FAIL load scripts/notarize.sh once, after setting ROOT and before the first notarize call"
       failed = 1
     }
     if (shadowed) {
