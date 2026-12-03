@@ -62,11 +62,12 @@ final class CodexLiveQuotaTests: XCTestCase {
     }
 
     private func provider(
-        probe: LiveQuotaProbe, clock: LiveQuotaClock, responseDelay: TimeInterval = 0
+        probe: LiveQuotaProbe, clock: LiveQuotaClock, responseDelay: TimeInterval = 0,
+        signInHome: URL? = nil, run: CodexRateLimitClient.Runner? = nil
     ) -> CodexProvider {
         let binary = directory!
         let client = CodexRateLimitClient(
-            resolveBinary: { binary }, run: { _, _ in
+            resolveBinary: { binary }, run: run ?? { _, _ in
                 clock.advance(responseDelay)
                 return try await probe.run()
             }, now: { clock.read() }
@@ -76,8 +77,34 @@ final class CodexLiveQuotaTests: XCTestCase {
         )])
         return CodexProvider(
             codexDirectory: directory, environment: [:], discoverer: LiveQuotaDiscovery(accounts: account),
-            now: { clock.read() }, liveQuotaClient: client, userDefaults: defaults
+            now: { clock.read() }, liveQuotaClient: client, signInHome: signInHome, userDefaults: defaults
         )
+    }
+
+    func testTokeiSignInWinsForTheSameAccountAndCLILoginIsTheFallback() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        let ownedAccount = LiveQuotaProbe()
+        await ownedAccount.set(live(used: 70))
+        let cli = live(used: 10)
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            root == owned ? try await ownedAccount.run() : cli
+        }
+        let before = try await provider.fetchSnapshot()
+        XCTAssertEqual(before.accounts?.first?.quotaWindows.first?.used, 10, "No folder: the CLI login")
+        let probedWithoutFolder = await ownedAccount.calls
+        XCTAssertEqual(probedWithoutFolder, 0, "No Tokei folder, no probe of it")
+
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        clock.advance(301)
+        let signedIn = try await provider.fetchSnapshot()
+        XCTAssertEqual(signedIn.accounts?.first?.quotaWindows.first?.used, 70, "Tokei's sign-in wins")
+
+        await ownedAccount.set(live("someone-else", used: 90))
+        clock.advance(301)
+        let otherAccount = try await provider.fetchSnapshot()
+        XCTAssertEqual(otherAccount.accounts?.first?.quotaWindows.first?.used, 10, "Another account never borrows")
     }
 
     func testDefaultOnLiveWinsFailureKeepsBarsAndNewerLogWins() async throws {

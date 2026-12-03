@@ -15,6 +15,8 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     private let discoveryContext: DiscoveryContext
     private let now: @Sendable () -> Date
     private let liveQuotaClient: CodexRateLimitClient?
+    /// Tokei's own sign-in folder (`CodexSignIn.home`); its login wins for the same account.
+    private let signInHome: URL?
     private let userDefaultsReader: ProviderUserDefaultsReader
     private var liveReadings: [String: CodexRateLimitClient.Reading] = [:]
     private var lastProbeAt: [String: Date] = [:]
@@ -37,6 +39,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         discoverer: any AccountDiscovering = CodexAccountDiscoverer(),
         now: @escaping @Sendable () -> Date = Date.init,
         liveQuotaClient: CodexRateLimitClient? = nil,
+        signInHome: URL? = nil,
         userDefaults: UserDefaults = .standard
     ) {
         self.fileManager = fileManager
@@ -45,6 +48,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         self.discoverer = discoverer
         self.now = now
         self.liveQuotaClient = liveQuotaClient
+        self.signInHome = signInHome
         self.userDefaultsReader = ProviderUserDefaultsReader(userDefaults)
 
         let home = homeDirectory ?? codexDirectory?.deletingLastPathComponent()
@@ -139,8 +143,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
             lastProbeAt[account.id] = date
             // A failed/mismatched probe never clears the last good reading, and a
             // profile that switched identities during the request cannot borrow it.
-            if let reading = try? await liveQuotaClient.fetch(root: profile.root),
-               reading.accountID == account.id,
+            if let reading = await liveReading(liveQuotaClient, accountID: account.id, root: profile.root),
                reading.windows.contains(where: { UtilizationEngine.usedPercent(from: $0) != nil }) {
                 liveReadings[account.id] = reading
                 lastProbeAt[account.id] = now()
@@ -161,6 +164,18 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
                 unreadableDirectories: usage.unreadableDirectories, quotaStatus: .eligible
             )
         }
+    }
+
+    /// Tokei's own sign-in first, when it is this account; otherwise the CLI's own login.
+    private func liveReading(
+        _ client: CodexRateLimitClient, accountID: String, root: URL
+    ) async -> CodexRateLimitClient.Reading? {
+        if let signInHome, fileManager.fileExists(atPath: signInHome.path),
+           let owned = try? await client.fetch(root: signInHome), owned.accountID == accountID {
+            return owned
+        }
+        guard let reading = try? await client.fetch(root: root), reading.accountID == accountID else { return nil }
+        return reading
     }
 
     private static func sameQuota(_ lhs: QuotaWindow, _ rhs: QuotaWindow) -> Bool {
