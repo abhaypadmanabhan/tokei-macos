@@ -27,6 +27,9 @@ struct LiveQuotaSettingsSection: View {
                     if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
                         LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
                     }
+                    if id == .codex {
+                        CodexSignInRow(onChange: onChange)
+                    }
                     if let signIn = OfficialSignIn(providerID: id) {
                         OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                     }

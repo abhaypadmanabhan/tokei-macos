@@ -41,14 +41,16 @@ final class CodexSignInTests: XCTestCase {
     read -r line
     case "$line" in *login*start*) ;; *) exit 2 ;; esac
     case "$line" in *chatgptDeviceCode*) ;; *) exit 2 ;; esac
-    printf '%s\\n' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1","verificationUrl":"https://auth.openai.com/codex/device","userCode":"ABCD-1234"}}'
+    printf '%s' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1",'
+    printf '%s\\n' '"verificationUrl":"https://auth.openai.com/codex/device","userCode":"ABCD-1234"}}'
     """
 
     private var accountRead: String {
         """
         read -r line
         case "$line" in *account*read*) ;; *) exit 3 ;; esac
-        printf '%s\\n' '{"id":3,"result":{"account":{"type":"chatgpt","email":"fixture@example.com","planType":"pro","accessToken":"\(fakeJWT)"},"requiresOpenaiAuth":true}}'
+        printf '%s' '{"id":3,"result":{"account":{"type":"chatgpt","email":"fixture@example.com",'
+        printf '%s\\n' '"planType":"pro","accessToken":"\(fakeJWT)"},"requiresOpenaiAuth":true}}'
         """
     }
 
@@ -124,7 +126,8 @@ final class CodexSignInTests: XCTestCase {
         await assertFailure(.serverBroken) { _ = try await broken.signIn { _ in } }
         let insecure = try stub("""
         read -r line
-        printf '%s\\n' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1","verificationUrl":"http://example.com","userCode":"X"}}'
+        printf '%s' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1",'
+        printf '%s\\n' '"verificationUrl":"http://example.com","userCode":"X"}}'
         while :; do sleep 1; done
         """)
         await assertFailure(.serverBroken) { _ = try await insecure.signIn { _ in } }
@@ -141,7 +144,8 @@ final class CodexSignInTests: XCTestCase {
         let signedIn = try stub("""
         read -r line
         case "$line" in *account*read*) ;; *) exit 3 ;; esac
-        printf '%s\\n' '{"id":2,"result":{"account":{"type":"chatgpt","email":null,"planType":"team"},"requiresOpenaiAuth":true}}'
+        printf '%s' '{"id":2,"result":{"account":{"type":"chatgpt","email":null,"planType":"team"},'
+        printf '%s\\n' '"requiresOpenaiAuth":true}}'
         while :; do sleep 1; done
         """)
         let state = try await signedIn.state()
