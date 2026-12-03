@@ -9,7 +9,7 @@ notarize() {
   # A shared profile's history cannot reliably identify an upload with no ID.
   set --
   local -r uuid='^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$'
-  local -r max_attempts=3 retry_seconds=300 timeout_seconds=2400 poll_seconds=20
+  local -r max_attempts=2 retry_seconds=300 timeout_seconds=2400 poll_seconds=20
   local attempt out id status retry_at deadline reason
 
   for ((attempt = 1; attempt <= max_attempts; attempt++)); do

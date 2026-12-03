@@ -12,7 +12,6 @@ PROFILE='fixture-profile'
 artifact="$scratch/Tokei test.zip"
 id_a=11111111-1111-1111-1111-111111111111
 id_b=22222222-2222-2222-2222-222222222222
-id_c=33333333-3333-3333-3333-333333333333
 
 fake_notarytool() {
   local action="$1" subject="$2" key="$1 $2" row response result expected time
@@ -91,11 +90,10 @@ submit - 0 138 $id_a
 info $id_a 0 0 Accepted
 EOF
 
-run_case 'retries a missing ID and a truncated ID' 0 'resubmitting' <<EOF
+run_case 'retries a missing ID' 0 'resubmitting' <<EOF
 submit - 0 138
-submit - 0 0 ${id_b%?}
-submit - 0 0 $id_c
-info $id_c 0 0 Accepted
+submit - 0 0 $id_b
+info $id_b 0 0 Accepted
 EOF
 
 for elapsed in $(seq 0 20 260); do printf 'info %s %s 138\n' "$id_a" "$elapsed"; done >"$scratch/crashes"
@@ -140,25 +138,27 @@ info $id_a 320 0 Rejected
 log $id_a 320 0
 EOF
 
-run_case 'stops after three uploads with no known ID' 1 '3 attempts' <<EOF
+run_case 'stops after one retry if both IDs are unusable' 1 '2 attempts' <<EOF
 submit - 0 138
-submit - 0 138
-submit - 0 138
+submit - 0 0 ${id_b%?}
 EOF
 
-for elapsed in $(seq 300 20 600); do
+for elapsed in $(seq 320 20 580); do printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"; done >"$scratch/slow"
+run_case 'keeps polling after a missing ID already used the retry' 0 Accepted <<EOF
+submit - 0 138
+submit - 0 0 $id_a
+$(cat "$scratch/wedge" "$scratch/slow")
+info $id_a 600 0 Accepted
+EOF
+
+for elapsed in $(seq 300 20 2400); do
   printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed" "$id_b" "$elapsed"
 done >"$scratch/wedge-two"
-for elapsed in $(seq 600 20 2400); do
-  printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed" "$id_b" "$elapsed" "$id_c" "$elapsed"
-done >"$scratch/wedge-three"
-run_case 'stops at the deadline and reports all pending IDs' 1 "$id_a $id_b $id_c" <<EOF
+run_case 'stops at the deadline with two uploads and reports both IDs' 1 "$id_a $id_b" <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
 submit - 300 0 $id_b
 $(cat "$scratch/wedge-two")
-submit - 600 0 $id_c
-$(cat "$scratch/wedge-three")
 EOF
 
 [[ $failures == 0 ]]
