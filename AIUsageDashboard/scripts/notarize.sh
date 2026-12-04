@@ -3,8 +3,7 @@
 # Print the newest submission ID for this exact upload name, if one exists.
 notarize_history_id() {
   local upload_name="$1" history
-  shift
-  history="$("$@" history --keychain-profile "$PROFILE")" || return 1
+  history="$(xcrun notarytool history --keychain-profile "$PROFILE")" || return 1
   NOTARY_UPLOAD_NAME="$upload_name" awk '
     function remember() {
       if (name == ENVIRON["NOTARY_UPLOAD_NAME"] && id != "" && date > newest) {
@@ -19,14 +18,12 @@ notarize_history_id() {
   ' <<<"$history"
 }
 
-# Source from the release script. The optional third argument selects a test tool.
+# Run directly or source from the release script.
 # In 0.7.1, submit --wait hit SIGBUS mid-poll after the upload landed. Poll info
 # separately. Piping submit into grep -m1 also caused exit 141 (SIGPIPE) when
 # grep stopped reading after the ID, so capture the whole response before parsing.
 notarize() (
   local target="$1" prefix="notarize($2)"
-  local -a tool=(xcrun notarytool)
-  if [[ -n ${3:-} ]]; then tool=("$3"); fi
 
   # Give the same bytes a unique upload name so history cannot match a parallel
   # release of the same version on the shared team. Keep the original extension.
@@ -41,14 +38,14 @@ notarize() (
   local -r uuid='^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$'
   local -r max_attempts=3 retry_seconds=$((45 * 60)) status_grace_seconds=$((5 * 60)) poll_seconds=20
   local attempt out id status previous_id recovered_id history_available delay submit_rc retry_crash
-  local retry_at deadline in_progress_id
+  local retry_at deadline attempt_id attempt_status
 
   for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     history_available=1
-    previous_id="$(notarize_history_id "${upload_target##*/}" "${tool[@]}")" || history_available=0
+    previous_id="$(notarize_history_id "${upload_target##*/}")" || history_available=0
     # Capture all stdout even when the tool crashes, without cutting its pipe short.
     submit_rc=0
-    out="$("${tool[@]}" submit "$upload_target" --keychain-profile "$PROFILE")" || submit_rc=$?
+    out="$(xcrun notarytool submit "$upload_target" --no-wait --keychain-profile "$PROFILE")" || submit_rc=$?
     if (( submit_rc != 0 )); then
       printf '%s: submit exited non-zero (exit %s)\n' "$prefix" "$submit_rc" >&2
     fi
@@ -57,7 +54,7 @@ notarize() (
     if [[ ! $id =~ $uuid ]] && (( history_available )); then
       for delay in 0 5 5; do
         if (( delay > 0 )); then sleep "$delay"; fi
-        recovered_id="$(notarize_history_id "${upload_target##*/}" "${tool[@]}")" || continue
+        recovered_id="$(notarize_history_id "${upload_target##*/}")" || continue
         if [[ $recovered_id =~ $uuid && $recovered_id != "$previous_id" && " $* " != *" $recovered_id "* ]]; then
           id="$recovered_id"
           printf '%s: recovered submission %s from history\n' "$prefix" "$id"
@@ -69,10 +66,12 @@ notarize() (
     retry_at=$((SECONDS + retry_seconds))
     deadline=$((retry_at + status_grace_seconds))
     retry_crash=0
+    attempt_id=
 
     if [[ $id =~ $uuid ]]; then
       printf '%s: submission %s (attempt %s of %s)\n' "$prefix" "$id" "$attempt" "$max_attempts"
       set -- "$@" "$id"
+      attempt_id="$id"
     else
       if (( history_available )); then
         printf '%s: submit produced no complete ID and history has no new matching submission\n' "$prefix" >&2
@@ -83,9 +82,9 @@ notarize() (
     fi
 
     while :; do
-      in_progress_id=
+      attempt_status=
       for id in "$@"; do
-        out="$("${tool[@]}" info "$id" --keychain-profile "$PROFILE")" || {
+        out="$(xcrun notarytool info "$id" --keychain-profile "$PROFILE")" || {
           printf '%s: info for %s exited non-zero (exit %s)\n' "$prefix" "$id" "$?" >&2
           out=""
         }
@@ -94,12 +93,12 @@ notarize() (
           sub(/[[:space:]]*$/, "")
           print; seen = 1
         }' <<<"$out")"
+        if [[ $id == "$attempt_id" ]]; then attempt_status="$status"; fi
         printf '%s: %s: %s\n' "$prefix" "$id" "${status:-status unavailable}"
         case "$status" in
           Accepted) return 0 ;;
-          'In Progress') in_progress_id="$id" ;;
           Invalid|Rejected)
-            "${tool[@]}" log "$id" --keychain-profile "$PROFILE" || true
+            xcrun notarytool log "$id" --keychain-profile "$PROFILE" || true
             return 1 ;;
         esac
       done
@@ -108,10 +107,10 @@ notarize() (
         printf '%s: resubmitting after submit failed without a recoverable ID\n' "$prefix" >&2
         continue 2
       fi
-      if (( SECONDS >= retry_at )) && [[ -n $in_progress_id ]]; then
+      if (( SECONDS >= retry_at )) && [[ $attempt_status == 'In Progress' ]]; then
         if (( attempt == max_attempts )); then break 2; fi
         printf '%s: submission %s still In Progress after %s seconds, resubmitting\n' \
-          "$prefix" "$in_progress_id" "$retry_seconds" >&2
+          "$prefix" "$attempt_id" "$retry_seconds" >&2
         continue 2
       fi
       if (( $# == 0 || SECONDS >= deadline )); then break 2; fi
@@ -123,3 +122,13 @@ notarize() (
     "$prefix" "$attempt" "${*:-none}" >&2
   return 1
 )
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  set -euo pipefail
+  if [[ $# != 2 || -z $1 || -z $2 ]]; then
+    printf 'Usage: %s <artifact-path> <label>\n' "$0" >&2
+    exit 2
+  fi
+  PROFILE="${TOKEI_NOTARY_PROFILE:-voxi-notary}"
+  notarize "$1" "$2"
+fi

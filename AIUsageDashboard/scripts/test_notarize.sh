@@ -2,9 +2,7 @@
 # Run with Bash 3.2 or later. Only a fake tool and clock are used.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${1:-$SCRIPT_DIR/notarize.sh}"
-# Bash stops advancing SECONDS automatically once it has been unset.
-unset SECONDS
+helper="${1:-$SCRIPT_DIR/notarize.sh}"
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -15,35 +13,41 @@ id_a=11111111-1111-1111-1111-111111111111
 id_b=22222222-2222-2222-2222-222222222222
 id_other=33333333-3333-3333-3333-333333333333
 id_c=44444444-4444-4444-4444-444444444444
+export scratch artifact PROFILE id_a id_b id_other
+export TOKEI_NOTARY_PROFILE="$PROFILE"
 
 history_entry() {
   printf '  --------------------------------------------------\n    createdDate: %s\n    id: %s\n    name: %s\n    status: Accepted\n' "$1" "$2" "$3"
 }
 
 fake_notarytool() {
-  local action="$1" subject key row response result expected time upload_name
+  local action="$1" subject key row response result expected time upload_name elapsed
   shift
   if [[ $action == history ]]; then subject=-; else subject="$1"; shift; fi
   key="$action $subject"
-  if [[ $action == submit && $subject -ef $artifact ]]; then key='submit -'; fi
+  if [[ $action == submit && $subject -ef $artifact && ${1:-} == --no-wait ]]; then
+    key='submit -'
+    shift
+  fi
   if [[ $# != 2 || $1 != --keychain-profile || $2 != "$PROFILE" ]]; then
     printf 'Wrong arguments for %s\n' "$key" >>"$scratch/errors"
     return 99
   fi
 
   read -r row <"$scratch/next"
+  read -r elapsed <"$scratch/elapsed"
   read -r expected subject time result response < <(awk -v row="$row" 'NR == row { print; exit }' "$scratch/steps") || expected=
   if [[ $action == history && $expected != history ]]; then
     printf 'Successfully received submission history.\n  history\n'
     return 0
   fi
   if [[ -z $expected ]]; then
-    printf 'Unexpected %s at %ss\n' "$key" "$SECONDS" >>"$scratch/errors"
+    printf 'Unexpected %s at %ss\n' "$key" "$elapsed" >>"$scratch/errors"
     return 99
   fi
-  if [[ $key != "$expected $subject" || $SECONDS != "$time" ]]; then
+  if [[ $key != "$expected $subject" || $elapsed != "$time" ]]; then
     printf 'Expected %s %s at %ss, got %s at %ss\n' \
-      "$expected" "$subject" "$time" "$key" "$SECONDS" >>"$scratch/errors"
+      "$expected" "$subject" "$time" "$key" "$elapsed" >>"$scratch/errors"
     return 99
   fi
   printf '%s\n' "$((row + 1))" >"$scratch/next"
@@ -72,31 +76,42 @@ fake_notarytool() {
   return "$result"
 }
 
-# Also intercept the old implementation's command when reproducing the bug.
-xcrun() {
-  [[ $1 == notarytool ]] || return 99
-  shift
-  fake_notarytool "$@"
-}
+mkdir "$scratch/bin"
+{
+  printf '#!/bin/bash\n'
+  declare -f history_entry fake_notarytool
+  printf 'fake_notarytool "$@"\n'
+} >"$scratch/bin/notarytool"
+cat >"$scratch/bin/xcrun" <<'EOF'
+#!/bin/bash
+[[ $1 == notarytool ]] || exit 99
+exec "$@"
+EOF
+chmod +x "$scratch/bin/notarytool" "$scratch/bin/xcrun"
+export PATH="$scratch/bin:$PATH"
 
+# Load the clock in the helper's Bash process only. Unsetting SECONDS first
+# stops Bash's automatic ticking so fixture polling never waits in real time.
+cat >"$scratch/clock.sh" <<'EOF'
+unset BASH_ENV SECONDS
+SECONDS=0
 sleep() {
   SECONDS=$((SECONDS + $1))
+  printf '%s\n' "$SECONDS" >"$scratch/elapsed"
 }
+EOF
 
 failures=0
 run_case() {
-  local name="$1" want="$2" log_text="$3" tool="${4-fake_notarytool}" result next steps
-  local SECONDS=0
+  local name="$1" want="$2" log_text="$3" result next steps
   cat >"$scratch/steps"
   steps="$(awk 'END { print NR }' "$scratch/steps")"
   printf '1\n' >"$scratch/next"
+  printf '0\n' >"$scratch/elapsed"
   : >"$scratch/errors"
 
-  # Give the function the same errexit behavior as a top-level release call.
-  set +e
-  (set -e; notarize "$artifact" app "$tool") >"$scratch/output" 2>&1
-  result=$?
-  set -e
+  result=0
+  BASH_ENV="$scratch/clock.sh" "$BASH" "$helper" "$artifact" app >"$scratch/output" 2>&1 || result=$?
   read -r next <"$scratch/next"
 
   if [[ $result == "$want" && $next == "$((steps + 1))" && ! -s $scratch/errors ]] \
@@ -112,7 +127,7 @@ run_case() {
   fi
 }
 
-run_case 'accepts a normal submission through xcrun' 0 Accepted '' <<EOF
+run_case 'accepts a normal submission through xcrun' 0 Accepted <<EOF
 submit - 0 0 $id_a
 info $id_a 0 0 Accepted
 EOF
@@ -189,6 +204,21 @@ submit - 2700 0 $id_b
 info $id_a 2700 0 In Progress
 info $id_b 2700 0 In Progress
 info $id_a 2720 0 Accepted
+EOF
+
+for elapsed in $(seq 2700 20 5380); do
+  printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"
+  printf 'info %s %s 0 In Progress\n' "$id_b" "$elapsed"
+done >"$scratch/both-progress"
+run_case 'waits for the current ID when an older ID is still wedged' 0 "$id_b: Accepted" <<EOF
+submit - 0 0 $id_a
+$(cat "$scratch/wedge")
+submit - 2700 0 $id_b
+$(cat "$scratch/both-progress")
+info $id_a 5400 0 In Progress
+info $id_b 5400 138
+info $id_a 5420 0 In Progress
+info $id_b 5420 0 Accepted
 EOF
 
 run_case 'stops on Invalid and fetches diagnostics' 1 'Synthetic diagnostic' <<EOF
