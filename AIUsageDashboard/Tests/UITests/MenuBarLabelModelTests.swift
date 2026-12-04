@@ -84,7 +84,9 @@ final class MenuBarLabelModelTests: XCTestCase {
             "Tokei, 88% of Claude Code account-1 weekly window used"
         )
         XCTAssertEqual(
-            MenuBarLabelModel.spokenLabel(for: reading(provider: "Antigravity", used: 12, label: "Claude and GPT Models")),
+            MenuBarLabelModel.spokenLabel(
+                for: reading(provider: "Antigravity", used: 12, label: "Claude and GPT Models")
+            ),
             "Tokei, 12% of Antigravity Claude and GPT Models window used"
         )
     }

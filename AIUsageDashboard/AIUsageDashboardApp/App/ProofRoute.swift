@@ -303,18 +303,7 @@ enum ProofRoute {
         press("1", keyCode: 18)
         await settle()
         check("⌘1 shows Overview", navigator.section == .overview)
-
-        // #97: Settings and Close sit in the app and File menus, outside the command map.
-        let settingsItem = anyMenuItem("Settings…")
-        check("Settings… is ⌘,", settingsItem?.keyEquivalent == "," && settingsItem?.keyEquivalentModifierMask == .command)
-        press(",", keyCode: 43)
-        await settle()
-        check("⌘, opens Settings", viewModel.showingSettings)
-        let closeItem = anyMenuItem("Close")
-        check("Close is ⌘W", closeItem?.keyEquivalent == "w" && closeItem?.keyEquivalentModifierMask == .command)
-        press("w", keyCode: 13)
-        await settle()
-        check("⌘W closes the dashboard", dashboard?.isVisible == false)
+        failures += await runSettingsAndCloseChecks(viewModel: viewModel, dashboard: dashboard)
 
         print(failures == 0 ? "SELFTEST PASS" : "SELFTEST FAIL (\(failures))")
         fflush(stdout)
@@ -346,17 +335,6 @@ enum ProofRoute {
         return submenu?.item(withTitle: title)
     }
 
-    /// The first item with this title in any top-level menu (the app menu's title varies).
-    @MainActor
-    private static func anyMenuItem(_ title: String) -> NSMenuItem? {
-        for top in NSApp.mainMenu?.items ?? [] {
-            guard let submenu = top.submenu else { continue }
-            submenu.delegate?.menuNeedsUpdate?(submenu)
-            if let item = submenu.item(withTitle: title) { return item }
-        }
-        return nil
-    }
-
     /// Posts ⌘<key> (or a bare key) through `NSApp.sendEvent`, the path a real key press
     /// takes (key window, then the main menu's key equivalents), to the dashboard window.
     @MainActor
@@ -373,6 +351,42 @@ enum ProofRoute {
 }
 
 extension ProofRoute {
+    // MARK: Settings and Close (#97)
+
+    /// ⌘, and ⌘W live in the app and File menus, outside the command map. Runs last: ⌘W
+    /// closes the window. Returns the number of failed checks.
+    @MainActor
+    static func runSettingsAndCloseChecks(viewModel: DashboardViewModel, dashboard: NSWindow?) async -> Int {
+        var failures = 0
+        func check(_ name: String, _ passed: Bool) {
+            print("\(passed ? "PASS" : "FAIL") \(name)")
+            if !passed { failures += 1 }
+        }
+        func isCommand(_ item: NSMenuItem?, _ key: String) -> Bool {
+            item?.keyEquivalent == key && item?.keyEquivalentModifierMask == .command
+        }
+        check("Settings… is ⌘,", isCommand(anyMenuItem("Settings…"), ","))
+        press(",", keyCode: 43)
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        check("⌘, opens Settings", viewModel.showingSettings)
+        check("Close is ⌘W", isCommand(anyMenuItem("Close"), "w"))
+        press("w", keyCode: 13)
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        check("⌘W closes the dashboard", dashboard?.isVisible == false)
+        return failures
+    }
+
+    /// The first item with this title in any top-level menu (the app menu's title varies).
+    @MainActor
+    private static func anyMenuItem(_ title: String) -> NSMenuItem? {
+        for top in NSApp.mainMenu?.items ?? [] {
+            guard let submenu = top.submenu else { continue }
+            submenu.delegate?.menuNeedsUpdate?(submenu)
+            if let item = submenu.item(withTitle: title) { return item }
+        }
+        return nil
+    }
+
     // MARK: Fixtures
 
     /// `-TokeiProofFixture extraUsage`: adds the §4.3 window from the saved real response
