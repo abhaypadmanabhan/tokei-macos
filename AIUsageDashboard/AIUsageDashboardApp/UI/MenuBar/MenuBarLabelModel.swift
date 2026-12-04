@@ -22,6 +22,9 @@ final class MenuBarLabelModel {
     /// Only derived while the menu bar shows the lifetime total.
     private(set) var lifetimeTokens: Int?
     private(set) var isLoading = false
+    /// What VoiceOver says for the status item: whose window the bars fill by, never a bare
+    /// number (#97).
+    private(set) var spokenLabel = MenuBarLabelModel.spokenLabel(for: nil)
 
     @ObservationIgnored private weak var viewModel: DashboardViewModel?
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
@@ -46,8 +49,10 @@ final class MenuBarLabelModel {
         guard let viewModel else { return }
         update(\.todayTotal, viewModel.menuBarTodayTotal)
         update(\.todayIsUnknown, viewModel.todayIsUnknown)
-        update(\.tightestPercent, viewModel.tightestAccountPressure?.usedPercent)
+        let tightest = viewModel.tightestAccountPressure
+        update(\.tightestPercent, tightest?.usedPercent)
         update(\.isLoading, viewModel.isLoading)
+        update(\.spokenLabel, Self.spokenLabel(for: tightest))
         let mode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? "")
         if mode == .lifetime {
             let hidden = Set(ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
@@ -55,6 +60,17 @@ final class MenuBarLabelModel {
         } else {
             update(\.lifetimeTokens, nil)
         }
+    }
+
+    /// "Tokei, 71% of Claude Code weekly window used": the same reading the bars fill by
+    /// (`tightestAccountPressure`), named with its owner and window. No reading: says so.
+    static func spokenLabel(for reading: AccountPressureReading?) -> String {
+        guard let reading else { return "Tokei, no live quota reading yet" }
+        let owner = reading.namesAccount ? "\(reading.providerName) \(reading.accountLabel)" : reading.providerName
+        let hasOwnLabel = !(reading.windowLabel ?? "").isEmpty
+        let window = RouteSuggestion.windowName(type: reading.window, label: reading.windowLabel)
+        return "Tokei, \(RouteSuggestion.percent(reading.usedPercent)) of \(owner) "
+            + "\(hasOwnLabel ? window : window.lowercased()) window used"
     }
 
     /// Assigns only a changed value: an `@Observable` write notifies even when equal.

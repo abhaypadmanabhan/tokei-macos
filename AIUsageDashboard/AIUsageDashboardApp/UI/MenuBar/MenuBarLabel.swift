@@ -109,6 +109,10 @@ struct MenuBarLabel: View {
 
             syncSpinner
         }
+        // One element, read as a sentence: the visible value alone ("71%", "1.2M") says
+        // nothing about whose window it is (#97).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.isLoading ? model.spokenLabel + ", syncing" : model.spokenLabel)
         .task(id: model.isLoading) {
             await spinnerLoop()
         }

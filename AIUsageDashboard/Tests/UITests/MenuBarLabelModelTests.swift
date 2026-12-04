@@ -55,6 +55,46 @@ final class MenuBarLabelModelTests: XCTestCase {
         XCTAssertEqual(model.todayTotal, 1_500_000)
     }
 
+    // MARK: VoiceOver sentence (#97)
+
+    private func reading(
+        provider: String = "Claude Code", account: String? = nil, used: Double,
+        window: QuotaWindowType = .weekly, label: String? = nil
+    ) -> AccountPressureReading {
+        AccountPressureReading(
+            providerID: .claudeCode, providerName: provider, accountID: "a", accountLabel: account ?? provider,
+            usedPercent: used, window: window, windowLabel: label, resetAt: nil
+        )
+    }
+
+    func testStatusItemIsSpokenAsAWholeSentenceNotABareNumber() {
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenLabel(for: reading(used: 71.4)),
+            "Tokei, 71% of Claude Code weekly window used"
+        )
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenLabel(for: reading(used: 40, window: .fiveHour)),
+            "Tokei, 40% of Claude Code 5-hour window used"
+        )
+    }
+
+    func testSpokenLabelNamesTheAccountAndTheProvidersOwnWindowLabel() {
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenLabel(for: reading(account: "account-1", used: 88)),
+            "Tokei, 88% of Claude Code account-1 weekly window used"
+        )
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenLabel(for: reading(provider: "Antigravity", used: 12, label: "Claude and GPT Models")),
+            "Tokei, 12% of Antigravity Claude and GPT Models window used"
+        )
+    }
+
+    func testNoReadingIsSaidNotSpokenAsZero() {
+        XCTAssertEqual(MenuBarLabelModel.spokenLabel(for: nil), "Tokei, no live quota reading yet")
+        let model = MenuBarLabelModel(viewModel: DashboardViewModel())
+        XCTAssertEqual(model.spokenLabel, "Tokei, no live quota reading yet")
+    }
+
     func testLoadingFlagDrivesTheSpinner() {
         let viewModel = DashboardViewModel()
         let model = MenuBarLabelModel(viewModel: viewModel)
