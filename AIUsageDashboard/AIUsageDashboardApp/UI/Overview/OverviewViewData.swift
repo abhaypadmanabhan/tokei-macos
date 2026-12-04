@@ -96,7 +96,15 @@ extension OverviewView {
                 let state = quotaState(for: id)
                 var pace: QuotaPace?
                 if case .live(let util) = state { pace = viewModel.pace(for: util) }
-                return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace)
+                var status: ProviderStatusLine?
+                if case .gap(.noReading) = state {
+                    let retryAt = viewModel.lastSyncedAt.map {
+                        $0.addingTimeInterval(SavedAgeCopy.refreshWindow(
+                            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+                    }
+                    status = ProviderStatusLine.line(for: viewModel.snapshot(for: id), retryAt: retryAt)
+                }
+                return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace, status: status)
             }
             .filter { $0.state != .gap(.noSource) }
             .sorted { lhs, rhs in

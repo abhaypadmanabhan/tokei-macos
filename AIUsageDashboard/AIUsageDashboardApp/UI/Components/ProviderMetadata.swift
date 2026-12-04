@@ -183,11 +183,13 @@ struct ProviderStatusLine: Equatable {
 
     /// One line for a row with several accounts: the state that needs the person most wins
     /// (sign-in, then an unreachable provider, then a pause that clears by itself).
-    /// `retryAt` is when Tokei next asks; `nil` when it is not known.
+    /// `retryAt` is when Tokei next asks; `nil` when it is not known. A time already past
+    /// (the sync is overdue) is not named: the line never promises a moment that has gone.
     static func line(
         statuses: [AccountQuotaStatus],
         provider: String,
         retryAt: Date?,
+        now: Date = Date(),
         locale: Locale = .current,
         timeZone: TimeZone = .current
     ) -> ProviderStatusLine? {
@@ -198,7 +200,7 @@ struct ProviderStatusLine: Equatable {
             return ProviderStatusLine(text: "Couldn't reach \(provider)", action: .retry)
         }
         if statuses.contains(.cooldown) {
-            guard let retryAt else { return ProviderStatusLine(text: "Paused, will retry", action: nil) }
+            guard let retryAt, retryAt > now else { return ProviderStatusLine(text: "Paused, will retry", action: nil) }
             let formatter = DateFormatter()
             formatter.locale = locale
             formatter.timeZone = timeZone

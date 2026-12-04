@@ -9,9 +9,11 @@ final class ProviderStatusLineTests: XCTestCase {
     private let utc = TimeZone(identifier: "UTC")!
     private let posix = Locale(identifier: "en_US_POSIX")
 
+    private let now = Date(timeIntervalSince1970: 1_763_999_000) // 15:43:20 UTC
+
     private func line(_ statuses: [AccountQuotaStatus], retryAt: Date? = nil) -> ProviderStatusLine? {
         ProviderStatusLine.line(
-            statuses: statuses, provider: "Claude Code", retryAt: retryAt, locale: posix, timeZone: utc
+            statuses: statuses, provider: "Claude Code", retryAt: retryAt, now: now, locale: posix, timeZone: utc
         )
     }
 
@@ -28,6 +30,11 @@ final class ProviderStatusLineTests: XCTestCase {
         XCTAssertEqual(line([.cooldown], retryAt: at), ProviderStatusLine(text: "Paused until 4:00 PM", action: nil))
         // No known time: still words, never a bare colour or an empty line.
         XCTAssertEqual(line([.cooldown]), ProviderStatusLine(text: "Paused, will retry", action: nil))
+        // An overdue retry time is not shown as "until" a moment already gone.
+        XCTAssertEqual(
+            line([.cooldown], retryAt: now.addingTimeInterval(-60)),
+            ProviderStatusLine(text: "Paused, will retry", action: nil)
+        )
     }
 
     func testNormalStatesShowNoLine() {

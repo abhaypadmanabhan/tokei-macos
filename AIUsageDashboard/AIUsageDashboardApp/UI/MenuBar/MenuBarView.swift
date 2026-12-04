@@ -93,6 +93,31 @@ struct MenuBarView: View {
         }
     }
 
+    // MARK: Freshness and provider status (issue #96)
+
+    /// When the numbers on screen were read: the saved snapshot's time before the first live
+    /// sync, else the last sync.
+    private var dataAt: Date? {
+        viewModel.showingSavedSnapshots ? viewModel.savedSnapshotsDate : viewModel.lastSyncedAt
+    }
+
+    private var refreshWindow: TimeInterval {
+        SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+    }
+
+    /// Older than the refresh window: the numbers stay, dimmed, under an "Updated …" line.
+    private var isStale: Bool {
+        SavedAgeCopy.isStale(dataAt: dataAt, now: Date(), refreshWindow: refreshWindow)
+    }
+
+    private var numberInk: Color { isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
+
+    private func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
+        // A paused provider is asked again at the next auto-sync.
+        let retryAt = viewModel.lastSyncedAt.map { $0.addingTimeInterval(refreshWindow) }
+        return ProviderStatusLine.line(for: snapshot, retryAt: retryAt)
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -169,13 +194,20 @@ struct MenuBarView: View {
             Text(viewModel.todayIsUnknown ? "—" : TokenFormatter.format(viewModel.menuBarTodayTotal))
                 .font(.mono(size: 34, weight: .semibold))
                 .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
+                .foregroundColor(numberInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
             Text("tokens today · incl. cache")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink4)
+            if isStale {
+                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: Date())
+                     + (viewModel.isLoading ? " · updating…" : ""))
+                    .font(.sans(size: 13))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -286,10 +318,13 @@ struct MenuBarView: View {
     private var agents: some View {
         VStack(spacing: 0) {
             ForEach(displayedAgents, id: \.id) { snapshot in
-                Group {
+                VStack(alignment: .leading, spacing: 4) {
                     switch agentMetric {
                     case .tokens: tokenRow(snapshot)
                     case .quota: quotaRow(snapshot)
+                    }
+                    if let status = statusLine(for: snapshot) {
+                        statusRow(status, provider: snapshot.displayName)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -315,7 +350,7 @@ struct MenuBarView: View {
             Text(row.value)
                 .font(.mono(size: 13.5))
                 .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
+                .foregroundColor(numberInk)
                 .rollingNumber(
                     viewModel.todayIsUnknown ? nil : snapshot.todayUsage.totalTokens.map(Double.init),
                     reduceMotion: reduceMotion
@@ -413,6 +448,40 @@ struct MenuBarView: View {
 
     private func tightestUtil(_ id: ProviderID) -> Utilization? {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.max { $0.usedPercent < $1.usedPercent }
+    }
+
+    /// The provider's one status line, in words (it reads the same with colour removed), and
+    /// the action that clears it. Indented under the name, past the 18pt mark.
+    private func statusRow(_ status: ProviderStatusLine, provider: String) -> some View {
+        HStack(spacing: 8) {
+            Text(status.text)
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink2)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
+            if let action = status.action {
+                Button(action.title) { perform(action) }
+                    .buttonStyle(.plain)
+                    .font(.sans(size: 12.5, weight: .semibold))
+                    .foregroundColor(PadzyTheme.ink)
+                    .accessibilityLabel("\(action.title) for \(provider)")
+            }
+        }
+        .padding(.leading, 27)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func perform(_ action: ProviderStatusLine.Action) {
+        switch action {
+        case .retry:
+            Task { await viewModel.refresh() }
+        case .openSetup:
+            dismissPopover()
+            openWindow(id: DashboardWindow.id)
+            viewModel.showingSettings = true
+            NSApp.activate(ignoringOtherApps: true)
+        }
     }
 
     /// Compact reset countdown ("4d 9h" / "2h 41m" / "41m") — no ticking seconds,

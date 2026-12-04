@@ -90,6 +90,8 @@ struct AgentQuotaRow: Identifiable {
     let state: ProviderQuotaState
     /// Pace of the live window; `nil` for non-live rows or when the window has no honest pace.
     var pace: QuotaPace?
+    /// The provider's one status line (issue #96); `nil` in the normal states.
+    var status: ProviderStatusLine?
 
     /// Reset of the live window, for the forecast's lead time; `nil` for non-live rows.
     var resetAt: Date? {
@@ -126,6 +128,8 @@ struct AgentQuotaBars: View {
     var onSelect: (ProviderID) -> Void = { _ in }
     /// Opens Settings, where each provider's live quota is switched on.
     var onOpenSettings: () -> Void = {}
+    /// Runs a sync now (a status line's Retry).
+    var onRetry: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filled = false
@@ -183,17 +187,23 @@ struct AgentQuotaBars: View {
     private func gapRow(_ row: AgentQuotaRow, gap: QuotaGap) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: PadzySpace.s) {
             nameLabel(row)
-            Text(Self.words(for: gap))
+            Text(row.status.map(\.text) ?? Self.words(for: gap))
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            switch gap {
-            case .networkOff:
+            switch (gap, row.status?.action) {
+            case (_, .openSetup?):
+                actionButton(ProviderStatusLine.Action.openSetup.title, help: "Open Settings › \(row.name)") {
+                    onOpenSettings()
+                }
+            case (_, .retry?):
+                actionButton(ProviderStatusLine.Action.retry.title, help: "Sync \(row.name) now") { onRetry() }
+            case (.networkOff, nil):
                 actionButton("Turn on in Settings", help: "Open Settings › Live quota") { onOpenSettings() }
-            case .noReading:
+            case (.noReading, nil):
                 actionButton("Details", help: "Open \(row.name)") { onSelect(row.id) }
-            case .checking, .noSource:
+            case (.checking, nil), (.noSource, nil):
                 EmptyView()
             }
         }

@@ -168,7 +168,10 @@ struct OverviewView: View {
             .transition(.opacity)
         case .quota:
             VStack(alignment: .leading, spacing: PadzySpace.l) {
-                AgentQuotaBars(rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings)
+                AgentQuotaBars(
+                    rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
+                    onRetry: { Task { await viewModel.refresh() } }
+                )
                 if !noQuotaSourceProviders.isEmpty {
                     QuietAgentsLine(
                         lead: "No live quota source, local logs only:",
