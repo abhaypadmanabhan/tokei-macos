@@ -86,9 +86,10 @@ struct MenuBarView: View {
                 .sorted { ($0.todayUsage.totalTokens ?? 0) > ($1.todayUsage.totalTokens ?? 0) }
                 .prefix(3))
         case .quota:
+            // A provider that cannot be read stays listed by its status line, after the gauges.
             return Array(activeSnapshots
-                .filter { tightestPercent($0.providerID) != nil }
-                .sorted { (tightestPercent($0.providerID) ?? 0) > (tightestPercent($1.providerID) ?? 0) }
+                .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
+                .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
                 .prefix(3))
         }
     }
@@ -105,24 +106,29 @@ struct MenuBarView: View {
         SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
-    /// Older than the refresh window: the numbers stay, dimmed, under an "Updated …" line.
+    /// Older than the refresh window, or an earlier run's saved numbers: the numbers stay,
+    /// dimmed, under an "Updated …" line. Re-read on `clock`'s tick, not only on a redraw.
     private var isStale: Bool {
-        SavedAgeCopy.isStale(dataAt: dataAt, now: Date(), refreshWindow: refreshWindow)
+        SavedAgeCopy.isStale(
+            dataAt: dataAt, showingSaved: viewModel.showingSavedSnapshots, now: clock, refreshWindow: refreshWindow
+        )
     }
+
+    /// Ticks every 15 s while the panel is open, so staleness and "Updated …" age on screen.
+    @State private var clock = Date()
 
     private var numberInk: Color { isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
 
     private func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
-        // A paused provider is asked again at the next auto-sync.
-        let retryAt = viewModel.lastSyncedAt.map { $0.addingTimeInterval(refreshWindow) }
-        return ProviderStatusLine.line(for: snapshot, retryAt: retryAt)
+        ProviderStatusLine.line(for: snapshot, now: clock)
     }
 
     // MARK: Body
 
     var body: some View {
         VStack(spacing: 0) {
-            if let errorMessage = viewModel.errorMessage {
+            // A failed sync replaces the panel only when there is nothing saved to show.
+            if let errorMessage = viewModel.errorMessage, activeSnapshots.isEmpty {
                 stateSection {
                     SurfaceStateView(
                         kind: .error(headline: "Sync failed", detail: errorMessage),
@@ -181,6 +187,12 @@ struct MenuBarView: View {
         .preferredColorScheme(.dark)
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
+        .task {
+            while !Task.isCancelled {
+                clock = Date()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
         // Reload the previous-period pace baselines after each sync (and on open).
         .task(id: viewModel.lastSyncedAt) {
             await loadPaceBaselines()
@@ -202,7 +214,7 @@ struct MenuBarView: View {
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink4)
             if isStale {
-                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: Date())
+                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: clock)
                      + (viewModel.isLoading ? " · updating…" : ""))
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
@@ -229,7 +241,7 @@ struct MenuBarView: View {
                     Text(MaxxerMath.formatMultiple(card.totalValueMultiple))
                         .font(.mono(size: 13.5, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundColor(PadzyTheme.ink)
+                        .foregroundColor(numberInk)
                         .rollingNumber(card.totalValueMultiple, reduceMotion: reduceMotion)
                     if let tier = card.tier {
                         Text(tier.displayName)
@@ -248,7 +260,7 @@ struct MenuBarView: View {
                     Text("\(Int(tightest.usedPercent.rounded()))%")
                         .font(.mono(size: 13.5, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundColor(PadzyTheme.ink)
+                        .foregroundColor(numberInk)
                         .rollingNumber(tightest.usedPercent, reduceMotion: reduceMotion)
                 } else {
                     Text("—")
@@ -320,11 +332,24 @@ struct MenuBarView: View {
             ForEach(displayedAgents, id: \.id) { snapshot in
                 VStack(alignment: .leading, spacing: 4) {
                     switch agentMetric {
-                    case .tokens: tokenRow(snapshot)
-                    case .quota: quotaRow(snapshot)
+                    case .tokens:
+                        tokenRow(snapshot)
+                        if let caption = ConfidenceSource.caption(snapshot.todayUsage.confidence),
+                           !viewModel.todayIsUnknown {
+                            Text(caption)
+                                .font(.sans(size: 12))
+                                .foregroundColor(PadzyTheme.ink3)
+                                .padding(.leading, 27)
+                        }
+                    case .quota:
+                        if tightestUtil(snapshot.providerID) != nil {
+                            quotaRow(snapshot)
+                        } else {
+                            nameOnlyRow(snapshot)
+                        }
                     }
                     if let status = statusLine(for: snapshot) {
-                        statusRow(status, provider: snapshot.displayName)
+                        statusRow(status, provider: snapshot)
                     }
                 }
                 .padding(.horizontal, 8)
@@ -450,9 +475,21 @@ struct MenuBarView: View {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.max { $0.usedPercent < $1.usedPercent }
     }
 
+    /// Quota mode, no gauge to draw: the name alone, so the status line under it has an owner.
+    private func nameOnlyRow(_ snapshot: ProviderSnapshot) -> some View {
+        HStack(spacing: 9) {
+            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+            Text(snapshot.displayName)
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink2)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
+
     /// The provider's one status line, in words (it reads the same with colour removed), and
     /// the action that clears it. Indented under the name, past the 18pt mark.
-    private func statusRow(_ status: ProviderStatusLine, provider: String) -> some View {
+    private func statusRow(_ status: ProviderStatusLine, provider snapshot: ProviderSnapshot) -> some View {
         HStack(spacing: 8) {
             Text(status.text)
                 .font(.sans(size: 12.5))
@@ -461,25 +498,27 @@ struct MenuBarView: View {
                 .truncationMode(.tail)
             Spacer(minLength: 8)
             if let action = status.action {
-                Button(action.title) { perform(action) }
+                let retrying = action == .retry && viewModel.isLoading
+                Button(retrying ? "Retrying…" : action.title) { perform(action, for: snapshot.providerID) }
                     .buttonStyle(.plain)
                     .font(.sans(size: 12.5, weight: .semibold))
                     .foregroundColor(PadzyTheme.ink)
-                    .accessibilityLabel("\(action.title) for \(provider)")
+                    .disabled(retrying)
+                    .accessibilityLabel("\(action.title) for \(snapshot.displayName)")
             }
         }
         .padding(.leading, 27)
         .accessibilityElement(children: .contain)
     }
 
-    private func perform(_ action: ProviderStatusLine.Action) {
+    private func perform(_ action: ProviderStatusLine.Action, for providerID: ProviderID) {
         switch action {
         case .retry:
             Task { await viewModel.refresh() }
         case .openSetup:
             dismissPopover()
             openWindow(id: DashboardWindow.id)
-            viewModel.showingSettings = true
+            viewModel.openSetup(for: providerID)
             NSApp.activate(ignoringOtherApps: true)
         }
     }

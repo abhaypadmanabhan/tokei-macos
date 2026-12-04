@@ -130,6 +130,10 @@ struct AgentQuotaBars: View {
     var onOpenSettings: () -> Void = {}
     /// Runs a sync now (a status line's Retry).
     var onRetry: () -> Void = {}
+    /// Opens Settings at this provider's setup (a status line's "Open setup").
+    var onOpenSetup: (ProviderID) -> Void = { _ in }
+    /// A sync is running: Retry reads "Retrying…" and does not start a second one.
+    var isRetrying = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filled = false
@@ -174,11 +178,21 @@ struct AgentQuotaBars: View {
                 PaceLine(pace: pace, resetAt: row.resetAt)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // A saved gauge with a failing provider: the reading stays, the problem is named.
+            if let status = row.status {
+                HStack(spacing: PadzySpace.s) {
+                    Text(status.text)
+                        .font(.sans(size: 14))
+                        .foregroundColor(PadzyTheme.ink3)
+                    Spacer(minLength: 8)
+                    statusAction(row, status.action)
+                }
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { onSelect(row.id) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(row, util: util))
+        .accessibilityElement(children: row.status?.action == nil ? .ignore : .contain)
+        .accessibilityLabel(accessibilityLabel(row, util: util) + (row.status.map { ". \($0.text)" } ?? ""))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -193,12 +207,8 @@ struct AgentQuotaBars: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             switch (gap, row.status?.action) {
-            case (_, .openSetup?):
-                actionButton(ProviderStatusLine.Action.openSetup.title, help: "Open Settings › \(row.name)") {
-                    onOpenSettings()
-                }
-            case (_, .retry?):
-                actionButton(ProviderStatusLine.Action.retry.title, help: "Sync \(row.name) now") { onRetry() }
+            case (_, let action?):
+                statusAction(row, action)
             case (.networkOff, nil):
                 actionButton("Turn on in Settings", help: "Open Settings › Live quota") { onOpenSettings() }
             case (.noReading, nil):
@@ -209,6 +219,24 @@ struct AgentQuotaBars: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func statusAction(_ row: AgentQuotaRow, _ action: ProviderStatusLine.Action?) -> some View {
+        switch action {
+        case .openSetup:
+            actionButton(ProviderStatusLine.Action.openSetup.title, help: "Open Settings › \(row.name)") {
+                onOpenSetup(row.id)
+            }
+        case .retry:
+            let title = isRetrying ? "Retrying…" : ProviderStatusLine.Action.retry.title
+            actionButton(title, help: "Sync \(row.name) now") {
+                onRetry()
+            }
+            .disabled(isRetrying)
+        case nil:
+            EmptyView()
+        }
     }
 
     static func words(for gap: QuotaGap) -> String {

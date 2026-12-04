@@ -57,6 +57,7 @@ extension OverviewView {
                 substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
                 substatColor: PadzyTheme.ink4,
                 isEstimated: today?.confidence == .estimated,
+                confidenceCaption: today.flatMap { ConfidenceSource.caption($0.confidence) },
                 hasHeadroom: id == headroom
             )
         }
@@ -96,17 +97,11 @@ extension OverviewView {
                 let state = quotaState(for: id)
                 var pace: QuotaPace?
                 if case .live(let util) = state { pace = viewModel.pace(for: util) }
-                var status: ProviderStatusLine?
-                if case .gap(.noReading) = state {
-                    let retryAt = viewModel.lastSyncedAt.map {
-                        $0.addingTimeInterval(SavedAgeCopy.refreshWindow(
-                            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
-                    }
-                    status = ProviderStatusLine.line(for: viewModel.snapshot(for: id), retryAt: retryAt)
-                }
+                // Every row, gauge or not, syncing or not: a failing provider stays named.
+                let status = ProviderStatusLine.line(for: viewModel.snapshot(for: id))
                 return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace, status: status)
             }
-            .filter { $0.state != .gap(.noSource) }
+            .filter { $0.state != .gap(.noSource) || $0.status != nil }
             .sorted { lhs, rhs in
                 if lhs.sortRank != rhs.sortRank { return lhs.sortRank < rhs.sortRank }
                 return lhs.usedPercent > rhs.usedPercent
@@ -115,7 +110,8 @@ extension OverviewView {
 
     /// Visible providers with no live quota connector (local logs only), in `ProviderID` order.
     var noQuotaSourceProviders: [ProviderID] {
-        visibleProviders.filter { quotaState(for: $0) == .gap(.noSource) }
+        let rows = Set(quotaRows.map(\.id))
+        return visibleProviders.filter { quotaState(for: $0) == .gap(.noSource) && !rows.contains($0) }
     }
 
     /// Per-day top agent for the trend hover callout — the provider that contributed

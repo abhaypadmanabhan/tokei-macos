@@ -13,7 +13,12 @@ struct LiveQuotaSettingsSection: View {
     let displayName: (ProviderID) -> String
     /// The provider's latest warning for an official sign-in, for the row under its switch.
     var signInProblem: (OfficialSignIn) -> String? = { _ in nil }
+    /// The provider a status line's "Open setup" asked for: its rows carry a quiet outline.
+    var focused: ProviderID?
     let onChange: () -> Void
+
+    /// The scroll id of a provider's rows, for `DrawerScaffold.scrollTarget`.
+    static func rowID(_ id: ProviderID) -> String { "setup-\(id.rawValue)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
@@ -24,12 +29,20 @@ struct LiveQuotaSettingsSection: View {
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: PadzySpace.s) {
                 ForEach(providers, id: \.self) { id in
-                    if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
-                        LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+                    VStack(alignment: .leading, spacing: PadzySpace.s) {
+                        if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
+                            LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+                        }
+                        if let signIn = OfficialSignIn(providerID: id) {
+                            OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
+                        }
                     }
-                    if let signIn = OfficialSignIn(providerID: id) {
-                        OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
-                    }
+                    .padding(focused == id ? PadzySpace.s : 0)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
+                            .stroke(focused == id ? PadzyTheme.border2 : Color.clear, lineWidth: 1)
+                    )
+                    .id(Self.rowID(id))
                 }
             }
         }

@@ -19,6 +19,8 @@ struct AgentCellModel: Identifiable {
     var substatIsWords = false
     /// Estimated today tokens → subtle dotted underline + a `.help` tooltip.
     let isEstimated: Bool
+    /// Where a below-high figure came from ("Estimated from local logs"); `nil` when high.
+    var confidenceCaption: String?
     /// The single emptiest quota-bearing agent → a green "route here" dot.
     let hasHeadroom: Bool
 
@@ -119,7 +121,7 @@ struct AgentGridCell: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(model.name), \(model.stat)\(model.isEstimated ? ", estimated" : "")")
+        .accessibilityLabel("\(model.name), \(model.stat)\(model.confidenceCaption.map { ", \($0)" } ?? "")")
         .accessibilityHint("Opens \(model.name) detail")
     }
 
@@ -134,7 +136,7 @@ struct AgentGridCell: View {
                     .rollingNumber(model.statValue, reduceMotion: reduceMotion)
                 DottedUnderline()
                     .fixedSize()
-                    .help("Estimated — not directly reported")
+                    .help(model.confidenceCaption ?? "Estimated, not reported by the provider")
             } else {
                 Text(model.stat)
                     .font(.mono(size: 18, weight: .semibold))
@@ -149,6 +151,13 @@ struct AgentGridCell: View {
                     .monospacedDigit()
                     .foregroundColor(model.substatColor)
                     .lineLimit(1)
+            }
+            if let caption = model.confidenceCaption {
+                Text(caption)
+                    .font(.sans(size: 12))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
         }
     }

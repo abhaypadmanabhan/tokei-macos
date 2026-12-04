@@ -13,6 +13,8 @@ import AIUsageDashboardCore
 struct DrawerScaffold<Content: View>: View {
     let title: String
     let onClose: () -> Void
+    /// A row id to scroll to once the drawer opens (`.id(_:)` on that row); `nil` stays on top.
+    var scrollTarget: String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -32,13 +34,19 @@ struct DrawerScaffold<Content: View>: View {
                 VStack(spacing: 0) {
                     header
                     HairlineDivider()
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: PadzySpace.xxl) {
-                            content()
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: PadzySpace.xxl) {
+                                content()
+                            }
+                            .padding(.horizontal, PadzySpace.xl)
+                            .padding(.vertical, 22)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, PadzySpace.xl)
-                        .padding(.vertical, 22)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .task(id: scrollTarget) {
+                            guard let scrollTarget else { return }
+                            proxy.scrollTo(scrollTarget, anchor: .top)
+                        }
                     }
                 }
                 .frame(width: min(380, geo.size.width * 0.92))
@@ -109,13 +117,17 @@ struct SettingsDrawer: View {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
 
     var body: some View {
-        DrawerScaffold(title: "Settings", onClose: onClose) {
+        DrawerScaffold(
+            title: "Settings", onClose: onClose,
+            scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
+        ) {
             AgentConnectSection()
             planCostSection
             LiveQuotaSettingsSection(
                 providers: quotaProviders,
                 displayName: displayName,
                 signInProblem: signInProblem,
+                focused: viewModel.settingsFocus,
                 onChange: { Task { await viewModel.refresh() } }
             )
             QuotaAlertsSection(

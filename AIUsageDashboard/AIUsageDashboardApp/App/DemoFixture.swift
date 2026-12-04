@@ -172,7 +172,8 @@ enum DemoFixture {
                 hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage,
                 accounts: [ProviderAccountUsage(
                     id: "demo", label: "default", quotaWindows: [], todayUsage: snapshot.todayUsage,
-                    quotaStatus: status
+                    quotaStatus: status,
+                    quotaRetryAt: status == .cooldown ? Date().addingTimeInterval(25 * 60) : nil
                 )]
             )
         }

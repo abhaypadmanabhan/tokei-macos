@@ -34,7 +34,8 @@ struct OverviewView: View {
 
     var body: some View {
         Group {
-            if let error = viewModel.errorMessage {
+            // A failed sync replaces the screen only when there is nothing saved to show.
+            if let error = viewModel.errorMessage, viewModel.snapshots.isEmpty {
                 SurfaceStateView(
                     kind: .error(headline: "Sync failed", detail: error),
                     onRetry: { Task { await viewModel.refresh() } }
@@ -73,11 +74,15 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: PadzySpace.xl) {
                 OverviewMetricSelector(metric: $metric)
 
-                VStack(alignment: .leading, spacing: PadzySpace.l) {
-                    hero
-                    mainChart(trendHeight: trendHeight(viewportHeight))
+                if metric == .quota && quotaRows.isEmpty {
+                    quotaEmptyState
+                } else {
+                    VStack(alignment: .leading, spacing: PadzySpace.l) {
+                        hero
+                        mainChart(trendHeight: trendHeight(viewportHeight))
+                    }
+                    .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
                 }
-                .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
 
                 routeSection
 
@@ -170,7 +175,9 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: PadzySpace.l) {
                 AgentQuotaBars(
                     rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
-                    onRetry: { Task { await viewModel.refresh() } }
+                    onRetry: { Task { await viewModel.refresh() } },
+                    onOpenSetup: { viewModel.openSetup(for: $0) },
+                    isRetrying: viewModel.isLoading
                 )
                 if !noQuotaSourceProviders.isEmpty {
                     QuietAgentsLine(
@@ -291,5 +298,30 @@ struct OverviewView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: Quota empty state
+
+extension OverviewView {
+    /// No visible provider has a live quota source: one empty state and one action, no
+    /// "—" hero and no bars (issue #96).
+    var quotaEmptyState: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.m) {
+            Text("No provider reports quota yet")
+                .font(.sans(size: 18, weight: .semibold))
+                .foregroundColor(PadzyTheme.ink)
+            Text("Tokei counts tokens from local logs. Add a provider with a live quota source "
+                 + "to see how much is left.")
+                .font(.sans(size: 15))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Add a provider", action: onAddAgent)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.top, PadzySpace.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, PadzySpace.l)
     }
 }
