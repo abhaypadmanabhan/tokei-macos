@@ -304,6 +304,18 @@ enum ProofRoute {
         await settle()
         check("⌘1 shows Overview", navigator.section == .overview)
 
+        // #97: Settings and Close sit in the app and File menus, outside the command map.
+        let settingsItem = anyMenuItem("Settings…")
+        check("Settings… is ⌘,", settingsItem?.keyEquivalent == "," && settingsItem?.keyEquivalentModifierMask == .command)
+        press(",", keyCode: 43)
+        await settle()
+        check("⌘, opens Settings", viewModel.showingSettings)
+        let closeItem = anyMenuItem("Close")
+        check("Close is ⌘W", closeItem?.keyEquivalent == "w" && closeItem?.keyEquivalentModifierMask == .command)
+        press("w", keyCode: 13)
+        await settle()
+        check("⌘W closes the dashboard", dashboard?.isVisible == false)
+
         print(failures == 0 ? "SELFTEST PASS" : "SELFTEST FAIL (\(failures))")
         fflush(stdout)
         exit(failures == 0 ? 0 : 1)
@@ -332,6 +344,17 @@ enum ProofRoute {
         let submenu = NSApp.mainMenu?.item(withTitle: menu)?.submenu
         if let submenu { submenu.delegate?.menuNeedsUpdate?(submenu) }
         return submenu?.item(withTitle: title)
+    }
+
+    /// The first item with this title in any top-level menu (the app menu's title varies).
+    @MainActor
+    private static func anyMenuItem(_ title: String) -> NSMenuItem? {
+        for top in NSApp.mainMenu?.items ?? [] {
+            guard let submenu = top.submenu else { continue }
+            submenu.delegate?.menuNeedsUpdate?(submenu)
+            if let item = submenu.item(withTitle: title) { return item }
+        }
+        return nil
     }
 
     /// Posts ⌘<key> (or a bare key) through `NSApp.sendEvent`, the path a real key press

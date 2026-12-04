@@ -84,6 +84,14 @@ struct DashboardCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // Settings live in the dashboard's drawer, so ⌘, opens the window with it showing.
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                showWindow()
+                if !viewModel.showingSettings { viewModel.showingSettings = true }
+            }
+            .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(before: .toolbar) {
             ForEach(DashboardTab.allCases) { tab in
                 Button(tab.label) {
@@ -94,7 +102,13 @@ struct DashboardCommands: Commands {
             }
             Divider()
             Button("Sync Now") {
-                Task { await viewModel.refresh() }
+                Task {
+                    await viewModel.refresh()
+                    // A keyboard refresh has no visible end for a VoiceOver user; say it.
+                    AccessibilityNotification.Announcement(
+                        viewModel.errorMessage == nil ? "Sync finished" : "Sync failed"
+                    ).post()
+                }
             }
             .keyboardShortcut("r", modifiers: .command)
             Divider()

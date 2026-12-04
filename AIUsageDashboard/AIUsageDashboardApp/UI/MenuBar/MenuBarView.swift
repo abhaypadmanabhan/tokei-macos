@@ -154,6 +154,8 @@ struct MenuBarView: View {
         .padding(10)
         .background(PadzyTheme.ground)
         .preferredColorScheme(.dark)
+        // Esc closes the panel from any focused control, as a menu would.
+        .onExitCommand { dismissPopover() }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         // Reload the previous-period pace baselines after each sync (and on open).
@@ -286,14 +288,20 @@ struct MenuBarView: View {
     private var agents: some View {
         VStack(spacing: 0) {
             ForEach(displayedAgents, id: \.id) { snapshot in
-                Group {
-                    switch agentMetric {
-                    case .tokens: tokenRow(snapshot)
-                    case .quota: quotaRow(snapshot)
+                // A button, so Tab stops on each row and Space or Return opens it (#97).
+                Button { openProvider(snapshot.providerID) } label: {
+                    Group {
+                        switch agentMetric {
+                        case .tokens: tokenRow(snapshot)
+                        case .quota: quotaRow(snapshot)
+                        }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
             }
         }
         .padding(8)
@@ -427,6 +435,14 @@ struct MenuBarView: View {
         if days > 0 { return "\(days)d \(hours)h" }
         if hours > 0 { return "\(hours)h \(minutes)m" }
         return "\(minutes)m"
+    }
+
+    /// A provider row's click: the dashboard, drilled into that provider.
+    private func openProvider(_ providerID: ProviderID) {
+        dismissPopover()
+        openWindow(id: DashboardWindow.id)
+        DashboardNavigator.shared.open(providerID, viewModel: viewModel)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     /// The burn strip's click: the dashboard, on the Burn tab.
