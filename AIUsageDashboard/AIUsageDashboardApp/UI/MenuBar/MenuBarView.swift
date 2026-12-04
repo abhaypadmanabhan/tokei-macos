@@ -301,6 +301,13 @@ struct MenuBarView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // A plain button leaves Return to the system; a focused row opens on it too.
+                .onKeyPress(.return) {
+                    openProvider(snapshot.providerID)
+                    return .handled
+                }
+                .accessibilityLabel(snapshot.displayName)
+                .accessibilityValue(rowAccessibilityValue(snapshot))
                 .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
             }
         }
@@ -329,8 +336,6 @@ struct MenuBarView: View {
                     reduceMotion: reduceMotion
                 )
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken)
     }
 
     /// Quota mode: glyph + a threshold-coloured fill bar + reset countdown — no
@@ -360,15 +365,25 @@ struct MenuBarView: View {
                 .foregroundColor(PadzyTheme.ink4)
                 .frame(width: 66, alignment: .trailing)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(quotaRowAccessibilityLabel(snapshot, util: util, pct: pct, pace: pace))
     }
 
-    private func quotaRowAccessibilityLabel(
-        _ snapshot: ProviderSnapshot, util: Utilization?, pct: Double, pace: QuotaPace?
-    ) -> String {
-        var base = "\(snapshot.displayName), tightest quota \(Int(pct.rounded())) percent, "
-            + "resets in \(resetText(util?.resetAt))"
+    /// The row's reading, apart from its name: VoiceOver and the Inspector read the
+    /// provider as the label and this as the value (#97).
+    private func rowAccessibilityValue(_ snapshot: ProviderSnapshot) -> String {
+        switch agentMetric {
+        case .tokens:
+            if viewModel.todayIsUnknown { return "today's tokens not known yet" }
+            guard let tokens = snapshot.todayUsage.totalTokens else { return "no token count today" }
+            return "\(TokenFormatter.format(tokens)) tokens today"
+        case .quota:
+            let util = tightestUtil(snapshot.providerID)
+            let pct = util?.usedPercent ?? 0
+            return quotaRowAccessibilityValue(util: util, pct: pct, pace: util.flatMap { viewModel.pace(for: $0) })
+        }
+    }
+
+    private func quotaRowAccessibilityValue(util: Utilization?, pct: Double, pace: QuotaPace?) -> String {
+        var base = "tightest quota \(Int(pct.rounded())) percent, resets in \(resetText(util?.resetAt))"
         if let pace { base += ". \(PaceCopy.accessibility(pace))" }
         guard let prior = baseline(for: util) else { return base }
         let delta = pct - prior

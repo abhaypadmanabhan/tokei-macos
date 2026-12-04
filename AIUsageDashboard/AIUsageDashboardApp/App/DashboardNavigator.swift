@@ -103,10 +103,11 @@ struct DashboardCommands: Commands {
             Divider()
             Button("Sync Now") {
                 Task {
+                    // Joins a sync already in flight (SyncEngine coalesces), so this
+                    // speaks only once that run and the one ⌘R asked for have landed.
                     await viewModel.refresh()
-                    // A keyboard refresh has no visible end for a VoiceOver user; say it.
                     AccessibilityNotification.Announcement(
-                        viewModel.errorMessage == nil ? "Sync finished" : "Sync failed"
+                        SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots)
                     ).post()
                 }
             }

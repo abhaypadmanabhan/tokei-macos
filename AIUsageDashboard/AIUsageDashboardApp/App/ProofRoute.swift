@@ -365,15 +365,44 @@ extension ProofRoute {
         func isCommand(_ item: NSMenuItem?, _ key: String) -> Bool {
             item?.keyEquivalent == key && item?.keyEquivalentModifierMask == .command
         }
+        func settle() async { try? await Task.sleep(nanoseconds: 600_000_000) }
+        let spoken = AppDelegate.shared?.menuBarLabelModel.spokenLabel ?? "(no model)"
+        print("INFO status item model says: \(spoken)")
+        let statusText = statusItemAccessibilityText()
+        print("INFO status item exposes: \(statusText)")
+        check("Status item speaks the sentence", statusText.contains(spoken))
         check("Settings… is ⌘,", isCommand(anyMenuItem("Settings…"), ","))
         press(",", keyCode: 43)
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        check("⌘, opens Settings", viewModel.showingSettings)
+        await settle()
+        check("⌘, opens Settings in the front window", viewModel.showingSettings && dashboard?.isVisible == true)
         check("Close is ⌘W", isCommand(anyMenuItem("Close"), "w"))
         press("w", keyCode: 13)
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        check("⌘W closes the dashboard", dashboard?.isVisible == false)
+        await settle()
+        check("⌘W closes Settings alone", !viewModel.showingSettings && dashboard?.isVisible == true)
+        press("w", keyCode: 13)
+        await settle()
+        check("⌘W again closes the dashboard", dashboard?.isVisible == false)
         return failures
+    }
+
+    /// Every label and title the status item's accessibility tree exposes: what VoiceOver
+    /// reads, taken from the real `NSStatusBarButton`, not the formatter.
+    @MainActor
+    private static func statusItemAccessibilityText() -> [String] {
+        var found: [String] = []
+        func walk(_ element: Any, depth: Int) {
+            guard depth < 8, let element = element as? NSAccessibilityProtocol else { return }
+            for text in [element.accessibilityLabel(), element.accessibilityTitle()] {
+                if let text, !text.isEmpty { found.append(text) }
+            }
+            for child in element.accessibilityChildren() ?? [] {
+                walk(child, depth: depth + 1)
+            }
+        }
+        for window in NSApp.windows where String(describing: type(of: window)).contains("StatusBar") {
+            if let view = window.contentView { walk(view, depth: 0) }
+        }
+        return found
     }
 
     /// The first item with this title in any top-level menu (the app menu's title varies).

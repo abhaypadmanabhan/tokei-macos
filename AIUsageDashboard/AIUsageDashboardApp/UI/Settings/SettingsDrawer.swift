@@ -69,6 +69,14 @@ struct DrawerScaffold<Content: View>: View {
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Close")
+            // ⌘W closes the drawer on its own, as it would a Settings window, before the
+            // File menu's Close takes the whole dashboard (#97). The key window tries view
+            // shortcuts before the main menu.
+            Button("Close \(title)", action: onClose)
+                .keyboardShortcut("w", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)
