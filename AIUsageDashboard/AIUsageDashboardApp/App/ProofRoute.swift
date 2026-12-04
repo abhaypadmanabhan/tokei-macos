@@ -51,14 +51,7 @@ enum ProofRoute {
             Task { await runMenuSelfTest(navigator: navigator, viewModel: viewModel) }
             return
         }
-        // With `-TokeiDemoStatus failing`, the last sync was 20 minutes ago: stale numbers.
-        // Set after the demo's first sync lands, which would otherwise stamp "now" over it.
-        if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "failing" {
-            Task { @MainActor in
-                while viewModel.lastSyncedAt == nil { try? await Task.sleep(for: .milliseconds(100)) }
-                viewModel.lastSyncedAt = Date().addingTimeInterval(-20 * 60)
-            }
-        }
+        DemoFixture.ageFailingStatusSync(viewModel)
         if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "extraUsage" {
             injectExtraUsage(into: viewModel)
         }

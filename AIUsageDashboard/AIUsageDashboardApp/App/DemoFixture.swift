@@ -154,6 +154,17 @@ enum DemoFixture {
         return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now))
     }
 
+    /// With `-TokeiDemoStatus failing`, the last sync was 20 minutes ago: stale numbers. Set
+    /// after the demo's first sync lands, which would otherwise stamp "now" over it.
+    @MainActor
+    static func ageFailingStatusSync(_ viewModel: DashboardViewModel) {
+        guard UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "failing" else { return }
+        Task { @MainActor in
+            while viewModel.lastSyncedAt == nil { try? await Task.sleep(for: .milliseconds(100)) }
+            viewModel.lastSyncedAt = Date().addingTimeInterval(-20 * 60)
+        }
+    }
+
     /// `-TokeiDemoStatus failing` (issue #96): Claude Code's sign-in expired, Cursor
     /// unreachable, Gemini paused, so each provider status line can be captured. Readings go;
     /// local token counts stay.
