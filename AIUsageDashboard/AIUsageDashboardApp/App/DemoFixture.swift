@@ -151,7 +151,31 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        return routeVariant([claude, codex, cursor, gemini], now: now)
+        return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now))
+    }
+
+    /// `-TokeiDemoStatus failing` (issue #96): Claude Code's sign-in expired, Cursor
+    /// unreachable, Gemini paused, so each provider status line can be captured. Readings go;
+    /// local token counts stay.
+    private static func statusVariant(_ snapshots: [ProviderSnapshot]) -> [ProviderSnapshot] {
+        guard UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "failing" else { return snapshots }
+        let failing: [ProviderID: AccountQuotaStatus] = [
+            .claudeCode: .expiredCredentials, .cursor: .requestFailed, .gemini: .cooldown
+        ]
+        return snapshots.map { snapshot in
+            guard let status = failing[snapshot.providerID] else { return snapshot }
+            return ProviderSnapshot(
+                providerID: snapshot.providerID, displayName: snapshot.displayName, authStatus: snapshot.authStatus,
+                quotaWindows: [], todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage,
+                monthUsage: snapshot.monthUsage, lifetimeUsage: snapshot.lifetimeUsage, costUsage: snapshot.costUsage,
+                warnings: snapshot.warnings, lastSyncedAt: snapshot.lastSyncedAt, dailyTotals: snapshot.dailyTotals,
+                hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage,
+                accounts: [ProviderAccountUsage(
+                    id: "demo", label: "default", quotaWindows: [], todayUsage: snapshot.todayUsage,
+                    quotaStatus: status
+                )]
+            )
+        }
     }
 
     /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put

@@ -51,6 +51,10 @@ enum ProofRoute {
             Task { await runMenuSelfTest(navigator: navigator, viewModel: viewModel) }
             return
         }
+        // With `-TokeiDemoStatus failing`, the last sync was 20 minutes ago: stale numbers.
+        if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "failing" {
+            viewModel.lastSyncedAt = Date().addingTimeInterval(-20 * 60)
+        }
         if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "extraUsage" {
             injectExtraUsage(into: viewModel)
         }
