@@ -16,4 +16,10 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 
 Core paths are relative to `AIUsageDashboard/AIUsageDashboardApp/`. Native app navigation, production signing and distribution were not verified in WP-5.
 
+## Release tooling
+
+| Feature | How to reach it | Expected result | Key files | Verification |
+| --- | --- | --- | --- | --- |
+| Notarization retries (#62) | Source `AIUsageDashboard/scripts/notarize.sh` and call `notarize` with the artifact path and label. The protected release entry point needs to source the helper before its app and DMG calls. | An upload crash can recover its submission ID from history. Blank status replies are retried. An upload failure with no recoverable ID or a submission still in progress after 45 minutes can trigger a resubmission, capped at two. | `AIUsageDashboard/scripts/notarize.sh` | `bash AIUsageDashboard/scripts/test_notarize.sh` uses a fake Apple tool and clock. After wiring, `bash AIUsageDashboard/scripts/check-release-tooling.sh` checks both release calls. |
+
 Review round 1 adds pruning of removed/superseded compressed fingerprints while retaining other accounts' live files. Temporary I/O failures retry on refresh; corruption failures stay cached. A local Release build verifies the root third-party notice is bundled byte-for-byte in `Tokei.app/Contents/Resources/THIRD_PARTY_NOTICES.md`. The orchestrator accepted the measured decoder timing exception; no faster result is claimed.

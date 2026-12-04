@@ -14,6 +14,7 @@ printf 'Synthetic release archive\n' >"$artifact"
 id_a=11111111-1111-1111-1111-111111111111
 id_b=22222222-2222-2222-2222-222222222222
 id_other=33333333-3333-3333-3333-333333333333
+id_c=44444444-4444-4444-4444-444444444444
 
 history_entry() {
   printf '  --------------------------------------------------\n    createdDate: %s\n    id: %s\n    name: %s\n    status: Accepted\n' "$1" "$2" "$3"
@@ -129,17 +130,39 @@ history - 5 0 new
 info $id_b 5 0 Accepted
 EOF
 
-run_case 'fails a missing ID when history has only a stale match' 1 'no new matching submission' <<EOF
+run_case 'stops after three submit crashes with only a stale history match' 1 'no accepted submission after 3 attempts' <<EOF
 history - 0 0 old
 submit - 0 138
 history - 0 0 old
 history - 5 0 old
 history - 10 0 old
+history - 10 0 old
+submit - 10 138
+history - 10 0 old
+history - 15 0 old
+history - 20 0 old
+history - 20 0 old
+submit - 20 138
+history - 20 0 old
+history - 25 0 old
+history - 30 0 old
 EOF
 
-run_case 'fails a missing ID when the before snapshot fails' 1 'history snapshot is unavailable' <<EOF
+run_case 'resubmits after a crash when the before snapshot fails' 0 'history snapshot is unavailable' <<EOF
 history - 0 138 old
 submit - 0 138
+submit - 0 0 $id_b
+info $id_b 0 0 Accepted
+EOF
+
+run_case 'resubmits after a crash when history has no new ID' 0 'resubmitting after submit failed without a recoverable ID' <<EOF
+history - 0 0 old
+submit - 0 138
+history - 0 0 old
+history - 5 0 old
+history - 10 0 old
+submit - 10 0 $id_b
+info $id_b 10 0 Accepted
 EOF
 
 for elapsed in $(seq 0 20 260); do printf 'info %s %s 138\n' "$id_a" "$elapsed"; done >"$scratch/crashes"
@@ -150,22 +173,22 @@ info $id_a 280 0
 info $id_a 300 0 Accepted
 EOF
 
-for elapsed in $(seq 0 20 300); do printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"; done >"$scratch/wedge"
-run_case 'resubmits at five minutes and accepts the new ID' 0 'resubmitting' <<EOF
+for elapsed in $(seq 0 20 2700); do printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"; done >"$scratch/wedge"
+run_case 'resubmits at 45 minutes and accepts the new ID' 0 'still In Progress after 2700 seconds' <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-submit - 300 0 $id_b
-info $id_a 300 0 In Progress
-info $id_b 300 0 Accepted
+submit - 2700 0 $id_b
+info $id_a 2700 0 In Progress
+info $id_b 2700 0 Accepted
 EOF
 
 run_case 'keeps polling the first ID after resubmitting' 0 "$id_a: Accepted" <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-submit - 300 0 $id_b
-info $id_a 300 0 In Progress
-info $id_b 300 0 In Progress
-info $id_a 320 0 Accepted
+submit - 2700 0 $id_b
+info $id_a 2700 0 In Progress
+info $id_b 2700 0 In Progress
+info $id_a 2720 0 Accepted
 EOF
 
 run_case 'stops on Invalid and fetches diagnostics' 1 'Synthetic diagnostic' <<EOF
@@ -177,11 +200,11 @@ EOF
 run_case 'stops if an older ID is rejected after a retry' 1 'Synthetic diagnostic' <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-submit - 300 0 $id_b
-info $id_a 300 0 In Progress
-info $id_b 300 0 In Progress
-info $id_a 320 0 Rejected
-log $id_a 320 0
+submit - 2700 0 $id_b
+info $id_a 2700 0 In Progress
+info $id_b 2700 0 In Progress
+info $id_a 2720 0 Rejected
+log $id_a 2720 0
 EOF
 
 run_case 'fails a partial ID from a successful submit without a history match' 1 'no new matching submission' <<EOF
@@ -195,35 +218,35 @@ EOF
 run_case 'recovers a missing ID on a wedged submission retry' 0 "recovered submission $id_b" <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-history - 300 0 old
-submit - 300 138
-history - 300 0 new
-info $id_a 300 0 In Progress
-info $id_b 300 0 Accepted
+history - 2700 0 old
+submit - 2700 138
+history - 2700 0 new
+info $id_a 2700 0 In Progress
+info $id_b 2700 0 Accepted
 EOF
 
 run_case 'keeps polling the first ID if a failed retry only reveals the first upload' 0 "$id_a: Accepted" <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-history - 300 0 empty
-submit - 300 138
-history - 300 0 old
-history - 305 0 old
-history - 310 0 old
-info $id_a 310 0 Accepted
+history - 2700 0 empty
+submit - 2700 138
+history - 2700 0 old
+history - 2705 0 old
+history - 2710 0 old
+info $id_a 2710 0 Accepted
 EOF
 
-for elapsed in $(seq 320 20 360); do printf 'info %s %s 138\n' "$id_a" "$elapsed"; done >"$scratch/more-crashes"
+for elapsed in $(seq 0 20 2680); do printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed"; done >"$scratch/before-crashes"
 run_case 'waits for a known in-progress status after repeated info crashes' 0 'resubmitting' <<EOF
 submit - 0 0 $id_a
-$(cat "$scratch/crashes")
-info $id_a 280 0 In Progress
-info $id_a 300 138
-$(cat "$scratch/more-crashes")
-info $id_a 380 0 In Progress
-submit - 380 0 $id_b
-info $id_a 380 0 In Progress
-info $id_b 380 0 Accepted
+$(cat "$scratch/before-crashes")
+info $id_a 2700 138
+info $id_a 2720 138
+info $id_a 2740 138
+info $id_a 2760 0 In Progress
+submit - 2760 0 $id_b
+info $id_a 2760 0 In Progress
+info $id_b 2760 0 Accepted
 EOF
 
 run_case 'still accepts a complete submit ID if history is unavailable' 0 Accepted <<EOF
@@ -246,14 +269,26 @@ info $id_a 0 138 Invalid
 info $id_a 20 0 Accepted
 EOF
 
-for elapsed in $(seq 300 20 2400); do
+for elapsed in $(seq 2700 20 5400); do
   printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed" "$id_b" "$elapsed"
 done >"$scratch/wedge-two"
-run_case 'stops at the deadline with two uploads and reports both IDs' 1 "$id_a $id_b" <<EOF
+for elapsed in $(seq 5400 20 8100); do
+  printf 'info %s %s 0 In Progress\n' "$id_a" "$elapsed" "$id_b" "$elapsed" "$id_c" "$elapsed"
+done >"$scratch/wedge-three"
+run_case 'stops after two resubmissions and reports all three IDs' 1 "$id_a $id_b $id_c" <<EOF
 submit - 0 0 $id_a
 $(cat "$scratch/wedge")
-submit - 300 0 $id_b
+submit - 2700 0 $id_b
 $(cat "$scratch/wedge-two")
+submit - 5400 0 $id_c
+$(cat "$scratch/wedge-three")
+EOF
+
+for elapsed in $(seq 2700 20 3000); do printf 'info %s %s 0\n' "$id_a" "$elapsed"; done >"$scratch/blank-status"
+run_case 'stops after the status grace period without blindly resubmitting' 1 'status unavailable' <<EOF
+submit - 0 0 $id_a
+$(cat "$scratch/before-crashes")
+$(cat "$scratch/blank-status")
 EOF
 
 [[ $failures == 0 ]]
