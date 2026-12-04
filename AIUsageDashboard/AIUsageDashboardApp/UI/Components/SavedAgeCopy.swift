@@ -20,11 +20,12 @@ enum SavedAgeCopy {
     /// Power Mode).
     static func refreshWindow(lowPower: Bool) -> TimeInterval { lowPower ? 1800 : 300 }
 
-    /// Numbers older than one refresh window (plus a minute for a sync in flight) are stale.
-    /// No time at all is stale too: an unknown age is not a fresh one.
-    static func isStale(dataAt: Date?, now: Date, refreshWindow: TimeInterval) -> Bool {
-        guard let dataAt else { return true }
-        return now.timeIntervalSince(dataAt) > refreshWindow + 60
+    /// Numbers older than one refresh window are stale. So are an earlier run's saved
+    /// numbers before a live sync lands (an offline relaunch shows them marked at once),
+    /// and numbers with no time at all: an unknown age is not a fresh one.
+    static func isStale(dataAt: Date?, showingSaved: Bool = false, now: Date, refreshWindow: TimeInterval) -> Bool {
+        guard let dataAt, !showingSaved else { return true }
+        return now.timeIntervalSince(dataAt) > refreshWindow
     }
 
     /// The popover header while its numbers are stale: "Updated 12 min ago".

@@ -14,7 +14,12 @@ public final class DashboardViewModel: ObservableObject {
     }
     /// When true the dashboard's right pane shows the in-app Settings surface instead
     /// of the selected provider's usage. Shared so the menu-bar entry can drive it too.
-    @Published public var showingSettings = false
+    @Published public var showingSettings = false {
+        didSet { if !showingSettings { settingsFocus = nil } }
+    }
+    /// The provider whose setup rows Settings scrolls to when it opens ("Sign in again" ›
+    /// Open setup); cleared once shown.
+    @Published public var settingsFocus: ProviderID?
     @Published public var range: UsageRange = .sevenDay
     /// True while `snapshots` are the ones an earlier run saved and no live sync has landed
     /// yet. Surfaces say so ("Saved 8 days ago · updating…") instead of passing them off as
@@ -71,7 +76,15 @@ public final class DashboardViewModel: ObservableObject {
         burnTask?.cancel()
     }
 
+    /// Opens Settings at one provider's live-quota and sign-in rows.
+    public func openSetup(for providerID: ProviderID) {
+        settingsFocus = providerID
+        showingSettings = true
+    }
+
     public func refresh() async {
+        // One sync at a time: a second Retry click while one runs does not start another.
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         let live = await syncEngine.refreshFromUser()

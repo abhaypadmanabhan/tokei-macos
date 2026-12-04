@@ -43,7 +43,8 @@ enum SavedSnapshotAging {
                     configDirectories: account.configDirectories,
                     unreadableDirectories: account.unreadableDirectories,
                     quotaStatus: account.quotaStatus,
-                    quotaStatusDetail: account.quotaStatusDetail
+                    quotaStatusDetail: account.quotaStatusDetail,
+                    quotaRetryAt: account.quotaRetryAt
                 )
             },
             headlineAccountID: snapshot.headlineAccountID

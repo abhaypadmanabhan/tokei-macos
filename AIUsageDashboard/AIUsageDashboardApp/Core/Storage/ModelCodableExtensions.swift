@@ -171,6 +171,7 @@ extension ProviderAccountUsage: Codable {
         case unreadableDirectories
         case quotaStatus
         case quotaStatusDetail
+        case quotaRetryAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -189,6 +190,7 @@ extension ProviderAccountUsage: Codable {
         unreadableDirectories = try container.decodeIfPresent([String].self, forKey: .unreadableDirectories) ?? []
         quotaStatus = try container.decodeIfPresent(AccountQuotaStatus.self, forKey: .quotaStatus) ?? .unknown
         quotaStatusDetail = try container.decodeIfPresent(String.self, forKey: .quotaStatusDetail)
+        quotaRetryAt = try container.decodeIfPresent(Date.self, forKey: .quotaRetryAt)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -208,6 +210,7 @@ extension ProviderAccountUsage: Codable {
         }
         try container.encode(quotaStatus, forKey: .quotaStatus)
         try container.encodeIfPresent(quotaStatusDetail, forKey: .quotaStatusDetail)
+        try container.encodeIfPresent(quotaRetryAt, forKey: .quotaRetryAt)
     }
 }
 

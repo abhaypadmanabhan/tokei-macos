@@ -165,7 +165,7 @@ enum QuotaGap: Equatable {
 /// named on the "No live quota source" line instead.
 struct ProviderStatusLine: Equatable {
     enum Action: Equatable {
-        /// Opens the provider's setup (Settings, where its live quota and sign-in live).
+        /// Opens Settings scrolled to this provider's live-quota and sign-in rows.
         case openSetup
         /// Runs a sync now.
         case retry
@@ -213,12 +213,28 @@ struct ProviderStatusLine: Equatable {
         return nil
     }
 
-    static func line(for snapshot: ProviderSnapshot?, retryAt: Date?) -> ProviderStatusLine? {
+    /// The row's line from its accounts. A pause names the provider's own deadline (the
+    /// latest among paused accounts), never a guess from the app's sync clock.
+    static func line(for snapshot: ProviderSnapshot?, now: Date = Date()) -> ProviderStatusLine? {
         guard let snapshot else { return nil }
+        let accounts = snapshot.accounts ?? []
         return line(
-            statuses: (snapshot.accounts ?? []).map(\.quotaStatus),
+            statuses: accounts.map(\.quotaStatus),
             provider: snapshot.displayName,
-            retryAt: retryAt
+            retryAt: accounts.filter { $0.quotaStatus == .cooldown }.compactMap(\.quotaRetryAt).max(),
+            now: now
         )
+    }
+}
+
+/// Where a figure below high confidence came from (issue #96). High (exact, provider-reported,
+/// or counted token by token from local logs) shows nothing; the rest names its source.
+enum ConfidenceSource {
+    static func caption(_ confidence: MetricConfidence) -> String? {
+        switch confidence {
+        case .exact, .providerReported, .localParsed: return nil
+        case .estimated: return "Estimated from local logs"
+        case .unavailable: return "No reading from the provider"
+        }
     }
 }

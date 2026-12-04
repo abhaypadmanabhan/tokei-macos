@@ -55,6 +55,26 @@ final class MenuBarLabelModelTests: XCTestCase {
         XCTAssertEqual(model.todayTotal, 1_500_000)
     }
 
+    /// Issue #96: a failed or stale sync never blanks the menu-bar count; it keeps the last value.
+    func testCountKeepsItsLastValueThroughAFailedSync() {
+        for id in ProviderID.allCases { ProviderVisibility.setHidden(false, for: id) }
+        let viewModel = DashboardViewModel()
+        let model = MenuBarLabelModel(viewModel: viewModel)
+        viewModel.snapshots = [ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+            todayUsage: TokenUsage(inputTokens: 1_200_000, outputTokens: 300_000, confidence: .exact),
+            weekUsage: .unavailable
+        )]
+        viewModel.lastSyncedAt = Date().addingTimeInterval(-3600)
+        settle()
+        viewModel.isLoading = true
+        viewModel.errorMessage = "The Internet connection appears to be offline."
+        viewModel.isLoading = false
+        settle()
+        XCTAssertEqual(model.todayTotal, 1_500_000)
+        XCTAssertFalse(model.todayIsUnknown)
+    }
+
     func testLoadingFlagDrivesTheSpinner() {
         let viewModel = DashboardViewModel()
         let model = MenuBarLabelModel(viewModel: viewModel)

@@ -260,6 +260,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         var authenticated = false
         var quotaStatus: AccountQuotaStatus = networkEnabled ? .unknown : .disabled
         var quotaStatusDetail: String?
+        var quotaRetryAt: Date?
         var selectedSelector = account.selector(fileManager: fileManager)
         if networkEnabled {
             do {
@@ -288,6 +289,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
                 let status = Self.quotaStatus(for: error)
                 quotaStatus = status.status
                 quotaStatusDetail = status.detail
+                quotaRetryAt = Self.quotaRetryAt(for: error)
                 warnings.append(ProviderWarning(
                     message: Self.prefixed(
                         "Claude online usage request failed: \(status.detail). Falling back to local logs only.",
@@ -313,7 +315,8 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
                 configDirectories: account.configDirectories.map(\.path),
                 unreadableDirectories: unreadableDirectories,
                 quotaStatus: quotaStatus,
-                quotaStatusDetail: quotaStatusDetail
+                quotaStatusDetail: quotaStatusDetail,
+                quotaRetryAt: quotaRetryAt
             ),
             parsed: parsed,
             warnings: warnings,
@@ -321,7 +324,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         )
     }
 
-    private static func quotaStatus(for error: Error) -> (status: AccountQuotaStatus, detail: String) {
+    static func quotaStatus(for error: Error) -> (status: AccountQuotaStatus, detail: String) {
         guard let error = error as? ClaudeUsageError else {
             return (.requestFailed, "Claude quota request failed.")
         }
@@ -337,6 +340,12 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         case .unexpectedResponse, .unrecognizedResponse, .httpStatus:
             return (.requestFailed, "Claude quota request failed.")
         }
+    }
+
+    /// A cooldown's own end when the client knew it (the persisted `Retry-After`), never a guess.
+    static func quotaRetryAt(for error: Error) -> Date? {
+        guard case .cooldownActive(let until)? = error as? ClaudeUsageError else { return nil }
+        return until
     }
 
     /// Keeps cached timestamp buckets aligned with the effective calendar after a timezone
@@ -367,7 +376,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
             // Stamp before suspending: even a failed/missing Keychain lookup has
             // the quota cadence, and concurrent refreshes cannot spawn it twice.
             let attemptedAt = now()
-            failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive)
+            failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive(until: nil))
             do {
                 let windows = try await usageClientFactory(candidate).fetchQuotaWindows()
                 failedQuotaAttempts.removeValue(forKey: candidate)

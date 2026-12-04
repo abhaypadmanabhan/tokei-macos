@@ -28,7 +28,8 @@ public enum ClaudeUsageError: LocalizedError, Sendable {
     case missingCredentials
     case expiredCredentials
     case unauthorized
-    case cooldownActive
+    /// `until` is the persisted cooldown's end, when it could be read.
+    case cooldownActive(until: Date?)
     case unexpectedResponse
     case unrecognizedResponse
     case httpStatus(Int)
@@ -303,7 +304,7 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
             if let stale = cachedWindows(at: referenceDate, maxAge: Self.maxStaleInterval, stale: true) {
                 return stale
             }
-            throw ClaudeUsageError.cooldownActive
+            throw ClaudeUsageError.cooldownActive(until: cooldownStore.read()?.until)
         }
 
         let credentials = try await credentialsReader.readCredentials()
@@ -320,7 +321,8 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
             if let stale = cachedWindows(at: now(), maxAge: Self.maxStaleInterval, stale: true) {
                 return stale
             }
-            throw ClaudeUsageError.rateLimited(retryAfter: retryAfter)
+            // The deadline just recorded, so a surface can say when it asks again.
+            throw ClaudeUsageError.cooldownActive(until: cooldownStore.read()?.until)
         } catch ClaudeUsageError.unauthorized {
             throw ClaudeUsageError.unauthorized
         } catch ClaudeUsageError.expiredCredentials {

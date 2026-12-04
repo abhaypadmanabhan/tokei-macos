@@ -60,8 +60,74 @@ final class ProviderStatusLineTests: XCTestCase {
                 id: "/a", label: "default", quotaWindows: [], todayUsage: .unavailable, quotaStatus: .requestFailed
             )]
         )
-        XCTAssertEqual(ProviderStatusLine.line(for: snapshot, retryAt: nil)?.text, "Couldn't reach Claude Code")
-        XCTAssertNil(ProviderStatusLine.line(for: nil, retryAt: nil))
+        XCTAssertEqual(ProviderStatusLine.line(for: snapshot)?.text, "Couldn't reach Claude Code")
+        XCTAssertNil(ProviderStatusLine.line(for: nil))
+    }
+
+    /// The pause names the provider's own deadline (the latest paused account), not the
+    /// app's sync clock; an account that is not paused does not lend its time.
+    func testCooldownUsesTheProvidersOwnDeadline() {
+        func account(_ id: String, _ status: AccountQuotaStatus, retryAt: Date?) -> ProviderAccountUsage {
+            ProviderAccountUsage(
+                id: id, label: id, quotaWindows: [], todayUsage: .unavailable,
+                quotaStatus: status, quotaRetryAt: retryAt
+            )
+        }
+        let deadline = Date().addingTimeInterval(40 * 60)
+        let snapshot = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable,
+            accounts: [
+                account("a", .cooldown, retryAt: deadline.addingTimeInterval(-600)),
+                account("b", .cooldown, retryAt: deadline),
+                account("c", .eligible, retryAt: deadline.addingTimeInterval(3600))
+            ]
+        )
+        let formatter = DateFormatter()
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        let expected = formatter.string(from: deadline).replacingOccurrences(of: "\u{202F}", with: " ")
+        XCTAssertEqual(ProviderStatusLine.line(for: snapshot)?.text, "Paused until \(expected)")
+    }
+
+    func testClaudeCooldownCarriesItsDeadline() {
+        let until = Date(timeIntervalSince1970: 1_764_000_000)
+        let error = ClaudeUsageError.cooldownActive(until: until)
+        XCTAssertEqual(ClaudeCodeProvider.quotaStatus(for: error).status, .cooldown)
+        XCTAssertEqual(ClaudeCodeProvider.quotaRetryAt(for: error), until)
+        XCTAssertNil(ClaudeCodeProvider.quotaRetryAt(for: ClaudeUsageError.rateLimited(retryAfter: nil)))
+    }
+
+    func testRetryDeadlineSurvivesTheSavedCache() throws {
+        let until = Date(timeIntervalSince1970: 1_764_000_000)
+        let account = ProviderAccountUsage(
+            id: "/a", label: "default", quotaWindows: [], todayUsage: .unavailable,
+            quotaStatus: .cooldown, quotaRetryAt: until
+        )
+        let decoded = try JSONDecoder().decode(ProviderAccountUsage.self, from: JSONEncoder().encode(account))
+        XCTAssertEqual(decoded.quotaRetryAt, until)
+    }
+
+    // MARK: Confidence
+
+    func testConfidenceShowsOnlyBelowHighWithItsSource() {
+        XCTAssertNil(ConfidenceSource.caption(.exact))
+        XCTAssertNil(ConfidenceSource.caption(.providerReported))
+        XCTAssertNil(ConfidenceSource.caption(.localParsed))
+        XCTAssertEqual(ConfidenceSource.caption(.estimated), "Estimated from local logs")
+        XCTAssertEqual(ConfidenceSource.caption(.unavailable), "No reading from the provider")
+    }
+
+    // MARK: Setup
+
+    @MainActor
+    func testOpenSetupNamesTheProviderAndClosingForgetsIt() {
+        let viewModel = DashboardViewModel()
+        viewModel.openSetup(for: .cursor)
+        XCTAssertTrue(viewModel.showingSettings)
+        XCTAssertEqual(viewModel.settingsFocus, .cursor)
+        viewModel.showingSettings = false
+        XCTAssertNil(viewModel.settingsFocus)
     }
 
     // MARK: Stale data
@@ -72,10 +138,20 @@ final class ProviderStatusLineTests: XCTestCase {
         XCTAssertEqual(window, 300)
         XCTAssertEqual(SavedAgeCopy.refreshWindow(lowPower: true), 1800)
         XCTAssertFalse(SavedAgeCopy.isStale(dataAt: now.addingTimeInterval(-window), now: now, refreshWindow: window))
-        let overdue = now.addingTimeInterval(-window - 61)
+        // Stale the moment the window passes, with no grace minute.
+        let overdue = now.addingTimeInterval(-window - 1)
         XCTAssertTrue(SavedAgeCopy.isStale(dataAt: overdue, now: now, refreshWindow: window))
         // No time at all is not "fresh".
         XCTAssertTrue(SavedAgeCopy.isStale(dataAt: nil, now: now, refreshWindow: window))
+    }
+
+    /// Offline relaunch: an earlier run's saved numbers are marked stale at once, however
+    /// recent, until a live sync lands.
+    func testSavedNumbersAreStaleUntilALiveSync() {
+        let now = Date(timeIntervalSince1970: 1_764_000_000)
+        let oneMinuteAgo = now.addingTimeInterval(-60)
+        XCTAssertTrue(SavedAgeCopy.isStale(dataAt: oneMinuteAgo, showingSaved: true, now: now, refreshWindow: 300))
+        XCTAssertFalse(SavedAgeCopy.isStale(dataAt: oneMinuteAgo, showingSaved: false, now: now, refreshWindow: 300))
     }
 
     func testUpdatedLineUsesRelativeTime() {
