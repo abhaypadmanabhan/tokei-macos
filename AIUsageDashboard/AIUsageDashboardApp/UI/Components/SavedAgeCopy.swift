@@ -16,6 +16,22 @@ enum SavedAgeCopy {
         return days == 1 ? "1 day ago" : "\(days) days ago"
     }
 
+    /// How often the app syncs on its own (`SyncEngine.startAutoSync`: 5 min, 30 min in Low
+    /// Power Mode).
+    static func refreshWindow(lowPower: Bool) -> TimeInterval { lowPower ? 1800 : 300 }
+
+    /// Numbers older than one refresh window (plus a minute for a sync in flight) are stale.
+    /// No time at all is stale too: an unknown age is not a fresh one.
+    static func isStale(dataAt: Date?, now: Date, refreshWindow: TimeInterval) -> Bool {
+        guard let dataAt else { return true }
+        return now.timeIntervalSince(dataAt) > refreshWindow + 60
+    }
+
+    /// The popover header while its numbers are stale: "Updated 12 min ago".
+    static func updatedLine(dataAt: Date?, now: Date) -> String {
+        dataAt.map { "Updated \(ago($0, now: now))" } ?? "Not updated yet"
+    }
+
     /// The status-strip line while saved numbers are on screen.
     static func statusLine(savedAt: Date?, updating: Bool, now: Date) -> String {
         let saved = savedAt.map { "Saved \(ago($0, now: now))" } ?? "Saved earlier"

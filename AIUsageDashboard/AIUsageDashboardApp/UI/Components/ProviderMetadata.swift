@@ -158,3 +158,65 @@ enum QuotaGap: Equatable {
         return nil
     }
 }
+
+/// The one status line a provider row shows (issue #96), worded per account status so the
+/// state reads with the colour removed. `eligible`, `unknown`, `disabled` and `noQuotaSource`
+/// show none: the first three are the normal states, and a provider with no quota source is
+/// named on the "No live quota source" line instead.
+struct ProviderStatusLine: Equatable {
+    enum Action: Equatable {
+        /// Opens the provider's setup (Settings, where its live quota and sign-in live).
+        case openSetup
+        /// Runs a sync now.
+        case retry
+
+        var title: String {
+            switch self {
+            case .openSetup: return "Open setup"
+            case .retry: return "Retry"
+            }
+        }
+    }
+
+    let text: String
+    let action: Action?
+
+    /// One line for a row with several accounts: the state that needs the person most wins
+    /// (sign-in, then an unreachable provider, then a pause that clears by itself).
+    /// `retryAt` is when Tokei next asks; `nil` when it is not known.
+    static func line(
+        statuses: [AccountQuotaStatus],
+        provider: String,
+        retryAt: Date?,
+        locale: Locale = .current,
+        timeZone: TimeZone = .current
+    ) -> ProviderStatusLine? {
+        if statuses.contains(.expiredCredentials) {
+            return ProviderStatusLine(text: "Sign in again", action: .openSetup)
+        }
+        if statuses.contains(.requestFailed) {
+            return ProviderStatusLine(text: "Couldn't reach \(provider)", action: .retry)
+        }
+        if statuses.contains(.cooldown) {
+            guard let retryAt else { return ProviderStatusLine(text: "Paused, will retry", action: nil) }
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.timeZone = timeZone
+            formatter.dateStyle = .none
+            formatter.timeStyle = .short
+            // Foundation puts a narrow no-break space before "PM"; the row uses a plain one.
+            let time = formatter.string(from: retryAt).replacingOccurrences(of: "\u{202F}", with: " ")
+            return ProviderStatusLine(text: "Paused until \(time)", action: nil)
+        }
+        return nil
+    }
+
+    static func line(for snapshot: ProviderSnapshot?, retryAt: Date?) -> ProviderStatusLine? {
+        guard let snapshot else { return nil }
+        return line(
+            statuses: (snapshot.accounts ?? []).map(\.quotaStatus),
+            provider: snapshot.displayName,
+            retryAt: retryAt
+        )
+    }
+}

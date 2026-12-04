@@ -27,6 +27,9 @@ public struct PadzyTheme {
     public static let ink = Color(hex: "ECECF1")        // ink1 · primary
     public static let ink2 = Color(hex: "C4C4CC")       // secondary text
     public static let ink3 = Color(hex: "9A9AA4")       // tertiary / captions
+    /// Numbers older than the refresh window: dimmed, still 4.5:1 on the popover and ground
+    /// (`ProviderStatusLineTests`).
+    public static let staleInk = ink3
     public static let ink4 = Color(hex: "6E6E78")       // quaternary
     public static let ink5 = Color(hex: "54545C")       // faintest · kickers / axis labels
     public static let muted = Color(hex: "6E6E78")      // == ink4 (back-compat)
