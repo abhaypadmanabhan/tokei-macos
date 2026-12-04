@@ -22,8 +22,8 @@ final class MenuBarLabelModel {
     /// Only derived while the menu bar shows the lifetime total.
     private(set) var lifetimeTokens: Int?
     private(set) var isLoading = false
-    /// What VoiceOver says for the status item: whose window the bars fill by, never a bare
-    /// number (#97).
+    /// What VoiceOver says for the status item: whose window the bars fill by, then the
+    /// number the item shows, never a bare number (#97).
     private(set) var spokenLabel = MenuBarLabelModel.spokenLabel(for: nil)
 
     @ObservationIgnored private weak var viewModel: DashboardViewModel?
@@ -52,13 +52,28 @@ final class MenuBarLabelModel {
         let tightest = viewModel.tightestAccountPressure
         update(\.tightestPercent, tightest?.usedPercent)
         update(\.isLoading, viewModel.isLoading)
-        update(\.spokenLabel, Self.spokenLabel(for: tightest))
         let mode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? "")
         if mode == .lifetime {
             let hidden = Set(ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
             update(\.lifetimeTokens, MaxxerMath.lifetimeTotal(in: viewModel.snapshots, hiddenProviders: hidden)?.tokens)
         } else {
             update(\.lifetimeTokens, nil)
+        }
+        let metric = Self.spokenMetric(
+            mode ?? .todayTokens, today: todayTotal, todayIsUnknown: todayIsUnknown, lifetime: lifetimeTokens
+        )
+        update(\.spokenLabel, Self.spokenLabel(for: tightest) + (metric.map { ", \($0)" } ?? ""))
+    }
+
+    /// The number the item shows, in words, so the sentence keeps it (#97). Nil when the
+    /// item shows only the mark, or the quota percent the sentence already says.
+    static func spokenMetric(_ mode: MenuBarDisplayMode, today: Int, todayIsUnknown: Bool, lifetime: Int?) -> String? {
+        switch mode {
+        case .iconOnly, .tightestPercent: return nil
+        case .todayTokens:
+            return todayIsUnknown ? "today's tokens not known yet" : "\(TokenFormatter.format(today)) tokens today"
+        case .lifetime:
+            return lifetime.map { "\(TokenFormatter.format($0)) tokens all time" } ?? "no all-time total yet"
         }
     }
 

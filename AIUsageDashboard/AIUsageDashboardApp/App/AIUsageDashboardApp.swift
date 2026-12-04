@@ -104,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MenuBarLabel.trackStatusButtonLabel(menuBarLabelModel)
         let home = FileManager.default.homeDirectoryForCurrentUser
         // Only an isolated benchmark launch may close the window. An inherited probe
         // flag on an ordinary Release launch must leave normal startup intact.

@@ -94,7 +94,36 @@ final class MenuBarLabelModelTests: XCTestCase {
     func testNoReadingIsSaidNotSpokenAsZero() {
         XCTAssertEqual(MenuBarLabelModel.spokenLabel(for: nil), "Tokei, no live quota reading yet")
         let model = MenuBarLabelModel(viewModel: DashboardViewModel())
-        XCTAssertEqual(model.spokenLabel, "Tokei, no live quota reading yet")
+        XCTAssertTrue(model.spokenLabel.hasPrefix("Tokei, no live quota reading yet"), model.spokenLabel)
+    }
+
+    func testSpokenLabelKeepsTheNumberTheItemShows() {
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenMetric(.todayTokens, today: 1_234_567, todayIsUnknown: false, lifetime: nil),
+            "1.23M tokens today"
+        )
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenMetric(.todayTokens, today: 0, todayIsUnknown: true, lifetime: nil),
+            "today's tokens not known yet"
+        )
+        XCTAssertEqual(
+            MenuBarLabelModel.spokenMetric(.lifetime, today: 0, todayIsUnknown: false, lifetime: 2_500_000_000),
+            "2.50B tokens all time"
+        )
+        XCTAssertNil(MenuBarLabelModel.spokenMetric(.tightestPercent, today: 5, todayIsUnknown: false, lifetime: nil))
+        XCTAssertNil(MenuBarLabelModel.spokenMetric(.iconOnly, today: 5, todayIsUnknown: false, lifetime: nil))
+    }
+
+    func testModelSentenceAppendsTheShownMetric() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.string(forKey: MenuBarDisplayMode.storageKey)
+        defer { defaults.set(saved, forKey: MenuBarDisplayMode.storageKey) }
+        defaults.set(MenuBarDisplayMode.todayTokens.rawValue, forKey: MenuBarDisplayMode.storageKey)
+        let model = MenuBarLabelModel(viewModel: DashboardViewModel())
+        let metric = MenuBarLabelModel.spokenMetric(
+            .todayTokens, today: model.todayTotal, todayIsUnknown: model.todayIsUnknown, lifetime: nil
+        )
+        XCTAssertEqual(model.spokenLabel, "Tokei, no live quota reading yet, \(metric ?? "")")
     }
 
     func testLoadingFlagDrivesTheSpinner() {

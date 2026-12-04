@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import AIUsageDashboardCore
 
 /// The system menu-bar item's label (the always-visible status content), driven
@@ -112,9 +113,45 @@ struct MenuBarLabel: View {
         // One element, read as a sentence: the visible value alone ("71%", "1.2M") says
         // nothing about whose window it is (#97).
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.isLoading ? model.spokenLabel + ", syncing" : model.spokenLabel)
+        .accessibilityLabel(Self.spoken(model))
         .task(id: model.isLoading) {
             await spinnerLoop()
+        }
+    }
+
+    private static func spoken(_ model: MenuBarLabelModel) -> String {
+        model.isLoading ? model.spokenLabel + ", syncing" : model.spokenLabel
+    }
+
+    /// The modifiers on the label do not reach the status item's AppKit button, which is
+    /// what VoiceOver reads (the self-test found only "15.92M" there), and the label's own
+    /// tasks do not run inside the status item. So the app keeps the button's label on the
+    /// model's sentence from launch: call once.
+    @MainActor
+    static func trackStatusButtonLabel(_ model: MenuBarLabelModel) {
+        let text = withObservationTracking { spoken(model) } onChange: {
+            Task { @MainActor in trackStatusButtonLabel(model) }
+        }
+        Task { await labelStatusButtons(text) }
+    }
+
+    /// Sets the sentence on this app's status bar button. Tokei has one status item; its
+    /// button lives in an `NSStatusBarWindow`, which only this process's windows list holds.
+    /// At launch the label renders before the button exists, so it waits for it (up to 6 s).
+    @MainActor
+    static func labelStatusButtons(_ text: String) async {
+        func buttons(in view: NSView) -> [NSStatusBarButton] {
+            ([view as? NSStatusBarButton].compactMap { $0 }) + view.subviews.flatMap(buttons(in:))
+        }
+        for _ in 0..<20 {
+            let found = NSApp.windows
+                .filter { $0.className == "NSStatusBarWindow" }
+                .compactMap(\.contentView)
+                .flatMap(buttons(in:))
+            // The button ignores its own label setter; its cell's label becomes AXTitle.
+            found.forEach { $0.cell?.setAccessibilityLabel(text) }
+            if !found.isEmpty || Task.isCancelled { return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
         }
     }
 }
