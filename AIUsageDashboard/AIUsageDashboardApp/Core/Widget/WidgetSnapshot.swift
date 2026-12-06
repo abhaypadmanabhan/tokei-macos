@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// The only usage data shared with WidgetKit. No accounts, logs or credentials cross the boundary.
 public struct WidgetSnapshot: Codable, Equatable, Sendable {
@@ -20,6 +21,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public static let kind = "AIUsageDashboardWidget"
+    public static let urlScheme = "tokei-usage"
+    static let appGroup = "A47GG9FV27.ai.padzy.tokei"
     static let filename = "widget-usage-v1.json"
     static let empty = Self(usage: nil, issue: nil, showingSavedUsage: false)
     static let unavailable = Self(usage: nil, issue: Issue(kind: .cache, provider: nil), showingSavedUsage: false)
@@ -44,7 +47,13 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public static var cacheURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.ai.padzy.tokei.widgetdev")?
+        // On macOS a non-sandboxed process can get a URL it cannot actually access.
+        // Skip the lookup in builds without the entitlement, including ad-hoc builds.
+        let entitlement = "com.apple.security.application-groups" as CFString
+        guard let task = SecTaskCreateFromSelf(nil),
+              let groups = SecTaskCopyValueForEntitlement(task, entitlement, nil)
+                as? [String], groups.contains(appGroup) else { return nil }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
             .appendingPathComponent(filename, isDirectory: false)
     }
 

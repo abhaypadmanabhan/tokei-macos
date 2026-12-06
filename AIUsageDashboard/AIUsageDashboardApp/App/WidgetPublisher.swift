@@ -1,4 +1,3 @@
-#if TOKEI_WIDGET_DEV
 import AIUsageDashboardCore
 import Combine
 import Foundation
@@ -12,16 +11,17 @@ final class WidgetPublisher {
     private var pendingWrite: Task<Void, Never>?
 
     func observe(_ viewModel: DashboardViewModel) {
+        guard let url = WidgetSnapshot.cacheURL else { return }
         subscription = viewModel.$snapshots.map { _ in () }
             .merge(with: NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self, weak viewModel] in
                 guard let self, let viewModel else { return }
-                self.scheduleWrite(viewModel)
+                self.scheduleWrite(viewModel, to: url)
             }
     }
 
-    private func scheduleWrite(_ viewModel: DashboardViewModel) {
+    private func scheduleWrite(_ viewModel: DashboardViewModel, to url: URL) {
         let showingSaved = viewModel.showingSavedSnapshots
         guard showingSaved || viewModel.lastSyncedAt != nil else { return }
         let snapshots = viewModel.snapshots
@@ -29,20 +29,18 @@ final class WidgetPublisher {
         let date = Date()
         pendingWrite?.cancel()
         pendingWrite = Task { [writer] in
-            await writer.publish(snapshots, hidden: hidden, showingSaved: showingSaved, now: date)
+            await writer.publish(snapshots, hidden: hidden, showingSaved: showingSaved, now: date, to: url)
         }
     }
 
     private actor Writer {
-        private let logger = Logger(subsystem: "ai.padzy.tokei.widgetdev", category: "WidgetUsage")
+        private let logger = Logger(subsystem: "ai.padzy.tokei", category: "WidgetUsage")
         private var previous: WidgetSnapshot?
 
-        func publish(_ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool, now: Date) {
+        func publish(
+            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool, now: Date, to url: URL
+        ) {
             guard !Task.isCancelled else { return }
-            guard let url = WidgetSnapshot.cacheURL else {
-                logger.error("Could not open the widget app group")
-                return
-            }
             let last = previous ?? WidgetSnapshot.read(from: url)
             let reading = WidgetSnapshot.make(
                 from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: now
@@ -58,4 +56,3 @@ final class WidgetPublisher {
         }
     }
 }
-#endif

@@ -64,6 +64,10 @@ targets:
     dependencies:
       - target: AIUsageDashboardCore
       - package: Sparkle
+      # The extension signs with its own entitlements and release timestamp.
+      - target: AIUsageDashboardWidgets
+        embed: true
+        codeSign: false
       # Bundle the read-only agent CLI at Tokei.app/Contents/Helpers/tokei (issue #57).
       # It's a standalone executable, not linked into the app — just copied in.
       - target: tokei
@@ -81,6 +85,9 @@ targets:
         SUPublicEDKey: "HvBBuRxzgqykdxzKWGTlFUVpWx7W16mdwMtkaprDkiI="
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
+        CFBundleURLTypes:
+          - CFBundleURLName: Tokei Usage
+            CFBundleURLSchemes: [tokei-usage]
     settings:
       base:
         PRODUCT_NAME: Tokei
@@ -95,6 +102,35 @@ targets:
           PROVISIONING_PROFILE_SPECIFIER: Tokei Developer ID
           ENABLE_HARDENED_RUNTIME: YES
     scheme: {}
+  AIUsageDashboardWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: AIUsageDashboardWidgets
+        includes:
+          - '*.swift'
+      - path: AIUsageDashboardApp/Core/Widget/WidgetSnapshot.swift
+      - path: AIUsageDashboardApp/UI/Components/PadzyTheme.swift
+      - path: AIUsageDashboardApp/UI/Components/ModelKeyName.swift
+    info:
+      path: AIUsageDashboardWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Tokei Usage
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei.usage
+        CODE_SIGN_ENTITLEMENTS: AIUsageDashboardWidgets/Widget.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+      configs:
+        Release:
+          CODE_SIGN_IDENTITY: "Developer ID Application: Abhay Padmanabhan (A47GG9FV27)"
+          CODE_SIGN_STYLE: Manual
+          DEVELOPMENT_TEAM: A47GG9FV27
+          ENABLE_HARDENED_RUNTIME: YES
+          # The release script re-signs the host but leaves this extension sealed.
+          OTHER_CODE_SIGN_FLAGS: --timestamp
   AIUsageDashboardCoreTests:
     type: bundle.unit-test
     platform: macOS

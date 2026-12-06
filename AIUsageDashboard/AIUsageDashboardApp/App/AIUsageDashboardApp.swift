@@ -31,9 +31,7 @@ struct AIUsageDashboardApp: App {
                 .environment(appDelegate.burnBoard)
                 // Its own window, not the app: an open popover does not wake the dashboard.
                 .environment(\.dashboardVisible, windowVisibility.dashboardOnScreen)
-                #if TOKEI_WIDGET_DEV
                 .onOpenURL { appDelegate.handleWidgetURL($0) }
-                #endif
         }
         .windowStyle(.titleBar)
         // Free-resize down to the DashboardView's 640×480 minimum (and up to
@@ -81,9 +79,7 @@ struct AIUsageDashboardApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static weak var shared: AppDelegate?
 
-    #if TOKEI_WIDGET_DEV
     private let widgetPublisher = WidgetPublisher()
-    #endif
 
     /// Owned here, not by a view: syncing starts when the app finishes launching, even
     /// when neither the dashboard window nor the menu-bar popover is ever shown (a hidden
@@ -108,9 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         super.init()
         AppDelegate.shared = self
-        #if TOKEI_WIDGET_DEV
         widgetPublisher.observe(viewModel)
-        #endif
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -168,9 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.checkForUpdates(nil)
     }
 
-    #if TOKEI_WIDGET_DEV
     func handleWidgetURL(_ url: URL) {
-        guard url.scheme == "tokei-widget-dev" else { return }
+        guard url.scheme == WidgetSnapshot.urlScheme else { return }
         switch url.host {
         case "setup": viewModel.showingSettings = true
         case "retry":
@@ -179,5 +172,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
     }
-    #endif
 }

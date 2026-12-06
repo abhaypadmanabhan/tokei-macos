@@ -30,19 +30,21 @@ struct ProviderStatsWidgetEntryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(ink)
         .containerBackground(for: .widget) { dark ? PadzyTheme.menuPanel : Color(hex: "F3F3F6") }
-        .widgetURL(URL(string: "tokei-widget-dev://\(destination)"))
+        .widgetURL(URL(string: "\(WidgetSnapshot.urlScheme)://\(destination)"))
     }
 
     private func figures(_ usage: WidgetSnapshot.Usage) -> some View {
         VStack(alignment: .leading, spacing: PadzySpace.xs) {
-            if entry.snapshot.isUsageDay(at: entry.date) {
-                Text(TokenFormatter.format(usage.todayTokens))
+            if let tokens = usage.todayTokens {
+                let period = entry.snapshot.isUsageDay(at: entry.date)
+                    ? "today" : "on \(usage.day.formatted(.dateTime.month(.abbreviated).day()))"
+                Text(TokenFormatter.format(tokens))
                     .font(.title.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                    .accessibilityLabel(tokenAccessibilityLabel(usage.todayTokens))
-                Text("Tokens today")
+                    .accessibilityLabel("\(tokens.formatted()) tokens \(period)")
+                Text("Tokens \(period)")
                     .font(.caption)
                     .accessibilityHidden(true)
                 cost(usage.todayUSD)
@@ -53,7 +55,10 @@ struct ProviderStatsWidgetEntryView: View {
                 Text("Waiting for today’s usage").font(.headline)
             }
             if stale {
-                Text("Updated \(usage.observedAt, style: .relative) ago").font(.caption)
+                Text("Updated \(usage.observedAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))")
+                    .font(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
             if entry.snapshot.issue != nil { issueMessage }
         }
@@ -66,10 +71,6 @@ struct ProviderStatsWidgetEntryView: View {
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(secondaryInk)
-    }
-
-    private func tokenAccessibilityLabel(_ tokens: Int?) -> String {
-        tokens.map { "\($0.formatted()) tokens today" } ?? "Today’s tokens unavailable"
     }
 
     private var issueMessage: some View {

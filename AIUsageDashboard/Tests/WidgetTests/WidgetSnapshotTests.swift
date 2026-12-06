@@ -2,6 +2,18 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class WidgetSnapshotTests: XCTestCase {
+    func testShippedAppAndWidgetUseTheDeveloperTeamAppGroup() throws {
+        let project = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let paths = ["AIUsageDashboardApp/Tokei.entitlements", "AIUsageDashboardWidgets/Widget.entitlements"]
+        for path in paths {
+            let data = try Data(contentsOf: project.appendingPathComponent(path))
+            let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            XCTAssertEqual(plist?["com.apple.security.application-groups"] as? [String], [WidgetSnapshot.appGroup])
+        }
+        XCTAssertEqual(WidgetSnapshot.appGroup, "A47GG9FV27.ai.padzy.tokei")
+    }
+
     func testCachedUsageAgesAndStopsClaimingEarlierDaysAsToday() throws {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         let hour: TimeInterval = 3600
