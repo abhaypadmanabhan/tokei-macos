@@ -3,10 +3,12 @@ import Foundation
 /// A short-lived stdio probe. Authentication remains entirely inside the installed CLI.
 public struct CodexRateLimitClient: Sendable {
     public struct Reading: Sendable {
-        public let accountID: String
+        /// The hashed account, or nil: Codex sends `accountId` only when its backend supplies
+        /// one. A CLI profile's reading without it is never attributed to an account.
+        public let accountID: String?
         public let windows: [QuotaWindow]
 
-        public init(accountID: String, windows: [QuotaWindow]) {
+        public init(accountID: String?, windows: [QuotaWindow]) {
             self.accountID = accountID
             self.windows = windows
         }
@@ -83,11 +85,12 @@ public struct CodexRateLimitClient: Sendable {
 
     static func decode(_ data: Data, observedAt: Date) throws -> Reading {
         guard data.count <= maximumOutputBytes,
-              let result = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let identity = result["accountId"] as? String, !identity.isEmpty else {
+              let result = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ProbeError.invalidResponse
         }
-        let accountID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: identity)
+        let accountID = (result["accountId"] as? String).flatMap { identity in
+            identity.isEmpty ? nil : ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: identity)
+        }
         let byID = result["rateLimitsByLimitId"] as? [String: [String: Any]]
         guard let limits = byID?["codex"] ?? result["rateLimits"] as? [String: Any],
               limits["limitId"] as? String == "codex" else {

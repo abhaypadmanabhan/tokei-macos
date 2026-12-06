@@ -313,6 +313,73 @@ extension CodexSignInTests {
     }
 }
 
+// MARK: Credential isolation and failures the row must explain
+extension CodexSignInTests {
+    func testSignOutKeepsALoginInstalledWhileLogoutWaited() async throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let signIn = try stub("""
+        read -r line
+        case "$line" in *account*logout*) ;; *) exit 3 ;; esac
+        # A sign-in finishes while Codex is still logging out: a new folder replaces home.
+        mv "$CODEX_HOME" "$CODEX_HOME-old" && mkdir "$CODEX_HOME" && touch "$CODEX_HOME/newer"
+        printf '%s\\n' '{"id":2,"result":{}}'
+        while :; do sleep 1; done
+        """)
+        try await signIn.signOut()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("newer").path),
+                      "Sign-out never deletes a login that arrived after it started")
+    }
+
+    func testStagingThatCannotBeCreatedFailsInPlainWords() async throws {
+        let blocked = directory.appendingPathComponent("not-a-folder")
+        try Data().write(to: blocked)
+        let binary = directory.appendingPathComponent("codex")
+        let signIn = CodexSignIn(home: blocked.appendingPathComponent("codex-home"), resolveBinary: { binary })
+        await assertFailure(.storageFailed) { _ = try await signIn.signIn { _ in XCTFail("Shown") } }
+        XCTAssertNotNil(CodexSignIn.Failure.storageFailed.message)
+    }
+
+    func testBrowserOnlyEverOpensTheFixedDevicePage() async throws {
+        let signIn = try stub("""
+        \(started)
+        while :; do sleep 1; done
+        """, loginTimeout: 0.5)
+        let codes = Codes()
+        await assertFailure(.timedOut) { _ = try await signIn.signIn { codes.append($0) } }
+        XCTAssertEqual(codes.values.map(\.verificationURL), [CodexSignIn.DeviceCode.devicePage])
+        let page = CodexSignIn.DeviceCode.devicePage.absoluteString
+        let near = ["?next=https://evil.example", "/../../oauth", "#x", "/"].map { page + $0 }
+        for link in near { XCTAssertFalse(CodexSignIn.DeviceCode.isTrusted(URL(string: link)!), link) }
+    }
+
+    func testCodexOnlyEverSeesTokeisOwnFolders() async throws {
+        let log = directory.appendingPathComponent("homes.log")
+        let signIn = try stub("""
+        echo "$CODEX_HOME $(stat -f %Lp "$CODEX_HOME")" >> "\(log.path)"
+        case "$line" in *initialized*) ;; *) exit 4 ;; esac
+        read -r line
+        case "$line" in
+          *login*start*)
+            printf '%s' '{"id":2,"result":{"type":"chatgptDeviceCode","loginId":"L1",'
+            printf '%s\\n' '"verificationUrl":"https://auth.openai.com/codex/device","userCode":"ABCD-1234"}}'
+            printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
+            \(accountRead) ;;
+          *account*logout*) printf '%s\\n' '{"id":2,"result":{}}' ;;
+        esac
+        while :; do sleep 1; done
+        """)
+        _ = try await signIn.signIn { _ in }
+        try await signIn.signOut()
+        let lines = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertTrue(lines[0].hasPrefix(directory.path + "/.codex-home-pending-"), "Sign-in runs in staging")
+        XCTAssertTrue(lines[0].hasSuffix(" 700"), "Staging is private to this user")
+        XCTAssertEqual(lines[1], home.path + " 700", "Logout runs in Tokei's folder, never ~/.codex")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.path))
+        XCTAssertEqual(leftovers, [])
+    }
+}
+
 /// Holds the sign-in task so the install hook can cancel it.
 private final class TaskBox: @unchecked Sendable {
     private let lock = NSLock()

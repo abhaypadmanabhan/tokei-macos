@@ -303,6 +303,72 @@ extension CodexLiveQuotaTests {
         let after = try await provider.fetchSnapshot()
         XCTAssertNil(after.accounts?.first { $0.accountID == onlyID })
     }
+
+    func testCLIProbeInFlightDuringSignOutNeverPublishesTheOwnedReading() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        let (ownedData, cliData) = (live("chatgpt-only", used: 55), live(used: 10))
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            guard root != owned else { return ownedData }
+            // The owned reply has landed; the user signs out while the CLI login is still probed.
+            try? FileManager.default.removeItem(at: owned)
+            return cliData
+        }
+        let snapshot = try await provider.fetchSnapshot()
+        let onlyID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "chatgpt-only")
+        XCTAssertNil(snapshot.accounts?.first { $0.accountID == onlyID }, "Signed out before publishing")
+        XCTAssertEqual(snapshot.authStatus, .unauthenticated)
+        XCTAssertEqual(snapshot.accounts?.first?.quotaWindows.first?.used, 10, "The CLI login still counts")
+    }
+
+    func testEmptyOrExpiredSignInFolderIsNotALogin() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        let ownedProbe = LiveQuotaProbe()
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            guard root == owned else { throw CodexRateLimitClient.ProbeError.timeout }
+            // Codex answers an empty or expired login with an error, not a result.
+            guard let data = try? await ownedProbe.run() else { throw CodexRateLimitClient.ProbeError.invalidResponse }
+            return data
+        }
+        let empty = try await provider.fetchSnapshot()
+        XCTAssertEqual(empty.authStatus, .unauthenticated, "An empty folder is not a login")
+
+        await ownedProbe.set(live("chatgpt-only", used: 55))
+        clock.advance(301)
+        let signedIn = try await provider.fetchSnapshot()
+        XCTAssertEqual(signedIn.authStatus, .authenticated)
+
+        await ownedProbe.set(nil)
+        clock.advance(301)
+        let expired = try await provider.fetchSnapshot()
+        XCTAssertEqual(expired.authStatus, .unauthenticated, "An expired login stops counting")
+        let onlyID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "chatgpt-only")
+        XCTAssertNil(expired.accounts?.first { $0.accountID == onlyID }, "and its quota is not shown")
+    }
+
+    func testOwnedQuotaWithoutAnAccountIDStillShows() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        // The documented reply shape: `accountId` is optional and often absent.
+        let anonymous = Data("""
+        {"rateLimits":{"limitId":"codex","primary":{"usedPercent":55,"windowDurationMins":300}}}
+        """.utf8)
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, _ in anonymous }
+        let snapshot = try await provider.fetchSnapshot()
+        let row = try XCTUnwrap(snapshot.accounts?.first { $0.id == owned.path }, "Tokei's own login shows")
+        XCTAssertEqual(row.quotaWindows.first?.used, 55)
+        let cliID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "fixture-account")
+        let cli = try XCTUnwrap(snapshot.accounts?.first { $0.accountID == cliID })
+        XCTAssertNotEqual(cli.quotaWindows.first?.used, 55, "A CLI reply without an identity is never attributed")
+        XCTAssertEqual(snapshot.authStatus, .authenticated)
+    }
 }
 
 private struct LiveQuotaDiscovery: AccountDiscovering {

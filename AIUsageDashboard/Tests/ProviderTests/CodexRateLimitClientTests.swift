@@ -21,7 +21,7 @@ final class CodexRateLimitClientTests: XCTestCase {
         XCTAssertEqual(reading.accountID, ProviderAccountNormalizer.stableID(
             providerID: .codex, quotaIdentity: "fixture-account"
         ))
-        XCTAssertFalse(reading.accountID.contains("fixture-account"))
+        XCTAssertFalse(try XCTUnwrap(reading.accountID).contains("fixture-account"))
         XCTAssertEqual(reading.windows.map(\.type), [.weekly, .session, .credits, .credits])
         XCTAssertEqual(reading.windows[0].windowDuration, 604800)
         XCTAssertEqual(reading.windows[1].windowDuration, 18000)
@@ -59,7 +59,8 @@ final class CodexRateLimitClientTests: XCTestCase {
         {"accountId":"fixture","rateLimits":{"limitId":"codex","primary":{"usedPercent":8,"windowDurationMins":900}}}
         """.utf8)
         XCTAssertTrue(try CodexRateLimitClient.decode(data, observedAt: now).windows.isEmpty)
-        XCTAssertThrowsError(try CodexRateLimitClient.decode(Data(#"{"rateLimits":{}}"#.utf8), observedAt: now))
+        // Codex sends `accountId` only when its backend supplies one: no identity, no attribution.
+        XCTAssertNil(try CodexRateLimitClient.decode(Data(#"{"rateLimits":{}}"#.utf8), observedAt: now).accountID)
     }
 
     func testInjectedRunnerSuccessGarbageTimeoutAndMissingBinary() async throws {

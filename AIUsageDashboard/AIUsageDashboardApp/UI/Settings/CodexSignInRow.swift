@@ -26,6 +26,8 @@ struct CodexSignInRow: View {
     @State private var busy = false
     /// Bumped by each refresh; a check that finishes after a newer one never writes.
     @State private var generation = 0
+    /// Whether the browser opened the sign-in page; until then nothing is "waiting".
+    @State private var openedPage = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -65,7 +67,8 @@ struct CodexSignInRow: View {
                 Spacer(minLength: 8)
                 action(busy ? "Signing out" : "Sign out") { Task { await signOut(revoke: true) } }
             }
-            caption("Codex quota now comes from this ChatGPT account, refreshed every five minutes.")
+            caption("Tokei reads Codex quota through this account on its next refresh. "
+                + "If ChatGPT doesn't answer, it keeps using your Codex CLI login.")
         }
     }
 
@@ -97,12 +100,16 @@ struct CodexSignInRow: View {
                             NSPasteboard.general.setString(code.userCode, forType: .string)
                         }
                     }
-                    primary("Open sign-in page") { NSWorkspace.shared.open(code.verificationURL) }
+                    primary(openedPage ? "Open sign-in page again" : "Open sign-in page") { openPage(code) }
                 }
                 step(2, connects: false) {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        caption("Approve Codex there. Waiting for ChatGPT; this row updates by itself.")
+                    if openedPage {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.mini)
+                            caption("Approve Codex there. Waiting for ChatGPT; this row updates by itself.")
+                        }
+                    } else {
+                        caption("Then approve Codex on that page. This row updates by itself.")
                     }
                 }
             }
@@ -188,6 +195,17 @@ struct CodexSignInRow: View {
 
     // MARK: Actions
 
+    /// Opens ChatGPT's fixed device page; a browser that will not open is said plainly.
+    private func openPage(_ code: CodexSignIn.DeviceCode) {
+        if NSWorkspace.shared.open(code.verificationURL) {
+            openedPage = true
+            problem = nil
+        } else {
+            problem = "Tokei couldn't open your browser. Go to \(code.verificationURL.absoluteString) "
+                + "and enter the code."
+        }
+    }
+
     private func refresh() async {
         generation += 1
         let current = generation
@@ -220,6 +238,7 @@ struct CodexSignInRow: View {
     private func start() {
         guard liveQuotaOn else { return }
         problem = nil
+        openedPage = false
         phase = .waiting(nil)
         let signIn = signIn
         login = Task {

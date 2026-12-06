@@ -13,10 +13,12 @@ public struct CodexSignIn: Sendable {
         /// When Tokei stops waiting for this code.
         public let expiresAt: Date
 
-        /// Only ChatGPT's own device page is opened: a CLI that sends any other link fails.
+        /// ChatGPT's device page. Tokei opens this fixed address, never a link Codex prints.
+        public static let devicePage = URL(string: "https://auth.openai.com/codex/device")!
+
+        /// Codex must name exactly the device page; any other link fails the sign-in.
         static func isTrusted(_ url: URL) -> Bool {
-            url.scheme == "https" && url.host == "auth.openai.com" && url.port == nil
-                && url.user == nil && url.password == nil && url.path.hasPrefix("/codex/")
+            url.absoluteString == devicePage.absoluteString
         }
     }
 
@@ -37,7 +39,7 @@ public struct CodexSignIn: Sendable {
     }
 
     public enum Failure: Error, Equatable {
-        case missingCLI, cancelled, timedOut, rejected, serverBroken, untrustedLink, removeFailed
+        case missingCLI, cancelled, timedOut, rejected, serverBroken, untrustedLink, removeFailed, storageFailed
 
         /// Plain words for the Settings row; nil when nothing needs saying.
         public var message: String? {
@@ -49,6 +51,7 @@ public struct CodexSignIn: Sendable {
             case .serverBroken: return "Codex did not respond. Update the Codex CLI and try again."
             case .untrustedLink: return "Codex sent a sign-in link that is not ChatGPT's. Tokei did not open it."
             case .removeFailed: return "Couldn't remove Tokei's ChatGPT sign-in. Try again."
+            case .storageFailed: return "Tokei couldn't save the sign-in on this Mac. Check disk space and try again."
             }
         }
     }
@@ -134,6 +137,7 @@ public struct CodexSignIn: Sendable {
     /// skips it when live quota is off or the CLI is gone). The folder and any leftover
     /// staging folders are then deleted whatever Codex said; a failed delete throws.
     public func signOut(revoke: Bool = true) async throws {
+        let signedOutLogin = fileNumber(home)
         if revoke, hasStoredLogin, let binary = resolve() {
             _ = try? await Self.background { [home, requestTimeout] _ in
                 try CodexAppServer.withSession(binary: binary, root: home, timeout: requestTimeout) { session in
@@ -148,7 +152,9 @@ public struct CodexSignIn: Sendable {
             .filter { $0.hasPrefix(stagingPrefix) }
             .map { parent.appendingPathComponent($0, isDirectory: true) }
         try Self.credentialLock.withLock {
-            for folder in [home] + leftovers where manager.fileExists(atPath: folder.path) {
+            // A sign-in that finished while Codex logged out is a newer login: keep it.
+            let folders = fileNumber(home) == signedOutLogin ? [home] + leftovers : leftovers
+            for folder in folders where manager.fileExists(atPath: folder.path) {
                 do { try manager.removeItem(at: folder) } catch { throw Failure.removeFailed }
             }
         }
@@ -173,7 +179,8 @@ public struct CodexSignIn: Sendable {
             try? session.notify("account/login/cancel", params: ["loginId": loginID])
             throw Failure.untrustedLink
         }
-        onCode(DeviceCode(verificationURL: link, userCode: code, expiresAt: Date().addingTimeInterval(loginTimeout)))
+        let expiresAt = Date().addingTimeInterval(loginTimeout)
+        onCode(DeviceCode(verificationURL: DeviceCode.devicePage, userCode: code, expiresAt: expiresAt))
         session.setTimeout(loginTimeout)
         let completed: [String: Any]
         do {
@@ -221,17 +228,26 @@ public struct CodexSignIn: Sendable {
         return binary
     }
 
+    /// The folder's file number: an installed login replaces `home` whole, so it changes.
+    private func fileNumber(_ url: URL) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int
+    }
+
     private var stagingPrefix: String { "." + home.lastPathComponent + "-pending-" }
 
     /// A new 0700 sibling of `home`, unique to this attempt.
     private func prepareStaging() throws -> URL {
         let manager = FileManager.default
         let parent = home.deletingLastPathComponent()
-        try manager.createDirectory(at: parent, withIntermediateDirectories: true)
         let staging = parent.appendingPathComponent(stagingPrefix + UUID().uuidString, isDirectory: true)
-        try manager.createDirectory(
-            at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
-        )
+        do {
+            try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+            try manager.createDirectory(
+                at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
+            )
+        } catch {
+            throw Failure.storageFailed
+        }
         return staging
     }
 
@@ -240,10 +256,10 @@ public struct CodexSignIn: Sendable {
     private func install(_ staging: URL) throws {
         let manager = FileManager.default
         guard manager.fileExists(atPath: home.path) else {
-            do { try manager.moveItem(at: staging, to: home) } catch { throw Failure.serverBroken }
+            do { try manager.moveItem(at: staging, to: home) } catch { throw Failure.storageFailed }
             return
         }
-        guard renamex_np(staging.path, home.path, UInt32(RENAME_SWAP)) == 0 else { throw Failure.serverBroken }
+        guard renamex_np(staging.path, home.path, UInt32(RENAME_SWAP)) == 0 else { throw Failure.storageFailed }
         // `staging` now holds the replaced login; the caller's defer deletes it, and sign-out
         // sweeps it if that delete fails.
     }

@@ -82,10 +82,12 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
                 atPath: profile.root.appendingPathComponent("auth.json").path
             )
         }
-        return hasAuth || hasSignInHome ? .authenticated : .unauthenticated
+        // Tokei's own sign-in counts only once Codex has answered for it: an empty or expired
+        // folder is not a login.
+        let signedIn = ownedReading != nil && currentSignInStamp() == signInStamp
+        return hasAuth || signedIn ? .authenticated : .unauthenticated
     }
 
-    /// Tokei's own ChatGPT sign-in counts as a login even with no CLI profile on this Mac.
     private var hasSignInHome: Bool {
         signInHome.map { fileManager.fileExists(atPath: $0.path) } ?? false
     }
@@ -146,11 +148,8 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         liveReadings = liveReadings.filter { currentIDs.contains($0.key) }
         lastProbeAt = lastProbeAt.filter { currentIDs.contains($0.key) }
         for account in accounts {
-            // Tokei's own sign-in wins for the same account.
-            if let ownedReading, ownedReading.accountID == account.id {
-                liveReadings[account.id] = ownedReading
-                continue
-            }
+            // Tokei's own sign-in wins for the same account (applied in `applyLiveReading`).
+            if let ownedReading, ownedReading.accountID == account.id { continue }
             guard let profile = account.preferredProfile else { continue }
             let date = now()
             if let previous = lastProbeAt[account.id], date.timeIntervalSince(previous) < 300 { continue }
@@ -164,6 +163,9 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
                 lastProbeAt[account.id] = now()
             }
         }
+        // A sign-out while a CLI probe above was in flight: the owned reading is for a login
+        // that is gone, so it is never published.
+        if currentSignInStamp() != signInStamp { ownedReading = nil }
         return usages.map(applyLiveReading) + signedInOnlyUsage(currentIDs: currentIDs)
     }
 
@@ -273,7 +275,9 @@ extension CodexProvider: CalendarAwareProvider {}
 // Live-quota helpers, including Tokei's own ChatGPT sign-in (`CodexSignIn`).
 extension CodexProvider {
     private func applyLiveReading(_ usage: ProviderAccountUsage) -> ProviderAccountUsage {
-        guard let accountID = usage.accountID, let reading = liveReadings[accountID] else { return usage }
+        guard let accountID = usage.accountID,
+              let reading = ownedReading?.accountID == accountID ? ownedReading : liveReadings[accountID]
+        else { return usage }
         let liveWindows = reading.windows.filter { live in
             let logs = usage.quotaWindows.filter { Self.sameQuota($0, live) }
             return (live.observedAt ?? .distantPast) > (logs.compactMap(\.observedAt).max() ?? .distantPast)
@@ -306,11 +310,20 @@ extension CodexProvider {
         let date = now()
         if let ownedProbeAt, date.timeIntervalSince(ownedProbeAt) < 300 { return }
         ownedProbeAt = date
-        let reading = try? await client.fetch(root: signInHome)
+        let result: Result<CodexRateLimitClient.Reading, Error>
+        do { result = .success(try await client.fetch(root: signInHome)) } catch { result = .failure(error) }
         // A reply that lands after a sign-out or a new sign-in belongs to a login that is gone.
-        guard let reading, Self.hasQuota(reading), stamp == signInStamp, stamp == currentSignInStamp() else { return }
-        ownedReading = reading
-        ownedProbeAt = now()
+        guard stamp == signInStamp, stamp == currentSignInStamp() else { return }
+        switch result {
+        case .success(let reading) where Self.hasQuota(reading):
+            ownedReading = reading
+            ownedProbeAt = now()
+        case .success, .failure(CodexRateLimitClient.ProbeError.invalidResponse):
+            // Codex answered without quota (an expired or empty login): stop using it.
+            ownedReading = nil
+        case .failure:
+            break  // Codex did not answer; keep the last good reading.
+        }
     }
 
     /// The sign-in folder's file number, or nil when there is no folder.
@@ -320,7 +333,8 @@ extension CodexProvider {
 
     /// A ChatGPT sign-in whose account no CLI profile on this Mac uses still gets its row.
     private func signedInOnlyUsage(currentIDs: Set<String>) -> [ProviderAccountUsage] {
-        guard let ownedReading, let signInHome, !currentIDs.contains(ownedReading.accountID) else { return [] }
+        guard let ownedReading, let signInHome,
+              !(ownedReading.accountID.map(currentIDs.contains) ?? false) else { return [] }
         return [ProviderAccountUsage(
             id: signInHome.path, accountID: ownedReading.accountID, label: "ChatGPT sign-in",
             quotaWindows: ownedReading.windows, todayUsage: UsageWindows.emptyUsage(.localParsed),
