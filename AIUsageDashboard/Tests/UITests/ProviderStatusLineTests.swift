@@ -108,6 +108,28 @@ final class ProviderStatusLineTests: XCTestCase {
         XCTAssertEqual(decoded.quotaRetryAt, until)
     }
 
+    /// A cache an older build saved has no `quotaRetryAt` key; it still loads, keeps its
+    /// status, and the status line falls back to "Paused, will retry".
+    func testOlderCacheWithoutRetryDeadlineStillLoads() throws {
+        let account = ProviderAccountUsage(
+            id: "/a", label: "default", quotaWindows: [], todayUsage: .unavailable,
+            quotaStatus: .cooldown, quotaRetryAt: Date(timeIntervalSince1970: 1_764_000_000)
+        )
+        var json = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(account)) as? [String: Any]
+        )
+        XCTAssertNotNil(json.removeValue(forKey: "quotaRetryAt"))
+        let older = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(ProviderAccountUsage.self, from: older)
+        XCTAssertEqual(decoded.quotaStatus, .cooldown)
+        XCTAssertNil(decoded.quotaRetryAt)
+        let snapshot = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, accounts: [decoded]
+        )
+        XCTAssertEqual(ProviderStatusLine.line(for: snapshot)?.text, "Paused, will retry")
+    }
+
     // MARK: Confidence
 
     func testConfidenceShowsOnlyBelowHighWithItsSource() {
