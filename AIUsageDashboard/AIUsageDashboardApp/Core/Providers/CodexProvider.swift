@@ -70,8 +70,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     }
 
     public func detectAvailability() async -> ProviderAvailability {
-        let signedIn = signInHome.map { fileManager.fileExists(atPath: $0.path) } ?? false
-        return ((try? discoverer.discover(context: discoveryContext)) ?? []).isEmpty && !signedIn
+        return ((try? discoverer.discover(context: discoveryContext)) ?? []).isEmpty && !hasSignInHome
             ? .notInstalled
             : .installed
     }
@@ -83,7 +82,12 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
                 atPath: profile.root.appendingPathComponent("auth.json").path
             )
         }
-        return hasAuth ? .authenticated : .unauthenticated
+        return hasAuth || hasSignInHome ? .authenticated : .unauthenticated
+    }
+
+    /// Tokei's own ChatGPT sign-in counts as a login even with no CLI profile on this Mac.
+    private var hasSignInHome: Bool {
+        signInHome.map { fileManager.fileExists(atPath: $0.path) } ?? false
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
@@ -287,9 +291,7 @@ extension CodexProvider {
     /// Reads quota through Tokei's own sign-in, at most every five minutes. Signing in or out
     /// changes the folder, which drops every throttle and reading so the change shows at once.
     private func refreshOwnedReading(_ client: CodexRateLimitClient) async {
-        let stamp = signInHome.flatMap {
-            (try? fileManager.attributesOfItem(atPath: $0.path))?[.systemFileNumber] as? Int
-        }
+        let stamp = currentSignInStamp()
         if stamp != signInStamp {
             signInStamp = stamp
             ownedReading = nil
@@ -297,14 +299,23 @@ extension CodexProvider {
             liveReadings = [:]
             lastProbeAt = [:]
         }
-        guard let signInHome, stamp != nil else { return }
+        guard let signInHome, stamp != nil else {
+            ownedReading = nil
+            return
+        }
         let date = now()
         if let ownedProbeAt, date.timeIntervalSince(ownedProbeAt) < 300 { return }
         ownedProbeAt = date
-        if let reading = try? await client.fetch(root: signInHome), Self.hasQuota(reading) {
-            ownedReading = reading
-            ownedProbeAt = now()
-        }
+        let reading = try? await client.fetch(root: signInHome)
+        // A reply that lands after a sign-out or a new sign-in belongs to a login that is gone.
+        guard let reading, Self.hasQuota(reading), stamp == signInStamp, stamp == currentSignInStamp() else { return }
+        ownedReading = reading
+        ownedProbeAt = now()
+    }
+
+    /// The sign-in folder's file number, or nil when there is no folder.
+    private func currentSignInStamp() -> Int? {
+        signInHome.flatMap { (try? fileManager.attributesOfItem(atPath: $0.path))?[.systemFileNumber] as? Int }
     }
 
     /// A ChatGPT sign-in whose account no CLI profile on this Mac uses still gets its row.

@@ -132,6 +132,32 @@ final class CodexSignInTests: XCTestCase {
         XCTAssertEqual(leftovers, [])
     }
 
+    func testCancelAfterCodexsLastReplyKeepsTheOldLogin() async throws {
+        let kept = home.appendingPathComponent("kept")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: kept)
+        _ = try stub("""
+        \(started)
+        touch "$CODEX_HOME/new"
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
+        \(accountRead)
+        while :; do sleep 1; done
+        """)
+        let box = TaskBox()
+        let binary = directory.appendingPathComponent("codex")
+        // Cancel arrives after Codex has said yes, in the gap before the login is installed.
+        let signIn = CodexSignIn(
+            home: home, resolveBinary: { binary }, loginTimeout: 1, beforeInstall: { box.cancel() }
+        )
+        let task = Task { try await signIn.signIn { _ in } }
+        box.set(task)
+        let result = await task.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertEqual($0 as? CodexSignIn.Failure, .cancelled) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "Cancel keeps the login that works")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
+        XCTAssertEqual(leftovers, [])
+    }
+
     func testOnlyChatGPTsOwnDevicePageIsOpened() async throws {
         let foreign = try stub("""
         read -r line
@@ -282,6 +308,17 @@ final class CodexSignInTests: XCTestCase {
             XCTAssertEqual(error as? CodexSignIn.Failure, expected, file: file, line: line)
         }
     }
+}
+
+/// Holds the sign-in task so the install hook can cancel it.
+private final class TaskBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var task: Task<CodexSignIn.Account, Error>?
+    private var wanted = false
+    func set(_ task: Task<CodexSignIn.Account, Error>) {
+        if lock.withLock({ self.task = task; return wanted }) { task.cancel() }
+    }
+    func cancel() { lock.withLock { wanted = true; return task }?.cancel() }
 }
 
 private final class Codes: @unchecked Sendable {

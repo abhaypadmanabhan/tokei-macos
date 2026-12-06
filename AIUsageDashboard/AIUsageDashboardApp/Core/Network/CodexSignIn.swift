@@ -61,15 +61,31 @@ public struct CodexSignIn: Sendable {
     private let resolve: @Sendable () -> URL?
     private let loginTimeout: TimeInterval
     private let requestTimeout: TimeInterval = 10
+    /// Runs once Codex has reported success, just before the login is installed.
+    private let beforeInstall: @Sendable () -> Void
+
+    /// Every change to a sign-in folder (install, delete) takes this lock, so a sign-in and a
+    /// sign-out in this process never interleave their file moves.
+    private static let credentialLock = NSLock()
 
     public init(
         home: URL = CodexSignIn.defaultHome,
         resolveBinary: (@Sendable () -> URL?)? = nil,
         loginTimeout: TimeInterval = 15 * 60
     ) {
+        self.init(home: home, resolveBinary: resolveBinary, loginTimeout: loginTimeout, beforeInstall: {})
+    }
+
+    init(
+        home: URL,
+        resolveBinary: (@Sendable () -> URL?)?,
+        loginTimeout: TimeInterval,
+        beforeInstall: @escaping @Sendable () -> Void
+    ) {
         self.home = home
         self.resolve = resolveBinary ?? { CodexRateLimitClient.resolveBinary() }
         self.loginTimeout = loginTimeout
+        self.beforeInstall = beforeInstall
     }
 
     public var isCLIInstalled: Bool { resolve() != nil }
@@ -91,8 +107,9 @@ public struct CodexSignIn: Sendable {
     }
 
     /// Starts a device-code login, hands the link and code to `onCode`, and waits for Codex
-    /// to report the result. Task cancellation cancels the login. The login is written to a
-    /// fresh staging folder that replaces `home` only on success; a failure deletes only it.
+    /// to report the result. Task cancellation cancels the login, up to the moment it is
+    /// installed. The login is written to a fresh staging folder that replaces `home` only on
+    /// success; a failure or cancellation deletes only the staging folder.
     public func signIn(onCode: @escaping @Sendable (DeviceCode) -> Void) async throws -> Account {
         let binary = try binaryOrThrow()
         let staging = try prepareStaging()
@@ -104,7 +121,12 @@ public struct CodexSignIn: Sendable {
                 try Self.login(&session, loginTimeout: loginTimeout, requestTimeout: requestTimeout, onCode: onCode)
             }
         }
-        try install(staging)
+        beforeInstall()
+        try Self.credentialLock.withLock {
+            // Checked under the lock: a Cancel that lands after Codex's last reply still wins.
+            guard !Task.isCancelled else { throw Failure.cancelled }
+            try install(staging)
+        }
         return account
     }
 
@@ -125,8 +147,10 @@ public struct CodexSignIn: Sendable {
         let leftovers = ((try? manager.contentsOfDirectory(atPath: parent.path)) ?? [])
             .filter { $0.hasPrefix(stagingPrefix) }
             .map { parent.appendingPathComponent($0, isDirectory: true) }
-        for folder in [home] + leftovers where manager.fileExists(atPath: folder.path) {
-            do { try manager.removeItem(at: folder) } catch { throw Failure.removeFailed }
+        try Self.credentialLock.withLock {
+            for folder in [home] + leftovers where manager.fileExists(atPath: folder.path) {
+                do { try manager.removeItem(at: folder) } catch { throw Failure.removeFailed }
+            }
         }
     }
 
