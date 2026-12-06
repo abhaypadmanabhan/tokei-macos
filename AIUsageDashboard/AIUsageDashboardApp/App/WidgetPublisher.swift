@@ -1,4 +1,6 @@
+#if TOKEI_WIDGET_DEV
 import AIUsageDashboardCore
+import AppKit
 import Combine
 import Foundation
 import OSLog
@@ -26,10 +28,12 @@ final class WidgetPublisher {
         guard showingSaved || viewModel.lastSyncedAt != nil else { return }
         let snapshots = viewModel.snapshots
         let hidden = Set(ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
-        let date = Date()
+        let appIsActive = NSApplication.shared.isActive
         pendingWrite?.cancel()
         pendingWrite = Task { [writer] in
-            await writer.publish(snapshots, hidden: hidden, showingSaved: showingSaved, now: date, to: url)
+            await writer.publish(
+                snapshots, hidden: hidden, showingSaved: showingSaved, appIsActive: appIsActive, to: url
+            )
         }
     }
 
@@ -38,21 +42,25 @@ final class WidgetPublisher {
         private var previous: WidgetSnapshot?
 
         func publish(
-            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool, now: Date, to url: URL
+            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool,
+            appIsActive: Bool, to url: URL
         ) {
             guard !Task.isCancelled else { return }
             let last = previous ?? WidgetSnapshot.read(from: url)
             let reading = WidgetSnapshot.make(
-                from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: now
+                from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: Date()
             )
             guard !Task.isCancelled, reading != last else { return }
             do {
                 try reading.write(to: url)
                 previous = reading
-                WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind)
+                if appIsActive || reading.needsImmediateReload(after: last) {
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind)
+                }
             } catch {
                 logger.error("Widget snapshot write failed: \(error.localizedDescription, privacy: .private)")
             }
         }
     }
 }
+#endif

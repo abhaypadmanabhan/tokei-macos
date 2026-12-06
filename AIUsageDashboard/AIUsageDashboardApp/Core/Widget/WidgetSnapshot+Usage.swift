@@ -9,14 +9,23 @@ extension WidgetSnapshot {
         let visible = snapshots.filter { !hidden.contains($0.providerID) }
         let hiddenIDs = Set(hidden.map(\.rawValue))
         let issue = highestPriorityIssue(in: visible)
-        // A provider that threw returns no usage. Keep the last aggregate until a complete
-        // reading arrives, as long as it still reflects the user's visibility settings.
+        let calendar = Calendar.current
+        // Keep a recent aggregate through a transient failure. With no current data,
+        // retain the last usable aggregate even after that refresh window has elapsed.
         if visible.contains(where: { $0.authStatus == .error && $0.todayUsage.totalTokens == nil }),
            let previous, previous.hiddenProviders == hiddenIDs, let usage = previous.usage {
-            return Self(usage: usage, issue: issue, showingSavedUsage: true, hiddenProviders: hiddenIDs)
+            let hasCurrentUsage = visible.contains { snapshot in
+                hasTokenCount(snapshot) && calendar.isDate(snapshot.lastSyncedAt ?? now, inSameDayAs: now)
+            }
+            // Once the widget has shown partial live results, keep accepting updates during that failure.
+            let hadCompleteOrSavedUsage = previous.issue == nil || previous.showingSavedUsage
+            let withinGracePeriod = now < (previous.staleDate(lowPower: true) ?? now)
+            if !hasCurrentUsage || (hadCompleteOrSavedUsage && withinGracePeriod) {
+                return Self(usage: usage, issue: issue, showingSavedUsage: true, hiddenProviders: hiddenIDs)
+            }
         }
-        let calendar = Calendar.current
-        let latest = visible.compactMap(\.lastSyncedAt).max() ?? now
+        let latest = visible.filter(hasTokenCount).compactMap(\.lastSyncedAt).max()
+            ?? visible.compactMap(\.lastSyncedAt).max() ?? now
         let day = calendar.startOfDay(for: showingSaved ? min(latest, now) : now)
         let usage = projectUsage(visible, day: day, now: now, calendar: calendar)
         return Self(usage: usage, issue: issue, showingSavedUsage: showingSaved, hiddenProviders: hiddenIDs)
@@ -28,7 +37,7 @@ extension WidgetSnapshot {
         let today = snapshots.filter { snapshot in
             snapshot.lastSyncedAt.map { calendar.isDate($0, inSameDayAs: day) } ?? true
         }
-        let usageToday = today.map(\.todayUsage).filter { $0.totalTokens != nil && $0.confidence != .unavailable }
+        let usageToday = today.filter(hasTokenCount).map(\.todayUsage)
         let tokens = TokenArithmetic.sum(usageToday.compactMap(\.totalTokens))
         let totals = UsageAnalytics.aggregateDailyTotals(snapshots: snapshots, calendar: calendar)
         let days = (-6...0).compactMap { calendar.date(byAdding: .day, value: $0, to: day) }
@@ -38,7 +47,7 @@ extension WidgetSnapshot {
             snapshots: snapshots, range: .today, pricing: PricingEngine(table: PricingService.cachedTable()),
             calendar: calendar, now: day
         )
-        let contributors = snapshots.filter { $0.todayUsage.totalTokens != nil || $0.dailyTotals?.isEmpty == false }
+        let contributors = snapshots.filter { hasTokenCount($0) || $0.dailyTotals?.isEmpty == false }
         let observedAt = min(contributors.compactMap(\.lastSyncedAt).min() ?? now, now)
         let isEstimated = usageToday.contains { $0.confidence == .estimated }
         return Usage(
@@ -47,6 +56,10 @@ extension WidgetSnapshot {
             topModel: leadingModel(in: snapshots, days: Set(days), calendar: calendar),
             isEstimated: isEstimated, observedAt: observedAt, day: day
         )
+    }
+
+    private static func hasTokenCount(_ snapshot: ProviderSnapshot) -> Bool {
+        snapshot.todayUsage.totalTokens != nil && snapshot.todayUsage.confidence != .unavailable
     }
 
     private static func leadingModel(in snapshots: [ProviderSnapshot], days: Set<Date>, calendar: Calendar) -> String? {

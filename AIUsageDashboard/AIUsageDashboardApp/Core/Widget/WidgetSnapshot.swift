@@ -21,8 +21,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public static let kind = "AIUsageDashboardWidget"
-    public static let urlScheme = "tokei-usage"
-    static let appGroup = "A47GG9FV27.ai.padzy.tokei"
+    public static let urlScheme = "tokei-widget-dev"
+    static let appGroup = "A47GG9FV27.ai.padzy.tokei.widgetdev"
     static let filename = "widget-usage-v1.json"
     static let empty = Self(usage: nil, issue: nil, showingSavedUsage: false)
     static let unavailable = Self(usage: nil, issue: Issue(kind: .cache, provider: nil), showingSavedUsage: false)
@@ -46,9 +46,19 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         usage.map { calendar.isDate($0.day, inSameDayAs: date) } ?? false
     }
 
+    /// Request a background WidgetKit reload for transitions. Ordinary count changes
+    /// remain on disk for the next timeline refresh.
+    public func needsImmediateReload(after previous: Self?) -> Bool {
+        guard let previous else { return true }
+        return issue != previous.issue
+            || showingSavedUsage != previous.showingSavedUsage
+            || (usage == nil) != (previous.usage == nil)
+            || hiddenProviders != previous.hiddenProviders
+    }
+
     public static var cacheURL: URL? {
         // On macOS a non-sandboxed process can get a URL it cannot actually access.
-        // Skip the lookup in builds without the entitlement, including ad-hoc builds.
+        // Skip the lookup when the process has no matching app group entitlement.
         let entitlement = "com.apple.security.application-groups" as CFString
         guard let task = SecTaskCreateFromSelf(nil),
               let groups = SecTaskCopyValueForEntitlement(task, entitlement, nil)

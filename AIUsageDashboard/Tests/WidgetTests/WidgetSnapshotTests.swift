@@ -2,16 +2,15 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class WidgetSnapshotTests: XCTestCase {
-    func testShippedAppAndWidgetUseTheDeveloperTeamAppGroup() throws {
+    func testDevAppAndWidgetUseTheSameAppGroup() throws {
         let project = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let paths = ["AIUsageDashboardApp/Tokei.entitlements", "AIUsageDashboardWidgets/Widget.entitlements"]
+        let paths = ["HostDev.entitlements", "Widget.entitlements"]
         for path in paths {
-            let data = try Data(contentsOf: project.appendingPathComponent(path))
+            let data = try Data(contentsOf: project.appendingPathComponent("AIUsageDashboardWidgets/\(path)"))
             let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
             XCTAssertEqual(plist?["com.apple.security.application-groups"] as? [String], [WidgetSnapshot.appGroup])
         }
-        XCTAssertEqual(WidgetSnapshot.appGroup, "A47GG9FV27.ai.padzy.tokei")
     }
 
     func testCachedUsageAgesAndStopsClaimingEarlierDaysAsToday() throws {
@@ -70,6 +69,7 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(fresh.usage?.topModel, "claude-sonnet-4-6")
         XCTAssertGreaterThan(try XCTUnwrap(fresh.usage?.todayUSD), 0)
         XCTAssertFalse(try XCTUnwrap(fresh.usage?.isEstimated))
+        XCTAssertTrue(fresh.needsImmediateReload(after: nil))
 
         let offline = ProviderSnapshot(
             providerID: .claudeCode, displayName: "Claude Code", authStatus: .error,
@@ -82,16 +82,26 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(retained.usage, fresh.usage)
         XCTAssertTrue(retained.isStale(at: now, lowPower: false))
         XCTAssertEqual(retained.issue, .init(kind: .unreachable, provider: "Claude Code"))
+        XCTAssertTrue(retained.needsImmediateReload(after: fresh))
 
         let hidden = WidgetSnapshot.make(
             from: [offline, codex], hidden: [.claudeCode, .codex], previous: retained, showingSaved: false, now: now
         )
         XCTAssertNil(hidden.usage)
         XCTAssertNil(hidden.issue)
+        XCTAssertTrue(hidden.needsImmediateReload(after: retained))
         let recovered = WidgetSnapshot.make(
             from: [claude, codex], hidden: [.codex], previous: retained, showingSaved: false, now: now
         )
         XCTAssertEqual(recovered, fresh)
+        XCTAssertTrue(recovered.needsImmediateReload(after: retained))
+
+        let updatedClaude = provider(.claudeCode, name: "Claude Code", tokens: 130_000, at: now, day: day)
+        let updated = WidgetSnapshot.make(
+            from: [updatedClaude, codex], hidden: [.codex], previous: fresh, showingSaved: false, now: now
+        )
+        XCTAssertEqual(updated.usage?.todayTokens, 130_000)
+        XCTAssertFalse(updated.needsImmediateReload(after: fresh))
     }
 
     func testSavedValuesShowStaleImmediatelyAndKeepTheirDay() throws {
@@ -99,13 +109,52 @@ final class WidgetSnapshotTests: XCTestCase {
         let lastNight = now.addingTimeInterval(-120)
         let yesterday = Calendar.current.startOfDay(for: lastNight)
         let claude = provider(.claudeCode, name: "Claude Code", tokens: 93_000, at: lastNight, day: yesterday)
+        let unconfigured = ProviderSnapshot(
+            providerID: .codex, displayName: "Codex", authStatus: .unknown,
+            todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: now
+        )
         let restored = WidgetSnapshot.make(
-            from: [claude], hidden: [], previous: nil, showingSaved: true, now: now
+            from: [claude, unconfigured], hidden: [], previous: nil, showingSaved: true, now: now
         )
         XCTAssertTrue(restored.isStale(at: now, lowPower: false))
         XCTAssertEqual(restored.usage?.observedAt, lastNight)
         XCTAssertFalse(restored.isUsageDay(at: now))
         XCTAssertEqual(restored.usage?.todayTokens, 93_000)
+    }
+
+    func testPersistentFailureDoesNotFreezeOtherProvidersUsage() {
+        let day = Calendar.current.startOfDay(for: Date())
+        let now = day.addingTimeInterval(3600)
+        let claude = provider(.claudeCode, name: "Claude Code", tokens: 120_000, at: now, day: day)
+        let codex = provider(.codex, name: "Codex", tokens: 920_000, at: now, day: day)
+        let previous = WidgetSnapshot.make(
+            from: [claude, codex], hidden: [], previous: nil, showingSaved: false, now: now
+        )
+        let offline = ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude Code", authStatus: .error,
+            todayUsage: .unavailable, weekUsage: .unavailable
+        )
+        let later = now.addingTimeInterval(1801)
+        let active = provider(.codex, name: "Codex", tokens: 1_100_000, at: later, day: day)
+        let partial = WidgetSnapshot.make(
+            from: [offline, active], hidden: [], previous: previous, showingSaved: false, now: later
+        )
+        XCTAssertEqual(partial.usage?.todayTokens, 1_100_000)
+        XCTAssertEqual(partial.issue, .init(kind: .unreachable, provider: "Claude Code"))
+
+        let next = later.addingTimeInterval(60)
+        let updated = provider(.codex, name: "Codex", tokens: 1_200_000, at: next, day: day)
+        let updatedPartial = WidgetSnapshot.make(
+            from: [offline, updated], hidden: [], previous: partial, showingSaved: false, now: next
+        )
+        XCTAssertEqual(updatedPartial.usage?.todayTokens, 1_200_000)
+        XCTAssertFalse(updatedPartial.showingSavedUsage)
+
+        let fullyOffline = WidgetSnapshot.make(
+            from: [offline], hidden: [], previous: previous, showingSaved: false, now: later
+        )
+        XCTAssertEqual(fullyOffline.usage, previous.usage)
+        XCTAssertTrue(fullyOffline.isStale(at: later, lowPower: true))
     }
 
     private func provider(_ id: ProviderID, name: String, tokens: Int, at date: Date, day: Date) -> ProviderSnapshot {

@@ -6,7 +6,7 @@
     <true/>
     <key>com.apple.security.application-groups</key>
     <array>
-        <string>A47GG9FV27.ai.padzy.tokei</string>
+        <string>A47GG9FV27.ai.padzy.tokei.widgetdev</string>
     </array>
 </dict>
 </plist>
