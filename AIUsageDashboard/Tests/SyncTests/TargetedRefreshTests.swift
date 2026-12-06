@@ -58,36 +58,35 @@ final class TargetedRefreshTests: XCTestCase {
     func testReentrantDrainsKeepOneCancellableFileDeadline() async {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let claudeRoot = root.appendingPathComponent(".claude/projects")
-        let codexRoot = root.appendingPathComponent(".codex/sessions")
+        let logs = root.appendingPathComponent(".claude/projects")
+        let event = FileWatcher.Event(path: logs.path)
         let claude = CountingRefreshProvider(.claudeCode)
-        let codex = CountingRefreshProvider(.codex)
         let clock = RefreshClock()
         let engine = SyncEngine(
-            registry: ProviderRegistry(providers: [claude, codex]), store: UsageStore(directory: root),
+            registry: ProviderRegistry(providers: [claude]), store: UsageStore(directory: root),
             quotaSeriesStore: QuotaSeriesStore(directory: root), agentSnapshotWriter: AgentSnapshotWriter(directory: root),
-            watcher: FileWatcher(paths: [claudeRoot, codexRoot]), evaluateThresholds: { _ in },
+            watcher: FileWatcher(paths: [logs]), evaluateThresholds: { _ in },
             sleep: { try await clock.sleep($0) }, now: { clock.now() }
         )
         await engine.visibilityChanged(false)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
-        await engine.handleFileEvent(.init(path: codexRoot.path))
+        await engine.handleFileEvent(event)
         await claude.hold()
         clock.advance(to: 15)
-        let first = Task { await engine.handleFileEvent(.init(path: claudeRoot.path)) }
+        let refresh = Task { await engine.handleFileEvent(event) }
         await eventually { await claude.calls == 2 }
+
+        // A new event schedules a deadline while the first drain is suspended in the provider.
         clock.advance(to: 16)
-        let second = Task { await engine.handleFileEvent(.init(path: codexRoot.path)) }
-        for _ in 0..<20 { await Task.yield() }
-        clock.advance(to: 17)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
+        await engine.handleFileEvent(event)
         await eventually { clock.hasDeadline(30) }
+        let originalDeadlines = clock.deadlines
+
         await claude.release()
-        await first.value
-        await second.value
-        for _ in 0..<100 { await Task.yield() }
-        XCTAssertEqual(clock.waitCount, 1, "reentrant drains must cancel replaced deadlines")
+        await refresh.value
+        await eventually { clock.deadlines.keys.contains { originalDeadlines[$0] == nil } }
+        XCTAssertEqual(Array(clock.deadlines.values), [30], "reentrant drains must cancel replaced deadlines")
         await engine.stopAutoSync()
+        XCTAssertTrue(clock.deadlines.isEmpty, "stopping sync must cancel the remaining deadline")
         clock.advance(to: 100)
     }
 
@@ -291,7 +290,7 @@ private final class RefreshClock: @unchecked Sendable {
     private let lock = NSLock()
     private var instant: TimeInterval = 0
     private var waits: [UUID: (TimeInterval, CheckedContinuation<Void, Error>)] = [:]
-    var waitCount: Int { lock.withLock { waits.count } }
+    var deadlines: [UUID: TimeInterval] { lock.withLock { waits.mapValues { $0.0 } } }
     func now() -> Date { lock.withLock { Date(timeIntervalSince1970: instant) } }
     func hasDeadline(_ deadline: TimeInterval) -> Bool { lock.withLock { waits.values.contains { $0.0 == deadline } } }
     func sleep(_ interval: TimeInterval) async throws {
