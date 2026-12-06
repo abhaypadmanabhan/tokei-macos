@@ -1,4 +1,5 @@
 import Foundation
+import AIUsageDashboardCore
 
 /// Words for numbers shown from the last run's saved snapshot, before the first live sync
 /// lands: an honest age ("Saved 8 days ago · updating…") and the day the saved "today"
@@ -26,6 +27,22 @@ enum SavedAgeCopy {
     static func isStale(dataAt: Date?, showingSaved: Bool = false, now: Date, refreshWindow: TimeInterval) -> Bool {
         guard let dataAt, !showingSaved else { return true }
         return now.timeIntervalSince(dataAt) > refreshWindow
+    }
+
+    /// When the numbers on screen were read. A sync that lands can still carry an older
+    /// reading: a provider that was paused or unreachable serves its cached quota, stamped
+    /// with when it was observed. The oldest such reading wins, so an offline sync never
+    /// passes cached numbers off as fresh.
+    static func dataAt(lastSyncedAt: Date?, snapshots: [ProviderSnapshot]) -> Date? {
+        let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed]
+        let cached = snapshots
+            .flatMap { $0.accounts ?? [] }
+            .filter { fallbacks.contains($0.quotaStatus) }
+            .flatMap(\.quotaWindows)
+            .filter { $0.confidence != .unavailable }
+            .compactMap(\.observedAt)
+        guard let oldest = cached.min() else { return lastSyncedAt }
+        return lastSyncedAt.map { min($0, oldest) } ?? oldest
     }
 
     /// The popover header while its numbers are stale: "Updated 12 min ago".

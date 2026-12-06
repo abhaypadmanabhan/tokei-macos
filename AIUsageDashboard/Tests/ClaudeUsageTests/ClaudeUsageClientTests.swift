@@ -606,3 +606,40 @@ actor MockClaudeUsageClient: ClaudeUsageClient {
         calls
     }
 }
+
+// Issue #96: cached windows served in place of a live answer say why, so the provider keeps
+// the real status ("Paused until …", "Couldn't reach Claude") instead of calling them eligible.
+extension ClaudeUsageClientImplTests {
+    func testCachedWindowsServedDuringA429NameThePauseAndItsDeadline() async throws {
+        MockClaudeURLProtocol.responses = [
+            .init(data: Data(ClaudeFixtures.oauthUsageResponse.utf8), statusCode: 200)
+        ]
+        let client = makeClient(accessToken: "mock-access-token")
+        let live = try await client.fetchQuotaReading()
+        XCTAssertNil(live.fallback)
+
+        now.value = now.value.addingTimeInterval((10 * 60) + 1)
+        MockClaudeURLProtocol.responses = [.init(data: Data(), statusCode: 429, headers: ["Retry-After": "120"])]
+        let paused = try await client.fetchQuotaReading()
+        XCTAssertEqual(paused.windows.count, 4)
+        XCTAssertEqual(paused.fallback, .cooldown(until: now.value.addingTimeInterval(120)))
+
+        MockClaudeURLProtocol.responses = []
+        let stillPaused = try await client.fetchQuotaReading()
+        XCTAssertEqual(stillPaused.fallback, .cooldown(until: now.value.addingTimeInterval(120)))
+    }
+
+    func testCachedWindowsServedAfterAFailedRequestSayTheRequestFailed() async throws {
+        MockClaudeURLProtocol.responses = [
+            .init(data: Data(ClaudeFixtures.oauthUsageResponse.utf8), statusCode: 200)
+        ]
+        let client = makeClient(accessToken: "mock-access-token")
+        _ = try await client.fetchQuotaReading()
+
+        now.value = now.value.addingTimeInterval((10 * 60) + 1)
+        MockClaudeURLProtocol.responses = [.init(data: Data("{".utf8), statusCode: 200)]
+        let offline = try await client.fetchQuotaReading()
+        XCTAssertEqual(offline.windows.count, 4)
+        XCTAssertEqual(offline.fallback, .requestFailed)
+    }
+}

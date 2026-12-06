@@ -265,10 +265,12 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         if networkEnabled {
             do {
                 let liveResult = try await liveQuotaWindows(for: account)
-                let liveWindows = liveResult.windows
+                let liveWindows = liveResult.reading.windows
                 if !liveWindows.isEmpty {
                     accountWindows = liveWindows
-                    quotaStatus = .eligible
+                    // Cached windows standing in for a paused or failed request keep the
+                    // provider's real status (and deadline), never a current `eligible`.
+                    (quotaStatus, quotaRetryAt) = Self.status(for: liveResult.reading.fallback)
                     // A successful non-empty live-quota fetch means the OAuth usage endpoint
                     // accepted our credentials — report auth honestly instead of the blanket
                     // `.unknown`, which read as "not signed in" in the UI even while live
@@ -343,6 +345,14 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     }
 
     /// A cooldown's own end when the client knew it (the persisted `Retry-After`), never a guess.
+    static func status(for fallback: ClaudeQuotaReading.Fallback?) -> (AccountQuotaStatus, Date?) {
+        switch fallback {
+        case nil: return (.eligible, nil)
+        case .cooldown(let until): return (.cooldown, until)
+        case .requestFailed: return (.requestFailed, nil)
+        }
+    }
+
     static func quotaRetryAt(for error: Error) -> Date? {
         guard case .cooldownActive(let until)? = error as? ClaudeUsageError else { return nil }
         return until
@@ -364,7 +374,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     /// about the same quota rather than adding a second account's worth of load.
     private func liveQuotaWindows(
         for account: ClaudeAccount
-    ) async throws -> (windows: [QuotaWindow], profile: ClaudeAccount?) {
+    ) async throws -> (reading: ClaudeQuotaReading, profile: ClaudeAccount?) {
         var firstFailure: Error?
         for candidate in account.credentialCandidates {
             if let failed = failedQuotaAttempts[candidate],
@@ -378,9 +388,9 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
             let attemptedAt = now()
             failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive(until: nil))
             do {
-                let windows = try await usageClientFactory(candidate).fetchQuotaWindows()
+                let reading = try await usageClientFactory(candidate).fetchQuotaReading()
                 failedQuotaAttempts.removeValue(forKey: candidate)
-                if !windows.isEmpty { return (windows, candidate) }
+                if !reading.windows.isEmpty { return (reading, candidate) }
             } catch {
                 failedQuotaAttempts[candidate] = (attemptedAt, error)
                 // Report the canonical's failure, not the last sibling's: the fallback is an
@@ -390,7 +400,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
             }
         }
         if let firstFailure { throw firstFailure }
-        return ([], nil)
+        return (ClaudeQuotaReading(windows: [], fallback: nil), nil)
     }
 
     /// A path that is simply not there, as opposed to one that refused to be read. Both
