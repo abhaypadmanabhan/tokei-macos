@@ -145,6 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // took 66 s on 2026-10-28), labelled as saved until the live sync replaces them.
         Task {
             await viewModel.loadSavedSnapshots()
+            // Times the offline relaunch promise (#96): saved numbers on screen, marked
+            // stale, within 2 s of launch.
+            PerformanceProbe.emit("saved_snapshots_shown", fields: [
+                "count": String(viewModel.snapshots.count),
+                "stale": String(viewModel.showingSavedSnapshots)
+            ])
             #if DEBUG
             ProofRoute.apply(navigator: .shared, viewModel: viewModel)
             #endif

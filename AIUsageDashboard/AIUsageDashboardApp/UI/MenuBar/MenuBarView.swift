@@ -540,8 +540,11 @@ struct MenuBarView: View {
             Text(status.text)
                 .font(.sans(size: 12.5))
                 .foregroundColor(PadzyTheme.ink2)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                // The wording is the state (#96): wrap rather than cut the provider's name
+                // when "Retrying…" takes the room.
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Spacer(minLength: 8)
             if let action = status.action {
                 let retrying = action == .retry && viewModel.isLoading
@@ -549,6 +552,7 @@ struct MenuBarView: View {
                     .buttonStyle(.plain)
                     .font(.sans(size: 12.5, weight: .semibold))
                     .foregroundColor(PadzyTheme.ink)
+                    .fixedSize()
                     .disabled(retrying)
                     .accessibilityLabel("\(action.title) for \(snapshot.displayName)")
             }
