@@ -101,63 +101,6 @@ final class CodexSignInTests: XCTestCase {
         XCTAssertEqual(leftovers, [])
     }
 
-    func testFailedRetryKeepsTheLoginThatAlreadyWorks() async throws {
-        let kept = home.appendingPathComponent("kept")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("old".utf8).write(to: kept)
-        let signIn = try stub("""
-        \(started)
-        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":false}}'
-        while :; do sleep 1; done
-        """)
-        await assertFailure(.rejected) { _ = try await signIn.signIn { _ in } }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "A failed retry never deletes it")
-        XCTAssertEqual(leftovers, [])
-    }
-
-    func testSuccessfulLoginReplacesTheOldOneWhole() async throws {
-        let old = home.appendingPathComponent("old")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("old".utf8).write(to: old)
-        let signIn = try stub("""
-        \(started)
-        touch "$CODEX_HOME/new"
-        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
-        \(accountRead)
-        while :; do sleep 1; done
-        """)
-        _ = try await signIn.signIn { _ in }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
-        XCTAssertEqual(leftovers, [])
-    }
-
-    func testCancelAfterCodexsLastReplyKeepsTheOldLogin() async throws {
-        let kept = home.appendingPathComponent("kept")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("old".utf8).write(to: kept)
-        _ = try stub("""
-        \(started)
-        touch "$CODEX_HOME/new"
-        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
-        \(accountRead)
-        while :; do sleep 1; done
-        """)
-        let box = TaskBox()
-        let binary = directory.appendingPathComponent("codex")
-        // Cancel arrives after Codex has said yes, in the gap before the login is installed.
-        let signIn = CodexSignIn(
-            home: home, resolveBinary: { binary }, loginTimeout: 1, beforeInstall: { box.cancel() }
-        )
-        let task = Task { try await signIn.signIn { _ in } }
-        box.set(task)
-        let result = await task.result
-        XCTAssertThrowsError(try result.get()) { XCTAssertEqual($0 as? CodexSignIn.Failure, .cancelled) }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "Cancel keeps the login that works")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
-        XCTAssertEqual(leftovers, [])
-    }
-
     func testOnlyChatGPTsOwnDevicePageIsOpened() async throws {
         let foreign = try stub("""
         read -r line
@@ -307,6 +250,66 @@ final class CodexSignInTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? CodexSignIn.Failure, expected, file: file, line: line)
         }
+    }
+}
+
+// MARK: Replacing a login that already works
+extension CodexSignInTests {
+    func testFailedRetryKeepsTheLoginThatAlreadyWorks() async throws {
+        let kept = home.appendingPathComponent("kept")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: kept)
+        let signIn = try stub("""
+        \(started)
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":false}}'
+        while :; do sleep 1; done
+        """)
+        await assertFailure(.rejected) { _ = try await signIn.signIn { _ in } }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "A failed retry never deletes it")
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testSuccessfulLoginReplacesTheOldOneWhole() async throws {
+        let old = home.appendingPathComponent("old")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: old)
+        let signIn = try stub("""
+        \(started)
+        touch "$CODEX_HOME/new"
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
+        \(accountRead)
+        while :; do sleep 1; done
+        """)
+        _ = try await signIn.signIn { _ in }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
+        XCTAssertEqual(leftovers, [])
+    }
+
+    func testCancelAfterCodexsLastReplyKeepsTheOldLogin() async throws {
+        let kept = home.appendingPathComponent("kept")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data("old".utf8).write(to: kept)
+        _ = try stub("""
+        \(started)
+        touch "$CODEX_HOME/new"
+        printf '%s\\n' '{"method":"account/login/completed","params":{"loginId":"L1","success":true}}'
+        \(accountRead)
+        while :; do sleep 1; done
+        """)
+        let box = TaskBox()
+        let binary = directory.appendingPathComponent("codex")
+        // Cancel arrives after Codex has said yes, in the gap before the login is installed.
+        let signIn = CodexSignIn(
+            home: home, resolveBinary: { binary }, loginTimeout: 1, beforeInstall: { box.cancel() }
+        )
+        let task = Task { try await signIn.signIn { _ in } }
+        box.set(task)
+        let result = await task.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertEqual($0 as? CodexSignIn.Failure, .cancelled) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), "Cancel keeps the login that works")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: home.appendingPathComponent("new").path))
+        XCTAssertEqual(leftovers, [])
     }
 }
 

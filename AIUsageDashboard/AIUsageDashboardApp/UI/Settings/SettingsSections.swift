@@ -22,16 +22,23 @@ struct LiveQuotaSettingsSection: View {
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink5)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: PadzySpace.s) {
-                ForEach(providers, id: \.self) { id in
-                    if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
-                        LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+            // One group per provider: its switch and sign-in rows sit together, a hairline
+            // and a wider gap separate it from the next provider.
+            VStack(spacing: PadzySpace.m) {
+                ForEach(Array(providers.enumerated()), id: \.element) { index, id in
+                    if index > 0 {
+                        Rectangle().fill(PadzyTheme.hairline).frame(height: 1)
                     }
-                    if id == .codex {
-                        CodexSignInRow(onChange: onChange)
-                    }
-                    if let signIn = OfficialSignIn(providerID: id) {
-                        OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
+                    VStack(spacing: PadzySpace.s) {
+                        if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
+                            LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+                        }
+                        if id == .codex {
+                            CodexSignInRow(onChange: onChange)
+                        }
+                        if let signIn = OfficialSignIn(providerID: id) {
+                            OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
+                        }
                     }
                 }
             }

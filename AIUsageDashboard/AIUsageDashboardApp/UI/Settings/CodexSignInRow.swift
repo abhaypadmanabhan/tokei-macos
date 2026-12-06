@@ -22,6 +22,10 @@ struct CodexSignInRow: View {
     @State private var problem: String?
     @State private var login: Task<Void, Never>?
     @State private var hasStoredLogin = false
+    /// True while a sign-out runs: every credential button waits for it to finish.
+    @State private var busy = false
+    /// Bumped by each refresh; a check that finishes after a newer one never writes.
+    @State private var generation = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -59,8 +63,9 @@ struct CodexSignInRow: View {
                     .font(.sans(size: 12, weight: .semibold))
                     .foregroundColor(PadzyTheme.ink2)
                 Spacer(minLength: 8)
-                action("Sign out") { Task { await signOut(revoke: true) } }
+                action(busy ? "Signing out" : "Sign out") { Task { await signOut(revoke: true) } }
             }
+            caption("Codex quota now comes from this ChatGPT account, refreshed every five minutes.")
         }
     }
 
@@ -70,7 +75,7 @@ struct CodexSignInRow: View {
             caption(text)
             Spacer(minLength: 8)
             if hasStoredLogin {
-                action("Remove sign-in") { Task { await signOut(revoke: false) } }
+                action(busy ? "Removing" : "Remove sign-in") { Task { await signOut(revoke: false) } }
                     .help("Deletes Tokei's ChatGPT sign-in from this Mac")
             }
         }
@@ -78,33 +83,67 @@ struct CodexSignInRow: View {
 
     @ViewBuilder private func waitingRows(_ code: CodexSignIn.DeviceCode?) -> some View {
         if let code {
-            caption("Step 1: open the sign-in page and enter this code. "
-                + "Step 2: approve Codex there; this row updates by itself.")
-            HStack(spacing: 8) {
-                Text(code.userCode)
-                    .font(.mono(size: 13))
-                    .foregroundColor(PadzyTheme.ink)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("One-time code \(code.userCode)")
-                action("Copy code") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(code.userCode, forType: .string)
+            VStack(alignment: .leading, spacing: 0) {
+                step(1, connects: true) {
+                    caption("Open the sign-in page and enter this code.")
+                    HStack(spacing: 8) {
+                        Text(code.userCode)
+                            .font(.mono(size: 13))
+                            .foregroundColor(PadzyTheme.ink)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("One-time code \(code.userCode)")
+                        action("Copy code") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(code.userCode, forType: .string)
+                        }
+                    }
+                    primary("Open sign-in page") { NSWorkspace.shared.open(code.verificationURL) }
+                }
+                step(2, connects: false) {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        caption("Approve Codex there. Waiting for ChatGPT; this row updates by itself.")
+                    }
                 }
             }
             HStack(spacing: 8) {
-                primary("Open sign-in page") { NSWorkspace.shared.open(code.verificationURL) }
+                let until = code.expiresAt.formatted(date: .omitted, time: .shortened)
+                caption("Tokei waits until \(until), then asks you to start again.")
                 Spacer(minLength: 8)
                 secondary("Cancel") { login?.cancel() }
             }
-            let until = code.expiresAt.formatted(date: .omitted, time: .shortened)
-            caption("Tokei waits until \(until), then asks you to start again.")
         } else {
             HStack(spacing: 8) {
+                ProgressView().controlSize(.mini)
                 caption("Starting sign-in")
                 Spacer(minLength: 8)
                 secondary("Cancel") { login?.cancel() }
             }
         }
+    }
+
+    /// One numbered step; a line joins it to the next so the order reads at a glance.
+    private func step<Content: View>(
+        _ number: Int, connects: Bool, @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(spacing: 2) {
+                Text("\(number)")
+                    .font(.sans(size: 10, weight: .semibold))
+                    .foregroundColor(PadzyTheme.ink2)
+                    .frame(width: 16, height: 16)
+                    .overlay(Circle().stroke(PadzyTheme.border2, lineWidth: 1))
+                if connects {
+                    Rectangle().fill(PadzyTheme.border2).frame(width: 1).frame(maxHeight: .infinity)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) { content() }
+                .padding(.bottom, connects ? 10 : 0)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Step \(number)")
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func caption(_ text: String) -> some View {
@@ -118,7 +157,8 @@ struct CodexSignInRow: View {
         Button(title, action: perform)
             .buttonStyle(.plain)
             .font(.sans(size: 11, weight: .semibold))
-            .foregroundColor(PadzyTheme.ink)
+            .foregroundColor(busy ? PadzyTheme.ink4 : PadzyTheme.ink)
+            .disabled(busy)
     }
 
     /// The one thing to do next: filled with the accent, like Add in the agent drawer.
@@ -149,6 +189,8 @@ struct CodexSignInRow: View {
     // MARK: Actions
 
     private func refresh() async {
+        generation += 1
+        let current = generation
         hasStoredLogin = signIn.hasStoredLogin
         guard liveQuotaOn else {
             login?.cancel()
@@ -161,13 +203,15 @@ struct CodexSignInRow: View {
         }
         if case .waiting = phase { return }
         phase = .checking
-        do {
-            switch try await signIn.state() {
-            case .signedOut: phase = .signedOut
-            case .expired: phase = .expired
-            case .signedIn(let account): phase = .signedIn(account)
-            }
-        } catch {
+        let result: Result<CodexSignIn.State, Error>
+        do { result = .success(try await signIn.state()) } catch { result = .failure(error) }
+        // Live quota switched off, or a newer check started, while this one waited.
+        guard current == generation, liveQuotaOn else { return }
+        switch result {
+        case .success(.signedOut): phase = .signedOut
+        case .success(.expired): phase = .expired
+        case .success(.signedIn(let account)): phase = .signedIn(account)
+        case .failure(let error):
             phase = .signedOut
             problem = (error as? CodexSignIn.Failure)?.message
         }
@@ -184,7 +228,8 @@ struct CodexSignInRow: View {
                     // Never overwrite a result that has already arrived.
                     Task { @MainActor in if case .waiting = phase { phase = .waiting(code) } }
                 }
-                phase = .signedIn(account)
+                generation += 1
+                phase = liveQuotaOn ? .signedIn(account) : .off
                 hasStoredLogin = true
                 onChange()
             } catch {
@@ -197,6 +242,9 @@ struct CodexSignInRow: View {
     }
 
     private func signOut(revoke: Bool) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
         problem = nil
         do {
             try await signIn.signOut(revoke: revoke && liveQuotaOn)

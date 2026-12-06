@@ -156,27 +156,6 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertNil(off.accounts?.first { $0.accountID == onlyID }, "Off means no sign-in row either")
     }
 
-    func testQuotaReplyThatLandsAfterSignOutIsDropped() async throws {
-        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
-        try writeLog(at: clock.read().addingTimeInterval(-4200))
-        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
-        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
-        let (ownedData, cliData) = (live("chatgpt-only", used: 55), live(used: 10))
-        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
-            guard root == owned else { return cliData }
-            // The user signs out while Codex is still answering for the old login.
-            try FileManager.default.removeItem(at: owned)
-            return ownedData
-        }
-        let onlyID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "chatgpt-only")
-        let during = try await provider.fetchSnapshot()
-        XCTAssertNil(during.accounts?.first { $0.accountID == onlyID }, "A late reply never restores the login")
-        XCTAssertEqual(during.authStatus, .unauthenticated)
-        clock.advance(301)
-        let after = try await provider.fetchSnapshot()
-        XCTAssertNil(after.accounts?.first { $0.accountID == onlyID })
-    }
-
     func testDefaultOnLiveWinsFailureKeepsBarsAndNewerLogWins() async throws {
         let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
         try writeLog(at: clock.read().addingTimeInterval(-4200))
@@ -300,6 +279,30 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(retriedCalls, 2)
     }
 
+}
+
+// MARK: Sign-out races
+extension CodexLiveQuotaTests {
+    func testQuotaReplyThatLandsAfterSignOutIsDropped() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read().addingTimeInterval(-4200))
+        let owned = directory.appendingPathComponent("tokei-codex-home", isDirectory: true)
+        try FileManager.default.createDirectory(at: owned, withIntermediateDirectories: true)
+        let (ownedData, cliData) = (live("chatgpt-only", used: 55), live(used: 10))
+        let provider = provider(probe: LiveQuotaProbe(), clock: clock, signInHome: owned) { _, root in
+            guard root == owned else { return cliData }
+            // The user signs out while Codex is still answering for the old login.
+            try FileManager.default.removeItem(at: owned)
+            return ownedData
+        }
+        let onlyID = ProviderAccountNormalizer.stableID(providerID: .codex, quotaIdentity: "chatgpt-only")
+        let during = try await provider.fetchSnapshot()
+        XCTAssertNil(during.accounts?.first { $0.accountID == onlyID }, "A late reply never restores the login")
+        XCTAssertEqual(during.authStatus, .unauthenticated)
+        clock.advance(301)
+        let after = try await provider.fetchSnapshot()
+        XCTAssertNil(after.accounts?.first { $0.accountID == onlyID })
+    }
 }
 
 private struct LiveQuotaDiscovery: AccountDiscovering {
