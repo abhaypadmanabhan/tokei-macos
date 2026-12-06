@@ -115,14 +115,19 @@ public actor SyncEngine {
 
     private func performRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
         await watcher.refreshWatchPaths()
-        let refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
+        var refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
         let refreshedAt = now()
         for snapshot in refreshed { lastRefreshAt[snapshot.providerID] = refreshedAt }
-        var snapshots = refreshed
-        if providers != nil {
-            let previous: [ProviderSnapshot]
+        let needsPrevious = providers != nil || refreshed.contains(where: SyncErrorCarryForward.isSyncError)
+        var previous: [ProviderSnapshot] = []
+        if needsPrevious {
             if let lastProviderSnapshots { previous = lastProviderSnapshots }
             else { previous = await store.allSnapshots() }
+            // A provider that threw keeps its last numbers instead of publishing nothing.
+            refreshed = SyncErrorCarryForward.merge(refreshed: refreshed, previous: previous, now: refreshedAt)
+        }
+        var snapshots = refreshed
+        if providers != nil {
             let changed = Set(refreshed.map(\.providerID))
             snapshots += previous.filter { !changed.contains($0.providerID) }
         }

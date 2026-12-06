@@ -338,7 +338,8 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         case .cooldownActive, .rateLimited:
             return (.cooldown, "Claude quota requests are cooling down.")
         case .unauthorized:
-            return (.requestFailed, "Claude usage credentials were rejected.")
+            // A 401 is a sign-in problem, not a network one: Retry would only be refused again.
+            return (.expiredCredentials, "Claude usage credentials were rejected.")
         case .unexpectedResponse, .unrecognizedResponse, .httpStatus:
             return (.requestFailed, "Claude quota request failed.")
         }

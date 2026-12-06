@@ -327,7 +327,7 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
 
     public func fetchQuotaReading() async throws -> ClaudeQuotaReading {
         let referenceDate = now()
-        if let fresh = cachedWindows(at: referenceDate, maxAge: Self.freshCacheInterval, stale: false) {
+        if let fresh = cachedWindows(at: referenceDate, maxAge: Self.freshReadingInterval, stale: false) {
             return ClaudeQuotaReading(windows: fresh, fallback: nil)
         }
 
@@ -596,6 +596,10 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
     private static let source = "api.anthropic.com/api/oauth/usage"
     private static let maxAttempts = 3
     static let freshCacheInterval: TimeInterval = 10 * 60
+    /// How old a good reading may be and still answer without a request: just under the
+    /// 5-minute auto-sync, so every auto-sync reads Anthropic and a reading on screen is never
+    /// older than the refresh window (issue #96), while repeated Retry clicks reuse it.
+    static let freshReadingInterval: TimeInterval = 270
     /// Ceiling on how old a cached reading may be and still be served at all — shared with
     /// every other usage client, because a week-old Antigravity number was no more useful
     /// than a week-old Claude one.

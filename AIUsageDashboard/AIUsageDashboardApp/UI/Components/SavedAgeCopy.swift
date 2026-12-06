@@ -29,20 +29,29 @@ enum SavedAgeCopy {
         return now.timeIntervalSince(dataAt) > refreshWindow
     }
 
-    /// When the numbers on screen were read. A sync that lands can still carry an older
-    /// reading: a provider that was paused or unreachable serves its cached quota, stamped
-    /// with when it was observed. The oldest such reading wins, so an offline sync never
-    /// passes cached numbers off as fresh.
+    /// When the numbers on screen were read. A sync that lands can still carry older numbers:
+    /// a provider whose sync threw keeps its last snapshot (with that snapshot's own sync
+    /// time), one that was paused or unreachable serves its cached quota, and Claude Code's
+    /// client answers from its own cache between requests. Each keeps the time it was really
+    /// read, and the oldest wins, so an offline sync never passes cached numbers off as fresh.
     static func dataAt(lastSyncedAt: Date?, snapshots: [ProviderSnapshot]) -> Date? {
         let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed]
         let cached = snapshots
             .flatMap { $0.accounts ?? [] }
-            .filter { fallbacks.contains($0.quotaStatus) }
+            .filter { fallbacks.contains($0.quotaStatus) || servesItsOwnCache($0) }
             .flatMap(\.quotaWindows)
             .filter { $0.confidence != .unavailable }
             .compactMap(\.observedAt)
-        guard let oldest = cached.min() else { return lastSyncedAt }
+        let carried = snapshots.filter { $0.authStatus == .error }.compactMap(\.lastSyncedAt)
+        guard let oldest = (cached + carried).min() else { return lastSyncedAt }
         return lastSyncedAt.map { min($0, oldest) } ?? oldest
+    }
+
+    /// Claude Code's quota client answers from a cache younger than its fresh-cache interval
+    /// without asking Anthropic, still `eligible`; the reading keeps its own time.
+    private static func servesItsOwnCache(_ account: ProviderAccountUsage) -> Bool {
+        account.quotaStatus == .eligible
+            && account.quotaWindows.contains { $0.providerID == .claudeCode && $0.confidence == .providerReported }
     }
 
     /// The popover header while its numbers are stale: "Updated 12 min ago".
