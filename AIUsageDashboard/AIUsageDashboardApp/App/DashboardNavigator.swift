@@ -20,6 +20,9 @@ final class DashboardNavigator: ObservableObject {
 
     var canGoBack: Bool { section.isDrillIn }
 
+    /// What ⌘R last asked VoiceOver to say, kept so the self-test can prove the post ran.
+    var lastSyncAnnouncement: String?
+
     func select(_ tab: DashboardTab, viewModel: DashboardViewModel) {
         navigate(to: tab.section, homeTab: tab)
         closeSettings(viewModel)
@@ -106,9 +109,11 @@ struct DashboardCommands: Commands {
                     // Joins a sync already in flight (SyncEngine coalesces), so this
                     // speaks only once that run and the one ⌘R asked for have landed.
                     await viewModel.refresh()
-                    AccessibilityNotification.Announcement(
-                        SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots)
-                    ).post()
+                    let text = SyncAnnouncement.text(
+                        errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots
+                    )
+                    AccessibilityNotification.Announcement(text).post()
+                    DashboardNavigator.shared.lastSyncAnnouncement = text
                 }
             }
             .keyboardShortcut("r", modifiers: .command)

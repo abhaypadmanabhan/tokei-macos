@@ -69,14 +69,6 @@ struct DrawerScaffold<Content: View>: View {
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Close")
-            // ⌘W closes the drawer on its own, as it would a Settings window, before the
-            // File menu's Close takes the whole dashboard (#97). The key window tries view
-            // shortcuts before the main menu.
-            Button("Close \(title)", action: onClose)
-                .keyboardShortcut("w", modifiers: .command)
-                .frame(width: 0, height: 0)
-                .opacity(0)
-                .accessibilityHidden(true)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)
@@ -134,6 +126,16 @@ struct SettingsDrawer: View {
             appearanceSection
             LaunchAtLoginSection()
             versionSection
+        }
+        // ⌘W closes Settings on its own, as it would a Settings window, before the File
+        // menu's Close takes the whole dashboard (#97). Only here: Add agent keeps ⌘W as
+        // Close. In the background so the hidden button takes no room in the header.
+        .background {
+            Button("Close Settings", action: onClose)
+                .keyboardShortcut("w", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
     }
 

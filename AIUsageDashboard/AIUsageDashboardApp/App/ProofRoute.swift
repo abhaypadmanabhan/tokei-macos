@@ -368,9 +368,23 @@ extension ProofRoute {
         func settle() async { try? await Task.sleep(nanoseconds: 600_000_000) }
         let spoken = AppDelegate.shared?.menuBarLabelModel.spokenLabel ?? "(no model)"
         print("INFO status item model says: \(spoken)")
-        let statusText = statusItemAccessibilityText()
-        print("INFO status item exposes: \(statusText)")
-        check("Status item speaks the sentence", statusText.contains(spoken))
+        // The status button itself, as VoiceOver focuses it: its own title, exactly.
+        let button = MenuBarLabel.statusBarButtons().first
+        let statusTitle = button?.accessibilityTitle() ?? button?.cell?.accessibilityLabel()
+        print("INFO status button title: \(statusTitle ?? "(none)")")
+        check("Status button speaks the sentence", statusTitle == spoken && spoken.hasPrefix("Tokei, "))
+        // ⌘R: the sync runs, and VoiceOver is asked to say how it ended.
+        DashboardNavigator.shared.lastSyncAnnouncement = nil
+        check("Sync Now is ⌘R", isCommand(anyMenuItem("Sync Now"), "r"))
+        press("r", keyCode: 15)
+        for _ in 0..<40 where DashboardNavigator.shared.lastSyncAnnouncement == nil { await settle() }
+        let announced = DashboardNavigator.shared.lastSyncAnnouncement
+        print("INFO ⌘R announced: \(announced ?? "(nothing)")")
+        check("⌘R announces when the sync ends", announced == "Sync finished")
+        await settle()
+        let afterSync = button?.accessibilityTitle() ?? button?.cell?.accessibilityLabel()
+        let spokenNow = AppDelegate.shared?.menuBarLabelModel.spokenLabel
+        check("Status button keeps the latest sentence after a sync", afterSync != nil && afterSync == spokenNow)
         check("Settings… is ⌘,", isCommand(anyMenuItem("Settings…"), ","))
         press(",", keyCode: 43)
         await settle()
@@ -383,26 +397,6 @@ extension ProofRoute {
         await settle()
         check("⌘W again closes the dashboard", dashboard?.isVisible == false)
         return failures
-    }
-
-    /// Every label and title the status item's accessibility tree exposes: what VoiceOver
-    /// reads, taken from the real `NSStatusBarButton`, not the formatter.
-    @MainActor
-    private static func statusItemAccessibilityText() -> [String] {
-        var found: [String] = []
-        func walk(_ element: Any, depth: Int) {
-            guard depth < 8, let element = element as? NSAccessibilityProtocol else { return }
-            for text in [element.accessibilityLabel(), element.accessibilityTitle()] {
-                if let text, !text.isEmpty { found.append(text) }
-            }
-            for child in element.accessibilityChildren() ?? [] {
-                walk(child, depth: depth + 1)
-            }
-        }
-        for window in NSApp.windows where String(describing: type(of: window)).contains("StatusBar") {
-            if let view = window.contentView { walk(view, depth: 0) }
-        }
-        return found
     }
 
     /// The first item with this title in any top-level menu (the app menu's title varies).

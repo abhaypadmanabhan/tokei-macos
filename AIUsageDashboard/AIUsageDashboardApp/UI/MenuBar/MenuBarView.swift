@@ -460,6 +460,13 @@ struct MenuBarView: View {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// The footer's Open Tokei: the dashboard as it was left.
+    private func openDashboard() {
+        dismissPopover()
+        openWindow(id: "dashboard-window")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     /// The burn strip's click: the dashboard, on the Burn tab.
     private func openBurn() {
         dismissPopover()
@@ -472,11 +479,7 @@ struct MenuBarView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(action: {
-                dismissPopover()
-                openWindow(id: "dashboard-window")
-                NSApp.activate(ignoringOtherApps: true)
-            }) {
+            Button(action: openDashboard) {
                 Text("Open Tokei")
                     .font(.sans(size: 12.5, weight: .semibold))
                     .foregroundColor(PadzyTheme.ground)
@@ -489,6 +492,11 @@ struct MenuBarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // A plain button leaves Return to the system; the focused button opens on it (#97).
+            .onKeyPress(.return) {
+                openDashboard()
+                return .handled
+            }
 
             Button(action: {
                 dismissPopover()
