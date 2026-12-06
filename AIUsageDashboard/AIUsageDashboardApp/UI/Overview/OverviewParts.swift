@@ -46,6 +46,7 @@ struct OverviewMetricSelector: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isActive ? "selected" : "not selected")
                 .accessibilityAddTraits(isActive ? [.isSelected, .isButton] : .isButton)
             }
             Spacer(minLength: 0)

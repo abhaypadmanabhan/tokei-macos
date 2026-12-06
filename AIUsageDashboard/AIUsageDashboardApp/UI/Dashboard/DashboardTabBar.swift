@@ -72,6 +72,7 @@ struct DashboardTabBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isActive ? "selected" : "not selected")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel("\(tab.accessibilityName) tab")
     }
@@ -89,6 +90,7 @@ struct DashboardTabBar: View {
         .buttonStyle(.plain)
         .keyboardShortcut(",", modifiers: .command)
         .accessibilityLabel("Settings")
+        .accessibilityValue(isSettingsActive ? "open" : "closed")
         .accessibilityAddTraits(isSettingsActive ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -119,6 +121,7 @@ struct TimeRangeSelector: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }

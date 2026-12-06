@@ -420,7 +420,10 @@ private struct PlanCostDrawerRow: View {
             }
         } label: {
             // A pull-down beside the field, symbol only, so the agent's name keeps the room.
-            Image(systemName: "list.bullet")
+            // A titled Label, not a bare Image: the menu button takes its title from it,
+            // where a bare symbol left only "List" (#97).
+            Label("\(displayName) plan presets", systemImage: "list.bullet")
+                .labelStyle(.iconOnly)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(PadzyTheme.ink3)
         }
