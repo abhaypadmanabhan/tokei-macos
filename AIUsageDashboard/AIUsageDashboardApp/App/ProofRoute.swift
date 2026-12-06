@@ -240,6 +240,10 @@ enum ProofRoute {
         case "settings": viewModel.showingSettings = true
         default:
             let parts = route.split(separator: ".")
+            // "setup.claude_code": what a status line's Open setup does.
+            if parts.first == "setup", parts.count == 2, let id = ProviderID(rawValue: String(parts[1])) {
+                return viewModel.openSetup(for: id)
+            }
             if parts.first == "provider", parts.count >= 2, let id = ProviderID(rawValue: String(parts[1])) {
                 navigator.open(id, viewModel: viewModel)
             }
