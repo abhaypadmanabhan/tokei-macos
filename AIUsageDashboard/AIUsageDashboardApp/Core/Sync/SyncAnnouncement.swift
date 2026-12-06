@@ -15,3 +15,32 @@ public enum SyncAnnouncement {
         return "Sync finished. \(names) could not sync"
     }
 }
+
+/// Speaks the end of a keyboard sync once per refresh (#97). The sync engine folds a ⌘R
+/// pressed mid-sync into the run already going, so a second press joins the pending
+/// announcement instead of queueing its own: one refresh, one sentence.
+@MainActor
+public final class SyncAnnouncer {
+    private var pending: Task<Void, Never>?
+
+    public init() {}
+
+    /// Runs `refresh`, then posts `text()` once. While one is pending, returns when it ends.
+    public func refreshAndAnnounce(
+        refresh: @escaping @MainActor () async -> Void,
+        text: @escaping @MainActor () -> String,
+        post: @escaping @MainActor (String) -> Void
+    ) async {
+        if let pending {
+            await pending.value
+            return
+        }
+        let task = Task { @MainActor in
+            await refresh()
+            post(text())
+        }
+        pending = task
+        await task.value
+        pending = nil
+    }
+}

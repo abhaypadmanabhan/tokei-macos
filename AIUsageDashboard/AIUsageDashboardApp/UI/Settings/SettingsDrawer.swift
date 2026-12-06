@@ -235,6 +235,7 @@ struct SettingsDrawer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 
                 if index < MenuBarDisplayMode.allCases.count - 1 {

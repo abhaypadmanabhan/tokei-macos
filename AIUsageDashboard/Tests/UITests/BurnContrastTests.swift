@@ -69,3 +69,19 @@ final class BurnContrastTests: XCTestCase {
         XCTAssertEqual(hits, [], "use BurnTone.caption for text, BurnTone.mark for icons and bars")
     }
 }
+
+// MARK: The menu-bar popover (#97)
+
+extension BurnContrastTests {
+    /// The popover's text sits on the menu panel, where the faint inks measure about 3.6:1 and
+    /// 2.5:1, so an accessibility audit flags them. Its text and cues stop at `ink3` (6.6:1).
+    func testPopoverUsesNoFaintInk() throws {
+        let file = Self.burnDirectory.deletingLastPathComponent().appendingPathComponent("MenuBar/MenuBarView.swift")
+        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+        let hits = lines.indices.filter { index in
+            lines[index].contains("PadzyTheme.ink4") || lines[index].contains("PadzyTheme.ink5")
+        }
+        XCTAssertEqual(hits.map { "MenuBarView.swift:\($0 + 1)" }, [])
+        XCTAssertGreaterThanOrEqual(contrast(PadzyTheme.ink3, on: PadzyTheme.menuPanel), 4.5)
+    }
+}

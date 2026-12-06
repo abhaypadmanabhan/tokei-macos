@@ -177,7 +177,7 @@ struct MenuBarView: View {
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
             Text("tokens today · incl. cache")
                 .font(.sans(size: 13))
-                .foregroundColor(PadzyTheme.ink4)
+                .foregroundColor(PadzyTheme.ink3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -234,7 +234,7 @@ struct MenuBarView: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text("\(QuotaWindowName.owner(of: tightest)) · \(QuotaWindowName.phrase(of: tightest))")
                         .font(.sans(size: 12.5))
-                        .foregroundColor(PadzyTheme.ink4)
+                        .foregroundColor(PadzyTheme.ink3)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                     if let pace = viewModel.tightestAccountPace {
@@ -260,7 +260,7 @@ struct MenuBarView: View {
                 } label: {
                     Text(metric.rawValue)
                         .font(.sans(size: 12, weight: .medium))
-                        .foregroundColor(agentMetric == metric ? PadzyTheme.ink : PadzyTheme.ink4)
+                        .foregroundColor(agentMetric == metric ? PadzyTheme.ink : PadzyTheme.ink3)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 4)
                         .background(
@@ -271,6 +271,7 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show \(metric.rawValue.lowercased())")
+                .accessibilityValue(agentMetric == metric ? "selected" : "not selected")
                 .accessibilityAddTraits(agentMetric == metric ? [.isSelected, .isButton] : .isButton)
             }
             Spacer(minLength: 0)
@@ -290,17 +291,22 @@ struct MenuBarView: View {
             ForEach(displayedAgents, id: \.id) { snapshot in
                 // A button, so Tab stops on each row and Space or Return opens it (#97).
                 Button { openProvider(snapshot.providerID) } label: {
-                    Group {
+                    HStack(spacing: 8) {
                         switch agentMetric {
                         case .tokens: tokenRow(snapshot)
                         case .quota: quotaRow(snapshot)
                         }
+                        // The cue that the row opens something, as in a source list.
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(PadzyTheme.ink3)
+                            .accessibilityHidden(true)
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 7)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ProviderRowButtonStyle())
                 // A plain button leaves Return to the system; a focused row opens on it too.
                 .onKeyPress(.return) {
                     openProvider(snapshot.providerID)
@@ -362,7 +368,7 @@ struct MenuBarView: View {
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))
                 .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink4)
+                .foregroundColor(PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
     }
@@ -504,7 +510,7 @@ struct MenuBarView: View {
             }) {
                 Text("Quit ⌘Q")
                     .font(.sans(size: 12))
-                    .foregroundColor(PadzyTheme.ink4)
+                    .foregroundColor(PadzyTheme.ink3)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -635,4 +641,19 @@ private func popoverVM() -> DashboardViewModel {
     let vm = DashboardViewModel()
     return MenuBarView().environmentObject(vm)
         .environment(BurnBoard(snapshot: .empty(now: Date())))
+}
+
+/// A popover provider row: lit a step on hover and two on press, so it reads as something to
+/// open (#97). Dark UI lifts on hover; the panel is `menuPanel`, so the steps are lighter.
+private struct ProviderRowButtonStyle: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
+                    .fill(configuration.isPressed ? PadzyTheme.border2 : hovering ? PadzyTheme.hairline : Color.clear)
+            )
+            .onHover { hovering = $0 }
+    }
 }

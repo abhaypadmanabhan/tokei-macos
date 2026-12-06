@@ -373,15 +373,7 @@ extension ProofRoute {
         let statusTitle = button?.accessibilityTitle() ?? button?.cell?.accessibilityLabel()
         print("INFO status button title: \(statusTitle ?? "(none)")")
         check("Status button speaks the sentence", statusTitle == spoken && spoken.hasPrefix("Tokei, "))
-        // ⌘R: the sync runs, and VoiceOver is asked to say how it ended.
-        DashboardNavigator.shared.lastSyncAnnouncement = nil
-        check("Sync Now is ⌘R", isCommand(anyMenuItem("Sync Now"), "r"))
-        press("r", keyCode: 15)
-        for _ in 0..<40 where DashboardNavigator.shared.lastSyncAnnouncement == nil { await settle() }
-        let announced = DashboardNavigator.shared.lastSyncAnnouncement
-        print("INFO ⌘R announced: \(announced ?? "(nothing)")")
-        check("⌘R announces when the sync ends", announced == "Sync finished")
-        await settle()
+        failures += await runSyncAnnouncementChecks()
         let afterSync = button?.accessibilityTitle() ?? button?.cell?.accessibilityLabel()
         let spokenNow = AppDelegate.shared?.menuBarLabelModel.spokenLabel
         check("Status button keeps the latest sentence after a sync", afterSync != nil && afterSync == spokenNow)
@@ -390,6 +382,15 @@ extension ProofRoute {
         await settle()
         check("⌘, opens Settings in the front window", viewModel.showingSettings && dashboard?.isVisible == true)
         check("Close is ⌘W", isCommand(anyMenuItem("Close"), "w"))
+        // Typing in a Settings field: ⌘W still closes Settings alone, not the window.
+        let field = dashboard?.contentView.flatMap(firstEditableField(in:))
+        check("A Settings field takes focus", field.map { dashboard?.makeFirstResponder($0) == true } ?? false)
+        press("w", keyCode: 13)
+        await settle()
+        let closedFromField = !viewModel.showingSettings && dashboard?.isVisible == true
+        check("⌘W from a focused field closes Settings alone", closedFromField)
+        press(",", keyCode: 43)
+        await settle()
         press("w", keyCode: 13)
         await settle()
         check("⌘W closes Settings alone", !viewModel.showingSettings && dashboard?.isVisible == true)
@@ -397,6 +398,36 @@ extension ProofRoute {
         await settle()
         check("⌘W again closes the dashboard", dashboard?.isVisible == false)
         return failures
+    }
+
+    /// ⌘R twice in one sync: one refresh, so VoiceOver hears one sentence, not two.
+    @MainActor
+    private static func runSyncAnnouncementChecks() async -> Int {
+        let navigator = DashboardNavigator.shared
+        let before = navigator.syncAnnouncements.count
+        let syncNow = anyMenuItem("Sync Now")
+        let isSyncNow = syncNow?.keyEquivalent == "r" && syncNow?.keyEquivalentModifierMask == .command
+        press("r", keyCode: 15)
+        press("r", keyCode: 15)
+        for _ in 0..<40 where navigator.syncAnnouncements.count == before {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let spoken = Array(navigator.syncAnnouncements.dropFirst(before))
+        print("INFO ⌘R ⌘R announced: \(spoken)")
+        let checks = [
+            ("Sync Now is ⌘R", isSyncNow),
+            ("Two ⌘R presses in one sync announce once", spoken == ["Sync finished"])
+        ]
+        for (name, passed) in checks { print("\(passed ? "PASS" : "FAIL") \(name)") }
+        return checks.filter { !$0.1 }.count
+    }
+
+    /// The first text field a person could type in, depth first.
+    @MainActor
+    private static func firstEditableField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable, !field.isHidden { return field }
+        return view.subviews.lazy.compactMap(firstEditableField(in:)).first
     }
 
     /// The first item with this title in any top-level menu (the app menu's title varies).

@@ -37,3 +37,42 @@ final class SyncAnnouncementTests: XCTestCase {
         XCTAssertEqual(SyncAnnouncement.text(errorMessage: "offline", snapshots: []), "Sync failed")
     }
 }
+
+/// ⌘R pressed again while a sync runs joins it: one refresh, one announcement (#97).
+@MainActor
+final class SyncAnnouncerTests: XCTestCase {
+    func testPressesDuringOneRefreshAnnounceOnce() async {
+        let announcer = SyncAnnouncer()
+        var refreshes = 0
+        var posted: [String] = []
+        let gate = AsyncStream<Void>.makeStream()
+        let refresh: @MainActor () async -> Void = {
+            refreshes += 1
+            for await _ in gate.stream { break }
+        }
+        let press = {
+            Task {
+                await announcer.refreshAndAnnounce(
+                    refresh: refresh, text: { "Sync finished" }, post: { posted.append($0) }
+                )
+            }
+        }
+        let first = press()
+        await Task.yield()
+        let second = press()
+        await Task.yield()
+        gate.continuation.yield()
+        await first.value
+        await second.value
+        XCTAssertEqual(refreshes, 1)
+        XCTAssertEqual(posted, ["Sync finished"])
+    }
+
+    func testALaterPressAnnouncesItsOwnRefresh() async {
+        let announcer = SyncAnnouncer()
+        var posted: [String] = []
+        await announcer.refreshAndAnnounce(refresh: {}, text: { "Sync finished" }, post: { posted.append($0) })
+        await announcer.refreshAndAnnounce(refresh: {}, text: { "Sync failed" }, post: { posted.append($0) })
+        XCTAssertEqual(posted, ["Sync finished", "Sync failed"])
+    }
+}

@@ -20,8 +20,19 @@ final class DashboardNavigator: ObservableObject {
 
     var canGoBack: Bool { section.isDrillIn }
 
-    /// What ⌘R last asked VoiceOver to say, kept so the self-test can prove the post ran.
-    var lastSyncAnnouncement: String?
+    /// Speaks the end of each ⌘R sync once, however many times ⌘R was pressed during it.
+    let syncAnnouncer = SyncAnnouncer()
+    /// Every sentence ⌘R has posted to VoiceOver, in order, so the self-test can count them.
+    private(set) var syncAnnouncements: [String] = []
+
+    /// Posts on the app element at high priority, so VoiceOver reads it over the focus change.
+    func announceSync(_ text: String) {
+        NSAccessibility.post(
+            element: NSApp as Any, notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]
+        )
+        syncAnnouncements.append(text)
+    }
 
     func select(_ tab: DashboardTab, viewModel: DashboardViewModel) {
         navigate(to: tab.section, homeTab: tab)
@@ -105,15 +116,16 @@ struct DashboardCommands: Commands {
             }
             Divider()
             Button("Sync Now") {
+                let navigator = DashboardNavigator.shared
                 Task {
-                    // Joins a sync already in flight (SyncEngine coalesces), so this
-                    // speaks only once that run and the one ⌘R asked for have landed.
-                    await viewModel.refresh()
-                    let text = SyncAnnouncement.text(
-                        errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots
+                    // A press during a running ⌘R sync joins it: one refresh, one sentence.
+                    await navigator.syncAnnouncer.refreshAndAnnounce(
+                        refresh: { await viewModel.refresh() },
+                        text: {
+                            SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots)
+                        },
+                        post: navigator.announceSync
                     )
-                    AccessibilityNotification.Announcement(text).post()
-                    DashboardNavigator.shared.lastSyncAnnouncement = text
                 }
             }
             .keyboardShortcut("r", modifiers: .command)
