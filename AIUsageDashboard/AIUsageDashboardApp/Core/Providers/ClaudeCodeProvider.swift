@@ -354,6 +354,15 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         }
     }
 
+    /// Whether a failed attempt still holds back the next request: until a cooldown's own
+    /// deadline when Claude named one (so the "Paused until" on screen is when it asks again),
+    /// else for the fresh-cache interval.
+    static func holdsRetry(_ failed: (date: Date, error: Error), now: Date) -> Bool {
+        guard now.timeIntervalSince(failed.date) >= 0 else { return false }
+        if let until = quotaRetryAt(for: failed.error) { return now < until }
+        return now.timeIntervalSince(failed.date) < ClaudeUsageClientImpl.freshCacheInterval
+    }
+
     static func quotaRetryAt(for error: Error) -> Date? {
         guard case .cooldownActive(let until)? = error as? ClaudeUsageError else { return nil }
         return until
@@ -379,8 +388,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         var firstFailure: Error?
         for candidate in account.credentialCandidates {
             if let failed = failedQuotaAttempts[candidate],
-               now().timeIntervalSince(failed.date) >= 0,
-               now().timeIntervalSince(failed.date) < ClaudeUsageClientImpl.freshCacheInterval {
+               Self.holdsRetry(failed, now: now()) {
                 if firstFailure == nil { firstFailure = failed.error }
                 continue
             }

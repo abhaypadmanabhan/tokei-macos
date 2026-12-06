@@ -30,8 +30,12 @@ final class OfflineCarryForwardTests: XCTestCase {
 
     func testASyncThatThrewKeepsTheLastNumbersMarkedUnreachable() throws {
         let earlier = Self.now.addingTimeInterval(-1800)
+        // The fixture's `now` is midnight in California: judge "today" in UTC, where both
+        // times fall on one day.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let merged = SyncErrorCarryForward.merge(refreshed: [thrown()], previous: [good(syncedAt: earlier)],
-                                                 now: Self.now)
+                                                 now: Self.now, calendar: utc)
         let cursor = try XCTUnwrap(merged.first)
         XCTAssertEqual(cursor.todayUsage.totalTokens, 1_000_000, "the count keeps its last value")
         XCTAssertEqual(cursor.quotaWindows.count, 1)
@@ -54,7 +58,9 @@ final class OfflineCarryForwardTests: XCTestCase {
     func testTheEngineSavesTheCarriedNumbersForTheNextLaunch() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let provider = GoesOffline(first: good(syncedAt: Self.now))
+        // The engine judges "today" by the real clock, so the first sync is a moment ago.
+        let syncedAt = Date().addingTimeInterval(-1)
+        let provider = GoesOffline(first: good(syncedAt: syncedAt))
         let store = UsageStore(directory: root)
         let engine = SyncEngine(registry: ProviderRegistry(providers: [provider]), store: store,
                                 quotaSeriesStore: QuotaSeriesStore(directory: root),
@@ -65,7 +71,7 @@ final class OfflineCarryForwardTests: XCTestCase {
         XCTAssertEqual(offline.first?.todayUsage.totalTokens, 1_000_000)
         let saved = await UsageStore(directory: root).allSnapshots()
         XCTAssertEqual(saved.first?.todayUsage.totalTokens, 1_000_000)
-        XCTAssertEqual(saved.first?.lastSyncedAt, Self.now)
+        XCTAssertEqual(saved.first?.lastSyncedAt, syncedAt)
     }
 
     // MARK: Rows and the empty lens
@@ -77,11 +83,11 @@ final class OfflineCarryForwardTests: XCTestCase {
     }
 
     func testTheQuotaLensEmptiesWhenNothingHasASource() {
-        XCTAssertTrue(QuotaGap.lensIsEmpty([(gap: .networkOff, needsAction: false),
-                                            (gap: .noSource, needsAction: false)]))
+        XCTAssertTrue(QuotaGap.lensIsEmpty([(gap: .networkOff, hasStatus: false),
+                                            (gap: .noSource, hasStatus: false)]))
         XCTAssertTrue(QuotaGap.lensIsEmpty([]))
-        XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .networkOff, needsAction: false), (gap: nil, needsAction: false)]))
-        XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .noSource, needsAction: true)]), "a failing row stays")
+        XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .networkOff, hasStatus: false), (gap: nil, hasStatus: false)]))
+        XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .noSource, hasStatus: true)]), "a failing row stays")
     }
 
     // MARK: Sign-in
@@ -132,5 +138,105 @@ private actor GoesOffline: UsageProvider {
         guard let snapshot = first else { throw URLError(.notConnectedToInternet) }
         first = nil
         return snapshot
+    }
+}
+
+/// Issue #96 review round 2: quoted profile paths, carried readings marked as replays, a
+/// carried "today" dropped after midnight, paused rows kept, honest data age, Claude's own
+/// cooldown deadline, and the focused setup once a Retry signs in.
+extension OfflineCarryForwardTests {
+    func testAProfilePathIsOneQuotedShellWord() {
+        let home = "/Users/someone"
+        XCTAssertEqual(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/My Claude", home: home),
+                       "Sign in again: run CLAUDE_CONFIG_DIR=~/'My Claude' claude in Terminal "
+                       + "and type /login, then Retry.")
+        XCTAssertEqual(SignInSteps.text(for: .codex, configDirectory: "/tmp/x$(rm -rf ~)'y", home: home),
+                       "Sign in again: run CODEX_HOME='/tmp/x$(rm -rf ~)'\\''y' codex login in Terminal, then Retry.")
+    }
+
+    func testACarriedQuotaIsTheProvidersLastReadingNotALiveOne() throws {
+        let earlier = Self.now.addingTimeInterval(-1800)
+        let merged = SyncErrorCarryForward.merge(refreshed: [thrownSnapshot()], previous: [goodSnapshot(earlier)],
+                                                 now: Self.now)
+        let cursor = try XCTUnwrap(merged.first)
+        XCTAssertEqual(cursor.quotaWindows.map(\.confidence), [.estimated])
+        XCTAssertEqual(cursor.accounts?.first?.quotaWindows.map(\.confidence), [.estimated])
+        XCTAssertEqual(cursor.quotaWindows.first?.observedAt, earlier, "the reading keeps its own time")
+    }
+
+    func testACarriedTodayCountFromBeforeMidnightIsDropped() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let midnight = calendar.startOfDay(for: Self.now)
+        let yesterday = midnight.addingTimeInterval(-600)
+        let afterMidnight = midnight.addingTimeInterval(600)
+        let merged = SyncErrorCarryForward.merge(refreshed: [thrownSnapshot()], previous: [goodSnapshot(yesterday)],
+                                                 now: afterMidnight, calendar: calendar)
+        XCTAssertNil(merged.first?.todayUsage.totalTokens, "yesterday's count is not today's")
+        let sameDay = SyncErrorCarryForward.merge(refreshed: [thrownSnapshot()], previous: [goodSnapshot(midnight)],
+                                                  now: afterMidnight, calendar: calendar)
+        XCTAssertEqual(sameDay.first?.todayUsage.totalTokens, 1_000_000)
+    }
+
+    func testAPausedRowStaysListedAndKeepsTheQuotaLensOpen() {
+        let ranked = ["a", "b", "c", "paused"]
+        XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { $0 == "paused" }, ["a", "b", "paused"])
+        XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .noSource, hasStatus: true)]), "a pause with no gauge stays")
+    }
+
+    func testATargetedSyncKeepsTheUntouchedProvidersAge() {
+        let old = Self.now.addingTimeInterval(-3600)
+        let fresh = goodSnapshot(Self.now)
+        let untouched = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                         todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: old)
+        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [fresh, untouched]), old)
+        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [fresh]), Self.now)
+    }
+
+    func testClaudesNamedCooldownHoldsRetriesOnlyUntilItsDeadline() {
+        let attempted = Self.now
+        let until = attempted.addingTimeInterval(120)
+        let failed: (date: Date, error: Error) = (attempted, ClaudeUsageError.cooldownActive(until: until))
+        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(60)))
+        XCTAssertFalse(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(180)),
+                       "the pause on screen ended, so the next sync asks again")
+        let unnamed: (date: Date, error: Error) = (attempted, ClaudeUsageError.httpStatus(500))
+        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(unnamed, now: attempted.addingTimeInterval(180)))
+    }
+
+    func testTheFocusedSetupSaysSignedInOnceARetryReadsAgain() {
+        let expired = ProviderAccountUsage(id: "a", label: "Claude", quotaWindows: [], todayUsage: .unavailable,
+                                           quotaStatus: .expiredCredentials)
+        let eligible = ProviderAccountUsage(id: "a", label: "Claude", quotaWindows: [], todayUsage: .unavailable,
+                                            quotaStatus: .eligible)
+        func snapshot(_ account: ProviderAccountUsage) -> ProviderSnapshot {
+            ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                             todayUsage: .unavailable, weekUsage: .unavailable, accounts: [account])
+        }
+        let before = SignInSteps.focusedLine(for: .claudeCode, name: "Claude Code", snapshot: snapshot(expired))
+        XCTAssertEqual(before?.needsRetry, true)
+        XCTAssertEqual(before?.text.hasPrefix("Sign in again"), true)
+        let after = SignInSteps.focusedLine(for: .claudeCode, name: "Claude Code", snapshot: snapshot(eligible))
+        XCTAssertEqual(after?.text, "Signed in. Claude Code is reading quota again.")
+        XCTAssertEqual(after?.needsRetry, false)
+    }
+
+    private func goodSnapshot(_ syncedAt: Date) -> ProviderSnapshot {
+        let window = QuotaWindow(providerID: .cursor, type: .monthly, used: 40, limit: 100, remaining: 60,
+                                 resetAt: Self.now.addingTimeInterval(86_400), confidence: .providerReported,
+                                 source: "fixture", observedAt: syncedAt)
+        return ProviderSnapshot(
+            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated, quotaWindows: [window],
+            todayUsage: TokenUsage(inputTokens: 800_000, outputTokens: 200_000, confidence: .exact),
+            weekUsage: .unavailable, lastSyncedAt: syncedAt,
+            accounts: [ProviderAccountUsage(id: "c", label: "Cursor", quotaWindows: [window],
+                                            todayUsage: .unavailable, quotaStatus: .eligible)]
+        )
+    }
+
+    private func thrownSnapshot() -> ProviderSnapshot {
+        ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .error,
+                         todayUsage: .unavailable, weekUsage: .unavailable,
+                         warnings: [ProviderWarning(message: "Sync error: offline", level: .error)])
     }
 }

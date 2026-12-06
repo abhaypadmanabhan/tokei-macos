@@ -55,21 +55,23 @@ final class MenuBarLabelModelTests: XCTestCase {
         XCTAssertEqual(model.todayTotal, 1_500_000)
     }
 
-    /// Issue #96: a failed or stale sync never blanks the menu-bar count; it keeps the last value.
+    /// Issue #96: a sync that threw (offline) never blanks the menu-bar count; the label shows
+    /// the last value, carried forward by the sync, not the empty error snapshot.
     func testCountKeepsItsLastValueThroughAFailedSync() {
         for id in ProviderID.allCases { ProviderVisibility.setHidden(false, for: id) }
         let viewModel = DashboardViewModel()
         let model = MenuBarLabelModel(viewModel: viewModel)
-        viewModel.snapshots = [ProviderSnapshot(
+        let syncedAt = Date().addingTimeInterval(-60)
+        let last = ProviderSnapshot(
             providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
             todayUsage: TokenUsage(inputTokens: 1_200_000, outputTokens: 300_000, confidence: .exact),
-            weekUsage: .unavailable
-        )]
-        viewModel.lastSyncedAt = Date().addingTimeInterval(-3600)
+            weekUsage: .unavailable, lastSyncedAt: syncedAt
+        )
+        viewModel.snapshots = [last]
         settle()
-        viewModel.isLoading = true
-        viewModel.errorMessage = "The Internet connection appears to be offline."
-        viewModel.isLoading = false
+        let thrown = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .error,
+                                      todayUsage: .unavailable, weekUsage: .unavailable)
+        viewModel.snapshots = SyncErrorCarryForward.merge(refreshed: [thrown], previous: [last], now: Date())
         settle()
         XCTAssertEqual(model.todayTotal, 1_500_000)
         XCTAssertFalse(model.todayIsUnknown)

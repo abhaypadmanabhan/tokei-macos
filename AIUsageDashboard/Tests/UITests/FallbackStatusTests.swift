@@ -91,14 +91,15 @@ final class FallbackStatusTests: XCTestCase {
 
     func testQuotaCaptionJudgesTheReadingNotTheRowStatus() {
         let old = Self.now.addingTimeInterval(-1800)
-        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, observedAt: old, now: Self.now,
-                                                     refreshWindow: 300),
-                       "Last reading, 30 min ago")
-        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, observedAt: Self.now, now: Self.now,
-                                                     refreshWindow: 300),
-                       "Estimated from local logs")
-        XCTAssertNil(ConfidenceSource.quotaCaption(.providerReported, observedAt: old, now: Self.now,
-                                                   refreshWindow: 300))
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "Claude Code", observedAt: old,
+                                                     now: Self.now, refreshWindow: 300),
+                       "Last reading from Claude Code, 30 min ago")
+        // A recent cached Anthropic reading names Anthropic's reading, never local logs.
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "Claude Code", observedAt: Self.now,
+                                                     now: Self.now, refreshWindow: 300),
+                       "Last reading from Claude Code")
+        XCTAssertNil(ConfidenceSource.quotaCaption(.providerReported, provider: "Claude Code", observedAt: old,
+                                                   now: Self.now, refreshWindow: 300))
     }
 
     func testSignInStepsNameTheCommand() {

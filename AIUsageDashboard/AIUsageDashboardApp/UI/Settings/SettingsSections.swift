@@ -15,8 +15,9 @@ struct LiveQuotaSettingsSection: View {
     var signInProblem: (OfficialSignIn) -> String? = { _ in nil }
     /// The provider a status line's "Open setup" asked for: its rows carry a quiet outline.
     var focused: ProviderID?
-    /// The failing account's profile directory, so the sign-in step names that profile.
-    var signInDirectory: (ProviderID) -> String? = { _ in nil }
+    /// The provider's latest snapshot, so the focused setup names the failing profile and
+    /// says so once a Retry has signed it back in.
+    var snapshot: (ProviderID) -> ProviderSnapshot? = { _ in nil }
     var onRetry: () -> Void = {}
     let onChange: () -> Void
 
@@ -41,16 +42,19 @@ struct LiveQuotaSettingsSection: View {
                             OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                         }
                         // Arrived from "Sign in again": the step that signs in the failing
-                        // profile, and Retry once it is done.
-                        if focused == id, let steps = SignInSteps.text(for: id, configDirectory: signInDirectory(id)) {
-                            Text(steps)
+                        // profile and Retry, until a Retry reads the provider again.
+                        if focused == id,
+                           let line = SignInSteps.focusedLine(for: id, name: displayName(id), snapshot: snapshot(id)) {
+                            Text(line.text)
                                 .font(.sans(size: 14))
                                 .foregroundColor(PadzyTheme.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .textSelection(.enabled)
-                            Button("Retry", action: onRetry)
-                                .controlSize(.regular)
-                                .accessibilityLabel("Retry \(displayName(id))")
+                            if line.needsRetry {
+                                Button("Retry", action: onRetry)
+                                    .controlSize(.regular)
+                                    .accessibilityLabel("Retry \(displayName(id))")
+                            }
                         }
                     }
                     // Same inset on every group; the one "Open setup" asked for is filled.

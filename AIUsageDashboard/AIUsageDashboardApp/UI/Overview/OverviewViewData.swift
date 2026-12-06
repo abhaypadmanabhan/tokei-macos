@@ -113,8 +113,8 @@ extension OverviewView {
     /// No live reading and nothing to fix anywhere: the lens is one "Add a provider" state.
     var quotaLensIsEmpty: Bool {
         QuotaGap.lensIsEmpty(quotaRows.map { row in
-            if case .gap(let gap) = row.state { return (gap, row.status?.action != nil) }
-            return (nil, row.status?.action != nil)
+            if case .gap(let gap) = row.state { return (gap, row.status != nil) }
+            return (nil, row.status != nil)
         })
     }
 

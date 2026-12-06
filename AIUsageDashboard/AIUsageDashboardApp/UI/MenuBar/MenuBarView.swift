@@ -102,8 +102,8 @@ struct MenuBarView: View {
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
-        // Healthy rows never push a failing one (and its Retry or Open setup) off the list.
-        return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0)?.action != nil }
+        // Healthy rows never push a failing or paused one (and its status line) off the list.
+        return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
     }
 
     // MARK: Freshness and provider status (issue #96)
@@ -113,7 +113,10 @@ struct MenuBarView: View {
     private var dataAt: Date? {
         viewModel.showingSavedSnapshots
             ? viewModel.savedSnapshotsDate
-            : SavedAgeCopy.dataAt(lastSyncedAt: viewModel.lastSyncedAt, snapshots: viewModel.snapshots)
+            : SavedAgeCopy.dataAt(
+                lastSyncedAt: viewModel.lastSyncedAt,
+                snapshots: viewModel.snapshots.filter { !ProviderVisibility.isHidden($0.providerID) }
+            )
     }
 
     private var refreshWindow: TimeInterval {
@@ -365,7 +368,8 @@ struct MenuBarView: View {
                         if let util = tightestUtil(snapshot.providerID) {
                             quotaRow(snapshot)
                             if let caption = ConfidenceSource.quotaCaption(
-                                util.confidence, observedAt: util.observedAt, now: clock, refreshWindow: refreshWindow
+                                util.confidence, provider: snapshot.displayName, observedAt: util.observedAt,
+                                now: clock, refreshWindow: refreshWindow
                             ) {
                                 Text(caption)
                                     .font(.sans(size: 12))

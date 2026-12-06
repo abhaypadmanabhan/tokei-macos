@@ -29,11 +29,13 @@ enum SavedAgeCopy {
         return now.timeIntervalSince(dataAt) > refreshWindow
     }
 
-    /// When the numbers on screen were read. A sync that lands can still carry older numbers:
-    /// a provider whose sync threw keeps its last snapshot (with that snapshot's own sync
-    /// time), one that was paused or unreachable serves its cached quota, and Claude Code's
-    /// client answers from its own cache between requests. Each keeps the time it was really
-    /// read, and the oldest wins, so an offline sync never passes cached numbers off as fresh.
+    /// When the numbers on screen were read. Pass only the providers on screen: a hidden
+    /// provider's old reading must not dim the visible ones. A sync that lands can still carry
+    /// older numbers: a targeted sync (one provider's files changed) leaves the others at their
+    /// own sync time, a provider whose sync threw keeps its last snapshot (with that snapshot's
+    /// own sync time), one that was paused or unreachable serves its cached quota, and Claude
+    /// Code's client answers from its own cache between requests. Each keeps the time it was
+    /// really read, and the oldest wins, so a sync never passes older numbers off as fresh.
     static func dataAt(lastSyncedAt: Date?, snapshots: [ProviderSnapshot]) -> Date? {
         let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed]
         let cached = snapshots
@@ -42,8 +44,8 @@ enum SavedAgeCopy {
             .flatMap(\.quotaWindows)
             .filter { $0.confidence != .unavailable }
             .compactMap(\.observedAt)
-        let carried = snapshots.filter { $0.authStatus == .error }.compactMap(\.lastSyncedAt)
-        guard let oldest = (cached + carried).min() else { return lastSyncedAt }
+        let synced = snapshots.compactMap(\.lastSyncedAt)
+        guard let oldest = (cached + synced).min() else { return lastSyncedAt }
         return lastSyncedAt.map { min($0, oldest) } ?? oldest
     }
 

@@ -150,13 +150,14 @@ enum QuotaGap: Equatable {
         return isSyncing ? .checking : .noReading(reason: reason)
     }
 
-    /// The Quota lens has nothing to show when no row has a live reading or something to fix:
-    /// every row is a provider with no quota source or one whose live quota is switched off
-    /// (also no source until turned on). Then one empty state with "Add a provider" stands in
-    /// for all of them, instead of a list of turned-off rows (issue #96).
-    static func lensIsEmpty(_ rows: [(gap: QuotaGap?, needsAction: Bool)]) -> Bool {
+    /// The Quota lens has nothing to show when no row has a live reading or a status line
+    /// (a failure to fix or a pause to wait out): every row is a provider with no quota source
+    /// or one whose live quota is switched off (also no source until turned on). Then one
+    /// empty state with "Add a provider" stands in for all of them, instead of a list of
+    /// turned-off rows (issue #96).
+    static func lensIsEmpty(_ rows: [(gap: QuotaGap?, hasStatus: Bool)]) -> Bool {
         rows.allSatisfy { row in
-            !row.needsAction && (row.gap == .noSource || row.gap == .networkOff)
+            !row.hasStatus && (row.gap == .noSource || row.gap == .networkOff)
         }
     }
 
@@ -270,17 +271,22 @@ enum ConfidenceSource {
         }
     }
 
-    /// A quota gauge below high confidence, judged from the reading itself: one older than
-    /// the refresh window is the last one the provider gave (kept from Tokei's cache) and
-    /// says how old it is; a current one names where its estimate came from.
+    /// A quota gauge below high confidence. No quota is estimated from local logs: an
+    /// estimated gauge is the provider's own last reading replayed from a cache (a pause, a
+    /// failed request, a sync carried forward), so the caption names the provider and, past
+    /// the refresh window, how old the reading is.
     static func quotaCaption(
-        _ confidence: MetricConfidence, observedAt: Date?, now: Date, refreshWindow: TimeInterval
+        _ confidence: MetricConfidence, provider: String, observedAt: Date?, now: Date, refreshWindow: TimeInterval
     ) -> String? {
-        guard let caption = caption(confidence) else { return nil }
-        if let observedAt, now.timeIntervalSince(observedAt) > refreshWindow {
-            return "Last reading, \(SavedAgeCopy.ago(observedAt, now: now))"
+        switch confidence {
+        case .exact, .providerReported, .localParsed: return nil
+        case .unavailable: return caption(confidence)
+        case .estimated:
+            guard let observedAt, now.timeIntervalSince(observedAt) > refreshWindow else {
+                return "Last reading from \(provider)"
+            }
+            return "Last reading from \(provider), \(SavedAgeCopy.ago(observedAt, now: now))"
         }
-        return caption
     }
 }
 
@@ -297,7 +303,8 @@ enum SignInSteps {
             guard let configDirectory, !configDirectory.isEmpty,
                   configDirectory != (home as NSString).appendingPathComponent(defaultName) else { return nil }
             return configDirectory.hasPrefix(home + "/")
-                ? "~" + configDirectory.dropFirst(home.count) : configDirectory
+                ? "~/" + shellQuoted(String(configDirectory.dropFirst(home.count + 1)))
+                : shellQuoted(configDirectory)
         }
         switch providerID {
         case .claudeCode:
@@ -313,6 +320,33 @@ enum SignInSteps {
         }
     }
 
+    /// A path as one shell word: plain when every character is safe to type bare, else in
+    /// single quotes, so a space or `$(…)` in a profile name cannot change what runs.
+    static func shellQuoted(_ path: String) -> String {
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-+,:@")
+        guard !path.isEmpty, path.unicodeScalars.allSatisfy(safe.contains) else {
+            return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        }
+        return path
+    }
+
+    /// What the setup Settings opened at says (issue #96): the sign-in step and a Retry while
+    /// the provider's sign-in is still expired (or not re-read yet), a plain "signed in" line
+    /// once a Retry has read it again.
+    static func focusedLine(
+        for providerID: ProviderID, name: String, snapshot: ProviderSnapshot?, home: String = NSHomeDirectory()
+    ) -> (text: String, needsRetry: Bool)? {
+        let accounts = snapshot?.accounts ?? []
+        let expired = accounts.contains { $0.quotaStatus == .expiredCredentials }
+        if !expired, accounts.contains(where: { $0.quotaStatus == .eligible }) {
+            return ("Signed in. \(name) is reading quota again.", false)
+        }
+        guard let steps = text(for: providerID, configDirectory: failingDirectory(in: snapshot), home: home) else {
+            return nil
+        }
+        return (steps, true)
+    }
+
     /// The profile of the provider's first account whose sign-in expired.
     static func failingDirectory(in snapshot: ProviderSnapshot?) -> String? {
         snapshot?.accounts?.first { $0.quotaStatus == .expiredCredentials }?.configDirectories.first
@@ -320,12 +354,12 @@ enum SignInSteps {
 }
 
 /// A short list of provider rows that must not hide a failure (issue #96): the top `limit`
-/// rows by rank, except that every row needing the person (a Retry or Open setup) stays,
-/// and healthy rows give way to it. Rank order is kept.
+/// rows by rank, except that every row with a status line (a Retry, an Open setup, or a
+/// "Paused until" with no button) stays, and healthy rows give way to it. Rank order is kept.
 enum StatusRows {
-    static func keepingFailures<Row>(_ ranked: [Row], limit: Int, needsAction: (Row) -> Bool) -> [Row] {
-        let failing = ranked.indices.filter { needsAction(ranked[$0]) }
-        let healthy = ranked.indices.filter { !needsAction(ranked[$0]) }.prefix(max(0, limit - failing.count))
+    static func keepingFailures<Row>(_ ranked: [Row], limit: Int, hasStatus: (Row) -> Bool) -> [Row] {
+        let failing = ranked.indices.filter { hasStatus(ranked[$0]) }
+        let healthy = ranked.indices.filter { !hasStatus(ranked[$0]) }.prefix(max(0, limit - failing.count))
         return Set(failing).union(healthy).sorted().map { ranked[$0] }
     }
 }

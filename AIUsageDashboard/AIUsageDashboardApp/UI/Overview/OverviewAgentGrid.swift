@@ -153,11 +153,11 @@ struct AgentGridCell: View {
                     .lineLimit(1)
             }
             if let caption = model.confidenceCaption {
+                // Wraps rather than cutting off the source on a narrow tile.
                 Text(caption)
                     .font(.sans(size: 12))
                     .foregroundColor(PadzyTheme.ink3)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

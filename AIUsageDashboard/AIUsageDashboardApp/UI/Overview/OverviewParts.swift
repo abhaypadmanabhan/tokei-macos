@@ -179,7 +179,7 @@ struct AgentQuotaBars: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let caption = ConfidenceSource.quotaCaption(
-                util.confidence, observedAt: util.observedAt, now: Date(),
+                util.confidence, provider: row.name, observedAt: util.observedAt, now: Date(),
                 refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
             ) {
                 Text(caption)
