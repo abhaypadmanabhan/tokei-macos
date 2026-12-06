@@ -128,6 +128,8 @@ struct SettingsDrawer: View {
                 displayName: displayName,
                 signInProblem: signInProblem,
                 focused: viewModel.settingsFocus,
+                signInDirectory: { SignInSteps.failingDirectory(in: viewModel.snapshot(for: $0)) },
+                onRetry: { Task { await viewModel.refresh() } },
                 onChange: { Task { await viewModel.refresh(afterSettingsChange: true) } }
             )
             QuotaAlertsSection(

@@ -15,6 +15,9 @@ struct LiveQuotaSettingsSection: View {
     var signInProblem: (OfficialSignIn) -> String? = { _ in nil }
     /// The provider a status line's "Open setup" asked for: its rows carry a quiet outline.
     var focused: ProviderID?
+    /// The failing account's profile directory, so the sign-in step names that profile.
+    var signInDirectory: (ProviderID) -> String? = { _ in nil }
+    var onRetry: () -> Void = {}
     let onChange: () -> Void
 
     /// The scroll id of a provider's rows, for `DrawerScaffold.scrollTarget`.
@@ -27,7 +30,8 @@ struct LiveQuotaSettingsSection: View {
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink5)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: PadzySpace.s) {
+            // Rows of one provider sit closer together than the providers do.
+            VStack(spacing: PadzySpace.l) {
                 ForEach(providers, id: \.self) { id in
                     VStack(alignment: .leading, spacing: PadzySpace.s) {
                         if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
@@ -36,19 +40,24 @@ struct LiveQuotaSettingsSection: View {
                         if let signIn = OfficialSignIn(providerID: id) {
                             OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                         }
-                        // Arrived from "Sign in again": the step that signs in, not only a switch.
-                        if focused == id, let steps = SignInSteps.text(for: id) {
+                        // Arrived from "Sign in again": the step that signs in the failing
+                        // profile, and Retry once it is done.
+                        if focused == id, let steps = SignInSteps.text(for: id, configDirectory: signInDirectory(id)) {
                             Text(steps)
                                 .font(.sans(size: 14))
                                 .foregroundColor(PadzyTheme.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .textSelection(.enabled)
+                            Button("Retry", action: onRetry)
+                                .controlSize(.regular)
+                                .accessibilityLabel("Retry \(displayName(id))")
                         }
                     }
-                    .padding(focused == id ? PadzySpace.s : 0)
-                    .overlay(
+                    // Same inset on every group; the one "Open setup" asked for is filled.
+                    .padding(PadzySpace.s)
+                    .background(
                         RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
-                            .stroke(focused == id ? PadzyTheme.border2 : Color.clear, lineWidth: 1)
+                            .fill(focused == id ? PadzyTheme.hairline : Color.clear)
                     )
                     .id(Self.rowID(id))
                 }

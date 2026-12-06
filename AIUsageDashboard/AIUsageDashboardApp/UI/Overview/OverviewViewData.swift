@@ -59,7 +59,7 @@ extension OverviewView {
                 substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
                 substatColor: PadzyTheme.ink4,
                 isEstimated: today?.confidence == .estimated,
-                confidenceCaption: today.flatMap { ConfidenceSource.caption($0.confidence) },
+                confidenceCaption: ConfidenceSource.todayCaption(today),
                 hasHeadroom: id == headroom
             )
         }
@@ -108,6 +108,14 @@ extension OverviewView {
                 if lhs.sortRank != rhs.sortRank { return lhs.sortRank < rhs.sortRank }
                 return lhs.usedPercent > rhs.usedPercent
             }
+    }
+
+    /// No live reading and nothing to fix anywhere: the lens is one "Add a provider" state.
+    var quotaLensIsEmpty: Bool {
+        QuotaGap.lensIsEmpty(quotaRows.map { row in
+            if case .gap(let gap) = row.state { return (gap, row.status?.action != nil) }
+            return (nil, row.status?.action != nil)
+        })
     }
 
     /// Visible providers with no live quota connector (local logs only), in `ProviderID` order.

@@ -69,10 +69,12 @@ final class FallbackStatusTests: XCTestCase {
         XCTAssertEqual(SavedAgeCopy.updatedLine(dataAt: dataAt, now: Self.now), "Updated 30 min ago")
     }
 
-    func testAnEligibleReadingDoesNotAgeTheData() {
-        let snapshot = claude(status: .eligible, windows: [window(observedAt: Self.now.addingTimeInterval(-240),
-                                                                   confidence: .providerReported)])
-        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [snapshot]), Self.now)
+    func testAClaudeCacheHitKeepsItsOwnAge() {
+        let observed = Self.now.addingTimeInterval(-420)
+        let snapshot = claude(status: .eligible, windows: [window(observedAt: observed, confidence: .providerReported)])
+        let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [snapshot])
+        XCTAssertEqual(dataAt, observed, "a 7-minute-old cached reading does not take the sync's time")
+        XCTAssertTrue(SavedAgeCopy.isStale(dataAt: dataAt, now: Self.now, refreshWindow: 300))
     }
 
     // MARK: Status lines and captions
@@ -87,11 +89,16 @@ final class FallbackStatusTests: XCTestCase {
         XCTAssertNil(ProviderStatusLine.line(for: fine))
     }
 
-    func testCachedQuotaNamesItsSource() {
-        let paused = ProviderStatusLine(text: "Paused until 3:40 PM", action: nil)
-        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, status: paused), "From the last saved reading")
-        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, status: nil), "Estimated from local logs")
-        XCTAssertNil(ConfidenceSource.quotaCaption(.providerReported, status: paused))
+    func testQuotaCaptionJudgesTheReadingNotTheRowStatus() {
+        let old = Self.now.addingTimeInterval(-1800)
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, observedAt: old, now: Self.now,
+                                                     refreshWindow: 300),
+                       "Last reading, 30 min ago")
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, observedAt: Self.now, now: Self.now,
+                                                     refreshWindow: 300),
+                       "Estimated from local logs")
+        XCTAssertNil(ConfidenceSource.quotaCaption(.providerReported, observedAt: old, now: Self.now,
+                                                   refreshWindow: 300))
     }
 
     func testSignInStepsNameTheCommand() {

@@ -91,18 +91,19 @@ struct MenuBarView: View {
     /// Three agents for the mini-list, ranked by whichever metric is showing:
     /// today's tokens, or how full their tightest quota is.
     private var displayedAgents: [ProviderSnapshot] {
+        let ranked: [ProviderSnapshot]
         switch agentMetric {
         case .tokens:
-            return Array(rowSnapshots
+            ranked = rowSnapshots
                 .sorted { ($0.todayUsage.totalTokens ?? 0) > ($1.todayUsage.totalTokens ?? 0) }
-                .prefix(3))
         case .quota:
             // A provider that cannot be read stays listed by its status line, after the gauges.
-            return Array(rowSnapshots
+            ranked = rowSnapshots
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
-                .prefix(3))
         }
+        // Healthy rows never push a failing one (and its Retry or Open setup) off the list.
+        return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0)?.action != nil }
     }
 
     // MARK: Freshness and provider status (issue #96)
@@ -154,6 +155,12 @@ struct MenuBarView: View {
                 stateSection {
                     SurfaceStateView(kind: .loading(message: "Syncing"), compact: true)
                 }
+                footer
+            } else if activeSnapshots.isEmpty && !rowSnapshots.isEmpty {
+                // Nothing usable, but a provider is failing: name it with its fix, not
+                // "No active agents".
+                failingRows
+                HairlineDivider()
                 footer
             } else if activeSnapshots.isEmpty {
                 stateSection {
@@ -358,7 +365,7 @@ struct MenuBarView: View {
                         if let util = tightestUtil(snapshot.providerID) {
                             quotaRow(snapshot)
                             if let caption = ConfidenceSource.quotaCaption(
-                                util.confidence, status: statusLine(for: snapshot)
+                                util.confidence, observedAt: util.observedAt, now: clock, refreshWindow: refreshWindow
                             ) {
                                 Text(caption)
                                     .font(.sans(size: 12))
@@ -369,6 +376,23 @@ struct MenuBarView: View {
                             nameOnlyRow(snapshot)
                         }
                     }
+                    if let status = statusLine(for: snapshot) {
+                        statusRow(status, provider: snapshot)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+            }
+        }
+        .padding(8)
+    }
+
+    /// Every visible provider that has no usable numbers yet carries a status line.
+    private var failingRows: some View {
+        VStack(spacing: 0) {
+            ForEach(rowSnapshots, id: \.id) { snapshot in
+                VStack(alignment: .leading, spacing: 4) {
+                    nameOnlyRow(snapshot)
                     if let status = statusLine(for: snapshot) {
                         statusRow(status, provider: snapshot)
                     }

@@ -150,6 +150,16 @@ enum QuotaGap: Equatable {
         return isSyncing ? .checking : .noReading(reason: reason)
     }
 
+    /// The Quota lens has nothing to show when no row has a live reading or something to fix:
+    /// every row is a provider with no quota source or one whose live quota is switched off
+    /// (also no source until turned on). Then one empty state with "Add a provider" stands in
+    /// for all of them, instead of a list of turned-off rows (issue #96).
+    static func lensIsEmpty(_ rows: [(gap: QuotaGap?, needsAction: Bool)]) -> Bool {
+        rows.allSatisfy { row in
+            !row.needsAction && (row.gap == .noSource || row.gap == .networkOff)
+        }
+    }
+
     /// Every account says the provider gave it no quota source (Claude with no usage
     /// credentials): the provider joins the "no live quota source" line, not a pending row.
     static func reportsNoSource(_ snapshot: ProviderSnapshot?) -> Bool {
@@ -250,23 +260,72 @@ enum ConfidenceSource {
         }
     }
 
-    /// A quota gauge below high confidence. A reading the provider could not refresh (its row
-    /// says paused or unreachable) is the last one it reported, kept from Tokei's cache.
-    static func quotaCaption(_ confidence: MetricConfidence, status: ProviderStatusLine?) -> String? {
-        guard caption(confidence) != nil else { return nil }
-        return status == nil ? caption(confidence) : "From the last saved reading"
+    /// The "today" figure under a tile whose headline is the selected range's total: the
+    /// caption says it is today's count that is estimated, not the range's.
+    static func todayCaption(_ usage: TokenUsage?) -> String? {
+        guard let usage, usage.totalTokens != nil else { return nil }
+        switch usage.confidence {
+        case .exact, .providerReported, .localParsed, .unavailable: return nil
+        case .estimated: return "Today's count estimated from local logs"
+        }
+    }
+
+    /// A quota gauge below high confidence, judged from the reading itself: one older than
+    /// the refresh window is the last one the provider gave (kept from Tokei's cache) and
+    /// says how old it is; a current one names where its estimate came from.
+    static func quotaCaption(
+        _ confidence: MetricConfidence, observedAt: Date?, now: Date, refreshWindow: TimeInterval
+    ) -> String? {
+        guard let caption = caption(confidence) else { return nil }
+        if let observedAt, now.timeIntervalSince(observedAt) > refreshWindow {
+            return "Last reading, \(SavedAgeCopy.ago(observedAt, now: now))"
+        }
+        return caption
     }
 }
 
 /// What to do when a provider's sign-in has expired (issue #96): the step that signs in again,
 /// named where "Sign in again" › Open setup lands. `nil` when Tokei has no sign-in to point at.
+/// `configDirectory` is the failing account's own profile: a profile other than the default
+/// one is named in the command, so the step signs in the account that failed.
 enum SignInSteps {
-    static func text(for providerID: ProviderID) -> String? {
+    static func text(
+        for providerID: ProviderID, configDirectory: String? = nil, home: String = NSHomeDirectory()
+    ) -> String? {
+        // The failing profile as typed in Terminal, `nil` for the default one.
+        let profile = { (defaultName: String) -> String? in
+            guard let configDirectory, !configDirectory.isEmpty,
+                  configDirectory != (home as NSString).appendingPathComponent(defaultName) else { return nil }
+            return configDirectory.hasPrefix(home + "/")
+                ? "~" + configDirectory.dropFirst(home.count) : configDirectory
+        }
         switch providerID {
-        case .claudeCode: return "Sign in again: run claude in Terminal and type /login, then Retry."
-        case .codex: return "Sign in again: run codex login in Terminal, then Retry."
+        case .claudeCode:
+            guard let dir = profile(".claude") else {
+                return "Sign in again: run claude in Terminal and type /login, then Retry."
+            }
+            return "Sign in again: run CLAUDE_CONFIG_DIR=\(dir) claude in Terminal and type /login, then Retry."
+        case .codex:
+            guard let dir = profile(".codex") else { return "Sign in again: run codex login in Terminal, then Retry." }
+            return "Sign in again: run CODEX_HOME=\(dir) codex login in Terminal, then Retry."
         case .gemini: return "Sign in again: run gemini in Terminal and choose Login with Google, then Retry."
         default: return nil
         }
+    }
+
+    /// The profile of the provider's first account whose sign-in expired.
+    static func failingDirectory(in snapshot: ProviderSnapshot?) -> String? {
+        snapshot?.accounts?.first { $0.quotaStatus == .expiredCredentials }?.configDirectories.first
+    }
+}
+
+/// A short list of provider rows that must not hide a failure (issue #96): the top `limit`
+/// rows by rank, except that every row needing the person (a Retry or Open setup) stays,
+/// and healthy rows give way to it. Rank order is kept.
+enum StatusRows {
+    static func keepingFailures<Row>(_ ranked: [Row], limit: Int, needsAction: (Row) -> Bool) -> [Row] {
+        let failing = ranked.indices.filter { needsAction(ranked[$0]) }
+        let healthy = ranked.indices.filter { !needsAction(ranked[$0]) }.prefix(max(0, limit - failing.count))
+        return Set(failing).union(healthy).sorted().map { ranked[$0] }
     }
 }

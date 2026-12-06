@@ -76,7 +76,7 @@ struct OverviewView: View {
 
                 // With no quota source anywhere the empty state is the whole lens: no route
                 // card and its own empty message under it.
-                if metric == .quota && quotaRows.isEmpty {
+                if metric == .quota && quotaLensIsEmpty {
                     quotaEmptyState
                 } else {
                     VStack(alignment: .leading, spacing: PadzySpace.l) {
