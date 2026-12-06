@@ -60,6 +60,8 @@ final class TargetedRefreshTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let claudeRoot = root.appendingPathComponent(".claude/projects")
         let codexRoot = root.appendingPathComponent(".codex/sessions")
+        let claudeEvent = FileWatcher.Event(path: claudeRoot.path)
+        let codexEvent = FileWatcher.Event(path: codexRoot.path)
         let claude = CountingRefreshProvider(.claudeCode)
         let codex = CountingRefreshProvider(.codex)
         let clock = RefreshClock()
@@ -70,33 +72,35 @@ final class TargetedRefreshTests: XCTestCase {
             sleep: { try await clock.sleep($0) }, now: { clock.now() }
         )
         await engine.visibilityChanged(false)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
-        await engine.handleFileEvent(.init(path: codexRoot.path))
+        await engine.handleFileEvent(claudeEvent)
+        await engine.handleFileEvent(codexEvent)
         await claude.hold()
         clock.advance(to: 15)
-        let first = Task { await engine.handleFileEvent(.init(path: claudeRoot.path)) }
+        let first = Task { await engine.handleFileEvent(claudeEvent) }
         await eventually { await claude.calls == 2 }
+
         clock.advance(to: 16)
-        let second = Task { await engine.handleFileEvent(.init(path: codexRoot.path)) }
-        for _ in 0..<20 { await Task.yield() }
-        clock.advance(to: 17)
-        await engine.handleFileEvent(.init(path: claudeRoot.path))
+        await engine.handleFileEvent(claudeEvent)
         await eventually { clock.hasDeadline(30) }
+        // Codex cancels the sleeper on entry, then joins the refresh still held by Claude.
+        let second = Task { await engine.handleFileEvent(codexEvent) }
+        await eventually { clock.deadlines.isEmpty }
+
+        // Both drains are suspended. Register a deadline for them to replace when they return.
+        await engine.handleFileEvent(claudeEvent)
+        await eventually { clock.hasDeadline(30) }
+        let originalDeadlines = clock.deadlines
+
         await claude.release()
         await first.value
         await second.value
-        for _ in 0..<100 { await Task.yield() }
-        XCTAssertEqual(clock.waitCount, 1, "reentrant drains must cancel replaced deadlines")
+        let codexCalls = await codex.calls
+        XCTAssertEqual(codexCalls, 2, "the overlapping drain must refresh Codex")
+        await eventually { clock.deadlines.keys.contains { originalDeadlines[$0] == nil } }
+        XCTAssertEqual(Array(clock.deadlines.values), [30], "reentrant drains must cancel replaced deadlines")
         await engine.stopAutoSync()
+        XCTAssertTrue(clock.deadlines.isEmpty, "stopping sync must cancel the remaining deadline")
         clock.advance(to: 100)
-    }
-
-    private func eventually(_ check: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<500 {
-            if await check() { return }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        XCTFail("Missing refresh checkpoint", file: file, line: line)
     }
 
     func testClaudeFileEventDoesNotRefreshCodex() async throws {
@@ -262,6 +266,16 @@ final class TargetedRefreshTests: XCTestCase {
     }
 }
 
+private extension TargetedRefreshTests {
+    func eventually(_ check: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<500 {
+            if await check() { return }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTFail("Missing refresh checkpoint", file: file, line: line)
+    }
+}
+
 private actor CountingRefreshProvider: UsageProvider {
     nonisolated let id: ProviderID
     nonisolated let displayName = "Fixture"
@@ -291,7 +305,7 @@ private final class RefreshClock: @unchecked Sendable {
     private let lock = NSLock()
     private var instant: TimeInterval = 0
     private var waits: [UUID: (TimeInterval, CheckedContinuation<Void, Error>)] = [:]
-    var waitCount: Int { lock.withLock { waits.count } }
+    var deadlines: [UUID: TimeInterval] { lock.withLock { waits.mapValues { $0.0 } } }
     func now() -> Date { lock.withLock { Date(timeIntervalSince1970: instant) } }
     func hasDeadline(_ deadline: TimeInterval) -> Bool { lock.withLock { waits.values.contains { $0.0 == deadline } } }
     func sleep(_ interval: TimeInterval) async throws {
