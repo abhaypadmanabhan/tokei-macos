@@ -138,14 +138,23 @@ enum QuotaGap: Equatable {
         _ providerID: ProviderID,
         isEnabled: (String) -> Bool,
         isSyncing: Bool,
-        reason: String?
+        reason: String?,
+        reportsNoSource: Bool = false
     ) -> QuotaGap {
         guard let key = ProviderMetadata.liveQuotaEnabledKey(for: providerID) else { return .noSource }
         if !isEnabled(key) { return .networkOff }
+        if reportsNoSource { return .noSource }
         // Codex reads local logs when its optional quota probe has nothing; that is not a
         // pending reading, so it joins the no-source line.
         guard ProviderMetadata.showsPendingQuota(for: providerID) else { return .noSource }
         return isSyncing ? .checking : .noReading(reason: reason)
+    }
+
+    /// Every account says the provider gave it no quota source (Claude with no usage
+    /// credentials): the provider joins the "no live quota source" line, not a pending row.
+    static func reportsNoSource(_ snapshot: ProviderSnapshot?) -> Bool {
+        let statuses = (snapshot?.accounts ?? []).map(\.quotaStatus)
+        return !statuses.isEmpty && statuses.allSatisfy { $0 == .noQuotaSource }
     }
 
     /// The provider's own account status, in words, when it says why there is no reading.
@@ -214,12 +223,15 @@ struct ProviderStatusLine: Equatable {
     }
 
     /// The row's line from its accounts. A pause names the provider's own deadline (the
-    /// latest among paused accounts), never a guess from the app's sync clock.
+    /// latest among paused accounts), never a guess from the app's sync clock. A provider
+    /// with no accounts whose whole sync threw (`authStatus == .error`) could not be reached.
     static func line(for snapshot: ProviderSnapshot?, now: Date = Date()) -> ProviderStatusLine? {
         guard let snapshot else { return nil }
         let accounts = snapshot.accounts ?? []
+        var statuses = accounts.map(\.quotaStatus)
+        if accounts.isEmpty, snapshot.authStatus == .error { statuses = [.requestFailed] }
         return line(
-            statuses: accounts.map(\.quotaStatus),
+            statuses: statuses,
             provider: snapshot.displayName,
             retryAt: accounts.filter { $0.quotaStatus == .cooldown }.compactMap(\.quotaRetryAt).max(),
             now: now
@@ -235,6 +247,26 @@ enum ConfidenceSource {
         case .exact, .providerReported, .localParsed: return nil
         case .estimated: return "Estimated from local logs"
         case .unavailable: return "No reading from the provider"
+        }
+    }
+
+    /// A quota gauge below high confidence. A reading the provider could not refresh (its row
+    /// says paused or unreachable) is the last one it reported, kept from Tokei's cache.
+    static func quotaCaption(_ confidence: MetricConfidence, status: ProviderStatusLine?) -> String? {
+        guard caption(confidence) != nil else { return nil }
+        return status == nil ? caption(confidence) : "From the last saved reading"
+    }
+}
+
+/// What to do when a provider's sign-in has expired (issue #96): the step that signs in again,
+/// named where "Sign in again" › Open setup lands. `nil` when Tokei has no sign-in to point at.
+enum SignInSteps {
+    static func text(for providerID: ProviderID) -> String? {
+        switch providerID {
+        case .claudeCode: return "Sign in again: run claude in Terminal and type /login, then Retry."
+        case .codex: return "Sign in again: run codex login in Terminal, then Retry."
+        case .gemini: return "Sign in again: run gemini in Terminal and choose Login with Google, then Retry."
+        default: return nil
         }
     }
 }

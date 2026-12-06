@@ -47,6 +47,17 @@ struct MenuBarView: View {
         }
     }
 
+    /// `activeSnapshots` plus visible providers that returned nothing usable but carry a status
+    /// line (a sync that threw, an expired sign-in): the rows keep a failing provider named.
+    private var rowSnapshots: [ProviderSnapshot] {
+        ProviderID.allCases.compactMap { providerID -> ProviderSnapshot? in
+            guard !ProviderVisibility.isHidden(providerID),
+                  let snapshot = viewModel.snapshot(for: providerID),
+                  viewModel.isAvailable(providerID) || statusLine(for: snapshot) != nil else { return nil }
+            return snapshot
+        }
+    }
+
     /// Plan-value scorecard over the visible providers (same engine as the Value
     /// tab). Reads plan costs from `.standard` like every other surface.
     private var scorecard: MaxxerScorecard {
@@ -82,12 +93,12 @@ struct MenuBarView: View {
     private var displayedAgents: [ProviderSnapshot] {
         switch agentMetric {
         case .tokens:
-            return Array(activeSnapshots
+            return Array(rowSnapshots
                 .sorted { ($0.todayUsage.totalTokens ?? 0) > ($1.todayUsage.totalTokens ?? 0) }
                 .prefix(3))
         case .quota:
             // A provider that cannot be read stays listed by its status line, after the gauges.
-            return Array(activeSnapshots
+            return Array(rowSnapshots
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
                 .prefix(3))
@@ -99,7 +110,9 @@ struct MenuBarView: View {
     /// When the numbers on screen were read: the saved snapshot's time before the first live
     /// sync, else the last sync.
     private var dataAt: Date? {
-        viewModel.showingSavedSnapshots ? viewModel.savedSnapshotsDate : viewModel.lastSyncedAt
+        viewModel.showingSavedSnapshots
+            ? viewModel.savedSnapshotsDate
+            : SavedAgeCopy.dataAt(lastSyncedAt: viewModel.lastSyncedAt, snapshots: viewModel.snapshots)
     }
 
     private var refreshWindow: TimeInterval {
@@ -342,8 +355,16 @@ struct MenuBarView: View {
                                 .padding(.leading, 27)
                         }
                     case .quota:
-                        if tightestUtil(snapshot.providerID) != nil {
+                        if let util = tightestUtil(snapshot.providerID) {
                             quotaRow(snapshot)
+                            if let caption = ConfidenceSource.quotaCaption(
+                                util.confidence, status: statusLine(for: snapshot)
+                            ) {
+                                Text(caption)
+                                    .font(.sans(size: 12))
+                                    .foregroundColor(PadzyTheme.ink3)
+                                    .padding(.leading, 28)
+                            }
                         } else {
                             nameOnlyRow(snapshot)
                         }
@@ -406,10 +427,11 @@ struct MenuBarView: View {
             )
             .frame(maxWidth: .infinity)
             PaceMark(pace: pace)
+            // ink3, not ink4: the countdown is a number and stays readable (4.5:1) when stale.
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))
                 .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink4)
+                .foregroundColor(isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)

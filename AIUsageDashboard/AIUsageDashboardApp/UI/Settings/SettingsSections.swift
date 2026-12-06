@@ -36,6 +36,14 @@ struct LiveQuotaSettingsSection: View {
                         if let signIn = OfficialSignIn(providerID: id) {
                             OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                         }
+                        // Arrived from "Sign in again": the step that signs in, not only a switch.
+                        if focused == id, let steps = SignInSteps.text(for: id) {
+                            Text(steps)
+                                .font(.sans(size: 14))
+                                .foregroundColor(PadzyTheme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
                     }
                     .padding(focused == id ? PadzySpace.s : 0)
                     .overlay(

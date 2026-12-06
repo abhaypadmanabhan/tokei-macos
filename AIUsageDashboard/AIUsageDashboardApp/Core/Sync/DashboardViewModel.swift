@@ -45,6 +45,8 @@ public final class DashboardViewModel: ObservableObject {
     let burnPricing: @Sendable () -> PricingEngine
     let notifyBurn: @Sendable (BurnSnapshot, Calendar) async -> Void
     var burnTask: Task<Void, Never>?
+    /// A settings change arrived during a sync; `refresh` runs once more when it ends.
+    private var refreshQueued = false
     var burnGeneration = 0
 
     public init(
@@ -82,13 +84,21 @@ public final class DashboardViewModel: ObservableObject {
         showingSettings = true
     }
 
-    public func refresh() async {
-        // One sync at a time: a second Retry click while one runs does not start another.
-        guard !isLoading else { return }
+    /// One sync at a time: a second Retry click while one runs does not start another. A
+    /// settings change (`afterSettingsChange`) is different: the running sync may have read
+    /// the old setting (a live-quota switch just turned off), so one more sync follows it.
+    public func refresh(afterSettingsChange: Bool = false) async {
+        guard !isLoading else {
+            if afterSettingsChange { refreshQueued = true }
+            return
+        }
         isLoading = true
         errorMessage = nil
-        let live = await syncEngine.refreshFromUser()
-        await applyLive(live)
+        repeat {
+            refreshQueued = false
+            let live = await syncEngine.refreshFromUser()
+            await applyLive(live)
+        } while refreshQueued
         isLoading = false
     }
 

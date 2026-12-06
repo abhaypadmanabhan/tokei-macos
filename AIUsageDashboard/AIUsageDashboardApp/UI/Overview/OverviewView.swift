@@ -74,6 +74,8 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: PadzySpace.xl) {
                 OverviewMetricSelector(metric: $metric)
 
+                // With no quota source anywhere the empty state is the whole lens: no route
+                // card and its own empty message under it.
                 if metric == .quota && quotaRows.isEmpty {
                     quotaEmptyState
                 } else {
@@ -82,9 +84,8 @@ struct OverviewView: View {
                         mainChart(trendHeight: trendHeight(viewportHeight))
                     }
                     .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                    routeSection
                 }
-
-                routeSection
 
                 switch metric {
                 case .usage: agentsSection(agentModels)

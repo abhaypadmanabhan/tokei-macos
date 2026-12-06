@@ -178,6 +178,12 @@ struct AgentQuotaBars: View {
                 PaceLine(pace: pace, resetAt: row.resetAt)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let caption = ConfidenceSource.quotaCaption(util.confidence, status: row.status) {
+                Text(caption)
+                    .font(.sans(size: 14))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             // A saved gauge with a failing provider: the reading stays, the problem is named.
             if let status = row.status {
                 HStack(spacing: PadzySpace.s) {

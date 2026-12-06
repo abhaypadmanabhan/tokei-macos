@@ -128,7 +128,7 @@ struct SettingsDrawer: View {
                 displayName: displayName,
                 signInProblem: signInProblem,
                 focused: viewModel.settingsFocus,
-                onChange: { Task { await viewModel.refresh() } }
+                onChange: { Task { await viewModel.refresh(afterSettingsChange: true) } }
             )
             QuotaAlertsSection(
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },

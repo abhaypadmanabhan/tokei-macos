@@ -15,11 +15,13 @@ extension OverviewView {
     /// A live reading when the provider has one, else what its row can honestly say.
     func quotaState(for id: ProviderID) -> ProviderQuotaState {
         if let util = tightestByProvider[id] { return .live(util) }
+        let snapshot = viewModel.snapshot(for: id)
         return .gap(QuotaGap.classify(
             id,
             isEnabled: { UserDefaults.standard.bool(forKey: $0) },
             isSyncing: viewModel.isLoading,
-            reason: QuotaGap.reason(for: viewModel.snapshot(for: id))
+            reason: QuotaGap.reason(for: snapshot),
+            reportsNoSource: QuotaGap.reportsNoSource(snapshot)
         ))
     }
 
