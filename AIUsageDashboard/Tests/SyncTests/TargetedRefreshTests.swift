@@ -58,44 +58,49 @@ final class TargetedRefreshTests: XCTestCase {
     func testReentrantDrainsKeepOneCancellableFileDeadline() async {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let logs = root.appendingPathComponent(".claude/projects")
-        let event = FileWatcher.Event(path: logs.path)
+        let claudeRoot = root.appendingPathComponent(".claude/projects")
+        let codexRoot = root.appendingPathComponent(".codex/sessions")
+        let claudeEvent = FileWatcher.Event(path: claudeRoot.path)
+        let codexEvent = FileWatcher.Event(path: codexRoot.path)
         let claude = CountingRefreshProvider(.claudeCode)
+        let codex = CountingRefreshProvider(.codex)
         let clock = RefreshClock()
         let engine = SyncEngine(
-            registry: ProviderRegistry(providers: [claude]), store: UsageStore(directory: root),
+            registry: ProviderRegistry(providers: [claude, codex]), store: UsageStore(directory: root),
             quotaSeriesStore: QuotaSeriesStore(directory: root), agentSnapshotWriter: AgentSnapshotWriter(directory: root),
-            watcher: FileWatcher(paths: [logs]), evaluateThresholds: { _ in },
+            watcher: FileWatcher(paths: [claudeRoot, codexRoot]), evaluateThresholds: { _ in },
             sleep: { try await clock.sleep($0) }, now: { clock.now() }
         )
         await engine.visibilityChanged(false)
-        await engine.handleFileEvent(event)
+        await engine.handleFileEvent(claudeEvent)
+        await engine.handleFileEvent(codexEvent)
         await claude.hold()
         clock.advance(to: 15)
-        let refresh = Task { await engine.handleFileEvent(event) }
+        let first = Task { await engine.handleFileEvent(claudeEvent) }
         await eventually { await claude.calls == 2 }
 
-        // A new event schedules a deadline while the first drain is suspended in the provider.
         clock.advance(to: 16)
-        await engine.handleFileEvent(event)
+        await engine.handleFileEvent(claudeEvent)
+        await eventually { clock.hasDeadline(30) }
+        // Codex cancels the sleeper on entry, then joins the refresh still held by Claude.
+        let second = Task { await engine.handleFileEvent(codexEvent) }
+        await eventually { clock.deadlines.isEmpty }
+
+        // Both drains are suspended. Register a deadline for them to replace when they return.
+        await engine.handleFileEvent(claudeEvent)
         await eventually { clock.hasDeadline(30) }
         let originalDeadlines = clock.deadlines
 
         await claude.release()
-        await refresh.value
+        await first.value
+        await second.value
+        let codexCalls = await codex.calls
+        XCTAssertEqual(codexCalls, 2, "the overlapping drain must refresh Codex")
         await eventually { clock.deadlines.keys.contains { originalDeadlines[$0] == nil } }
         XCTAssertEqual(Array(clock.deadlines.values), [30], "reentrant drains must cancel replaced deadlines")
         await engine.stopAutoSync()
         XCTAssertTrue(clock.deadlines.isEmpty, "stopping sync must cancel the remaining deadline")
         clock.advance(to: 100)
-    }
-
-    private func eventually(_ check: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<500 {
-            if await check() { return }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        XCTFail("Missing refresh checkpoint", file: file, line: line)
     }
 
     func testClaudeFileEventDoesNotRefreshCodex() async throws {
@@ -258,6 +263,16 @@ final class TargetedRefreshTests: XCTestCase {
         }
         let claude = try XCTUnwrap(targeted.first { $0.providerID == .claudeCode })
         XCTAssertEqual(claude.lifetimeUsage?.outputTokens, 52, "the appended record must actually be present")
+    }
+}
+
+private extension TargetedRefreshTests {
+    func eventually(_ check: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<500 {
+            if await check() { return }
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        XCTFail("Missing refresh checkpoint", file: file, line: line)
     }
 }
 
