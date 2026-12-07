@@ -223,6 +223,47 @@ final class OverviewCostTests: XCTestCase {
 }
 
 extension OverviewCostTests {
+    func testUnavailableOpenCodeCostDoesNotBecomeAReportedZero() {
+        let unavailable = CostUsage(amount: nil, confidence: .unavailable, dailyAmounts: [day(0): 0])
+        let opencode = snapshot(.opencode, totals: [day(0): 1_000], cost: unavailable)
+        let ranges: [UsageRange] = [
+            .today, .sevenDay, .thirtyDay, .ninetyDay, .week, .month, .lifetime,
+            .custom(start: day(-2), end: day(0))
+        ]
+        for range in ranges {
+            XCTAssertEqual(summary([opencode], range: range).providers[.opencode], .noPriceData, "\(range)")
+        }
+    }
+
+    func testNonzeroOpenCodeChargesStillFollowTheSelectedRange() {
+        let amounts = [day(0): 1.0, day(-7): 2, day(-30): 4, day(-90): 8]
+        let reported = CostUsage(amount: 15, confidence: .providerReported, dailyAmounts: amounts)
+        let opencode = snapshot(.opencode, totals: amounts.mapValues { _ in 1_000 }, cost: reported)
+        for (range, dollars): (UsageRange, Double) in [(.sevenDay, 1), (.thirtyDay, 3), (.ninetyDay, 7)] {
+            XCTAssertEqual(summary([opencode], range: range).providers[.opencode], .reported(usd: dollars))
+        }
+        XCTAssertEqual(summary([opencode], range: .lifetime).providers[.opencode], .reportedAllTime(usd: 15))
+    }
+
+    /// The app-only bindings are outside the Core test target. Guard both the displayed
+    /// text and animation value at that boundary; analytics tests alone missed this bug.
+    func testOverviewCostHeadlineBindsToTheRangeInsteadOfToday() throws {
+        let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: project.appendingPathComponent(
+            "AIUsageDashboardApp/UI/Overview/OverviewViewData.swift"
+        ), encoding: .utf8)
+        for function in ["heroNumber", "heroNumericValue"] {
+            let body = try XCTUnwrap(source.components(
+                separatedBy: "func \(function)(cost: CostSummary?)"
+            ).dropFirst().first)
+            let costBranch = try XCTUnwrap(body.components(separatedBy: "case .cost:").dropFirst().first)
+                .components(separatedBy: "case .quota:")[0]
+            XCTAssertTrue(costBranch.contains("rangeUSD"), "\(function) must show the selected range's cost")
+            XCTAssertFalse(costBranch.contains("todayUSD"), "\(function) must not show today's cost")
+        }
+    }
+
     /// Decoding the dated fixture also exercises old saved snapshots: an older reader
     /// ignores dailyAmounts and incorrectly repeats the same lifetime amount in all ranges.
     func testReportedCostsDifferAcrossAllThreeRollingWindows() throws {

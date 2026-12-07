@@ -246,6 +246,7 @@ extension UsageAnalytics {
         calendar: Calendar,
         inRange: (Date) -> Bool
     ) -> CostSummary.ProviderCost {
+        guard cost.amount != nil else { return .noPriceData }
         if range == .lifetime, let usd = cost.amount, usd >= 0, usd.isFinite {
             return .reportedAllTime(usd: usd)
         }
