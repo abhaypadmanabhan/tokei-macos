@@ -3,13 +3,25 @@ import WidgetKit
 
 struct ProviderStatsWidgetEntryView: View {
     let entry: ProviderEntry
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetFamily) private var environmentFamily
     @Environment(\.colorScheme) private var colorScheme
+    private let renderFamily: WidgetFamily?
 
+    /// WidgetKit supplies the family in production; off-host renders use the identical view body.
+    init(entry: ProviderEntry, family: WidgetFamily? = nil) {
+        self.entry = entry
+        self.renderFamily = family
+    }
+
+    private var family: WidgetFamily { renderFamily ?? environmentFamily }
     private var dark: Bool { colorScheme == .dark }
     private var ink: Color { dark ? PadzyTheme.ink : Color(hex: "202027") }
     private var secondaryInk: Color { dark ? PadzyTheme.ink3 : Color(hex: "54545C") }
     private var stale: Bool { entry.snapshot.isStale(at: entry.date, lowPower: entry.lowPower) }
+
+    static func containerColor(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? PadzyTheme.menuPanel : Color(hex: "F3F3F6")
+    }
 
     var body: some View {
         Group {
@@ -29,7 +41,7 @@ struct ProviderStatsWidgetEntryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(ink)
-        .containerBackground(for: .widget) { dark ? PadzyTheme.menuPanel : Color(hex: "F3F3F6") }
+        .containerBackground(for: .widget) { Self.containerColor(for: colorScheme) }
         .widgetURL(URL(string: "\(WidgetSnapshot.urlScheme)://\(destination)"))
     }
 
