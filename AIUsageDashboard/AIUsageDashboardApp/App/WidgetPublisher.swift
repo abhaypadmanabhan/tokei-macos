@@ -14,6 +14,18 @@ final class WidgetPublisher {
 
     func observe(_ viewModel: DashboardViewModel) {
         guard let url = WidgetSnapshot.cacheURL else { return }
+        #if DEBUG
+        if WidgetSnapshot.proofSnapshot(now: Date()) != nil {
+            // Publish before a sync can finish, even for empty, and keep ordinary refreshes
+            // from replacing the chosen state while WidgetKit captures it.
+            pendingWrite = Task { [writer] in
+                await writer.publish(
+                    [], hidden: [], showingSaved: false, appIsActive: false, to: url, forceReload: true
+                )
+            }
+            return
+        }
+        #endif
         subscription = viewModel.$snapshots.map { _ in () }
             .merge(with: NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in () })
             .receive(on: DispatchQueue.main)
@@ -43,18 +55,20 @@ final class WidgetPublisher {
 
         func publish(
             _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool,
-            appIsActive: Bool, to url: URL
+            appIsActive: Bool, to url: URL, forceReload: Bool = false
         ) {
             guard !Task.isCancelled else { return }
             let last = previous ?? WidgetSnapshot.read(from: url)
             let reading = WidgetSnapshot.make(
                 from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: Date()
             )
-            guard !Task.isCancelled, reading != last else { return }
+            guard !Task.isCancelled, forceReload || reading != last else { return }
             do {
                 try reading.write(to: url)
                 previous = reading
-                if appIsActive || reading.needsImmediateReload(after: last) {
+                if forceReload {
+                    WidgetCenter.shared.reloadAllTimelines()
+                } else if appIsActive || reading.needsImmediateReload(after: last) {
                     WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.kind)
                 }
             } catch {

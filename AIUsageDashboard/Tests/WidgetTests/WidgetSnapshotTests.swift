@@ -2,6 +2,101 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class WidgetSnapshotTests: XCTestCase {
+    func testLiveProofWritesFreshUsage() throws {
+        let (snapshot, now) = try publishedProof("live")
+        XCTAssertEqual(snapshot.usage?.todayTokens, 12_400_000)
+        XCTAssertEqual(snapshot.usage?.todayUSD, 3.68)
+        XCTAssertEqual(snapshot.usage?.sevenDayTokens?.count, 7)
+        XCTAssertNil(snapshot.issue)
+        XCTAssertFalse(snapshot.showingSavedUsage)
+        XCTAssertFalse(snapshot.isStale(at: now, lowPower: false))
+    }
+
+    func testStaleProofWritesUsagePastBothRealAgeThresholds() throws {
+        let (snapshot, now) = try publishedProof("stale")
+        XCTAssertNotNil(snapshot.usage)
+        XCTAssertNil(snapshot.issue)
+        XCTAssertFalse(snapshot.showingSavedUsage, "age alone must make the reading stale")
+        XCTAssertTrue(snapshot.isStale(at: now, lowPower: false))
+        XCTAssertTrue(snapshot.isStale(at: now, lowPower: true))
+    }
+
+    func testFailureProofKeepsCachedFiguresAndTheRetryIssue() throws {
+        let (snapshot, now) = try publishedProof("failure")
+        XCTAssertEqual(snapshot.usage?.todayTokens, 12_400_000)
+        XCTAssertEqual(snapshot.issue, .init(kind: .unreachable, provider: "Claude Code"))
+        XCTAssertTrue(snapshot.showingSavedUsage)
+        XCTAssertTrue(snapshot.isStale(at: now, lowPower: true))
+    }
+
+    func testEmptyProofWritesTheStartTrackingState() throws {
+        let (snapshot, _) = try publishedProof("empty")
+        XCTAssertEqual(snapshot, .empty)
+    }
+
+    func testUnknownProofStateDoesNotReplaceNormalUsage() throws {
+        let (snapshot, now) = try publishedProof("unknown")
+        XCTAssertEqual(snapshot.usage?.todayTokens, 120_000)
+        XCTAssertNil(snapshot.issue)
+        XCTAssertFalse(snapshot.isStale(at: now, lowPower: false))
+    }
+
+    func testReleaseIgnoresEveryWidgetProofArgument() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AIUsageDashboardApp/Core/Widget/WidgetSnapshot.swift")
+        let main = directory.appendingPathComponent("main.swift")
+        try """
+        import Foundation
+        for state in ["live", "stale", "failure", "empty"] {
+            UserDefaults.standard.setVolatileDomain(
+                ["TokeiWidgetProofState": state], forName: UserDefaults.argumentDomain
+            )
+            precondition(WidgetSnapshot.proofSnapshot(now: Date()) == nil, state)
+        }
+        print("PASS Release ignores all four widget proof arguments")
+        """.write(to: main, atomically: true, encoding: .utf8)
+        let executable = directory.appendingPathComponent("release-proof-test")
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        // No DEBUG condition: compile the actual shared source as Release does.
+        compiler.arguments = ["swiftc", "-O", source.path, main.path, "-o", executable.path]
+        try compiler.run()
+        compiler.waitUntilExit()
+        XCTAssertEqual(compiler.terminationStatus, 0)
+        guard compiler.terminationStatus == 0 else { return }
+        let runner = Process()
+        runner.executableURL = executable
+        try runner.run()
+        runner.waitUntilExit()
+        XCTAssertEqual(runner.terminationStatus, 0)
+    }
+
+    /// Exercise the projection and the exact encoder/decoder used across the app-group boundary.
+    private func publishedProof(_ state: String) throws -> (WidgetSnapshot, Date) {
+        let defaults = UserDefaults.standard
+        let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
+        var proofArguments = arguments
+        proofArguments["TokeiWidgetProofState"] = state
+        defaults.setVolatileDomain(proofArguments, forName: UserDefaults.argumentDomain)
+        let now = Date(timeIntervalSince1970: 1_794_582_000)
+        let day = Calendar.current.startOfDay(for: now)
+        let snapshot = WidgetSnapshot.make(
+            from: [provider(.claudeCode, name: "Claude Code", tokens: 120_000, at: now, day: day)],
+            hidden: [], previous: nil, showingSaved: false, now: now
+        )
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent(WidgetSnapshot.filename)
+        try snapshot.write(to: file)
+        return (WidgetSnapshot.read(from: file), now)
+    }
+
     func testDevAppAndWidgetUseTheSameAppGroup() throws {
         let project = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
