@@ -223,6 +223,28 @@ final class OverviewCostTests: XCTestCase {
 }
 
 extension OverviewCostTests {
+    /// Decoding the dated fixture also exercises old saved snapshots: an older reader
+    /// ignores dailyAmounts and incorrectly repeats the same lifetime amount in all ranges.
+    func testReportedCostsDifferAcrossAllThreeRollingWindows() throws {
+        let fixture = try JSONSerialization.data(withJSONObject: [
+            "amount": 7.0, "currency": "USD", "confidence": "localParsed",
+            "dailyAmounts": [day(0).timeIntervalSinceReferenceDate, 1.0,
+                             day(-7).timeIntervalSinceReferenceDate, 2.0,
+                             day(-30).timeIntervalSinceReferenceDate, 4.0]
+        ])
+        let cost = try JSONDecoder().decode(CostUsage.self, from: fixture)
+        let cline = snapshot(.cline, totals: [day(0): 1_000, day(-7): 1_000, day(-30): 1_000], cost: cost)
+        let seven = summary([cline], range: .sevenDay).providers[.cline]
+        let thirty = summary([cline], range: .thirtyDay).providers[.cline]
+        let ninety = summary([cline], range: .ninetyDay).providers[.cline]
+        XCTAssertNotEqual(seven, .noPriceData)
+        XCTAssertNotEqual(thirty, .noPriceData)
+        XCTAssertNotEqual(ninety, .noPriceData)
+        XCTAssertNotEqual(seven, thirty)
+        XCTAssertNotEqual(thirty, ninety)
+        XCTAssertNotEqual(seven, ninety)
+    }
+
     func testTotalsAndProviderEstimatesFollowTheUsageWindow() throws {
         // Include both sides of each lower bound, plus a future record.
         let dates = [-90, -89, -30, -29, -7, -6, 0, 1].map { day($0).addingTimeInterval(43_200) }
