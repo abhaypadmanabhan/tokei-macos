@@ -112,7 +112,6 @@ struct ProviderUsageChart: View {
                     }
             }
         }
-        .accessibilityLabel("Daily usage by provider")
         .accessibilityRepresentation {
             VStack {
                 ForEach(days) { day in
@@ -120,6 +119,7 @@ struct ProviderUsageChart: View {
                         .accessibilityValue(accessibilitySummary(day))
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Daily usage by provider")
         }
     }
