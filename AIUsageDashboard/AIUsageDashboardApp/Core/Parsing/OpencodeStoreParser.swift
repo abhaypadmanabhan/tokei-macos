@@ -16,6 +16,7 @@ public actor OpencodeStoreParser {
         public let dailyTotals: [Date: Int]
         public let hourlyTotals: [Date: Int]?
         public let totalCost: Double
+        public let dailyCosts: [Date: Double]
         public let sourceKind: SourceKind
         public let warnings: [ProviderWarning]
     }
@@ -24,7 +25,7 @@ public actor OpencodeStoreParser {
         let usage: TokenUsage
         let timestamp: Date?
         let dailyTotal: Int
-        let cost: Double
+        let cost: Double?
     }
 
     private struct DatabaseRead: Sendable {
@@ -133,10 +134,14 @@ public actor OpencodeStoreParser {
     ) -> AggregateUsage {
         var windows = UsageWindows(calendar: calendar, referenceDate: referenceDate)
         var totalCost = 0.0
+        var dailyCosts: [Date: Double] = [:]
 
         for message in messages {
             windows.accumulate(message.usage, timestamp: message.timestamp, dailyTotal: message.dailyTotal)
-            totalCost += message.cost
+            totalCost += message.cost ?? 0
+            if let timestamp = message.timestamp, let amount = message.cost {
+                dailyCosts[calendar.startOfDay(for: timestamp), default: 0] += amount
+            }
         }
 
         let snapshot = windows.snapshot()
@@ -148,6 +153,7 @@ public actor OpencodeStoreParser {
             dailyTotals: snapshot.dailyTotals,
             hourlyTotals: snapshot.hourlyTotals,
             totalCost: totalCost,
+            dailyCosts: dailyCosts,
             sourceKind: sourceKind,
             warnings: warnings
         )
@@ -384,7 +390,7 @@ public actor OpencodeStoreParser {
             usage: usage,
             timestamp: createdDate(from: json, fallbackCreatedMillis: fallbackCreatedMillis),
             dailyTotal: usage.totalTokens ?? 0,
-            cost: doubleValue(json["cost"]) ?? 0
+            cost: doubleValue(json["cost"])
         ))
     }
 

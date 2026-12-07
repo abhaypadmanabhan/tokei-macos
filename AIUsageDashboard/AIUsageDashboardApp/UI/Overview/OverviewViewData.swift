@@ -63,7 +63,7 @@ extension OverviewView {
     }
 
     /// One tile per agent with tokens in the range, in the Cost lens: the range's API
-    /// estimate, a provider-reported all-time figure, or "no price data", never $0.
+    /// estimate, reported charges, or "no price data" when that window cannot be priced.
     func costAgentModels(_ cost: CostSummary) -> [AgentCellModel] {
         activeInRange.map { id in
             let stat: String
@@ -72,6 +72,9 @@ extension OverviewView {
             case let .priced(usd, partial):
                 stat = MaxxerMath.formatUSD(usd)
                 caption = partial ? "some tokens unpriced" : nil
+            case let .reported(usd):
+                stat = MaxxerMath.formatUSD(usd)
+                caption = "reported"
             case let .reportedAllTime(usd):
                 stat = MaxxerMath.formatUSD(usd)
                 caption = "reported, all time"
@@ -132,25 +135,25 @@ extension OverviewView {
 
     /// The hero's headline figure for the active lens. "—" when the lens has nothing
     /// honest to show — never a 0 standing in for absent data.
-    var heroNumber: String {
+    func heroNumber(cost: CostSummary?) -> String {
         switch metric {
         case .usage: return mergedToday.totalTokens.map { TokenFormatter.format($0) } ?? "—"
-        case .cost: return viewModel.overviewCost.todayUSD.map { MaxxerMath.formatUSD($0) } ?? "—"
+        case .cost: return cost?.rangeUSD.map { MaxxerMath.formatUSD($0) } ?? "—"
         case .quota:
             guard let reading = viewModel.tightestAccountPressure else { return "—" }
             return "\(Int(round(reading.usedPercent)))%"
         }
     }
 
-    var heroNumericValue: Double? {
+    func heroNumericValue(cost: CostSummary?) -> Double? {
         switch metric {
         case .usage: return mergedToday.totalTokens.map(Double.init)
-        case .cost: return viewModel.overviewCost.todayUSD
+        case .cost: return cost?.rangeUSD
         case .quota: return viewModel.tightestAccountPressure?.usedPercent
         }
     }
 
-    var heroSubtitle: String {
+    func heroSubtitle(cost: CostSummary?) -> String {
         switch metric {
         case .usage:
             let count = activeAgentCount
@@ -164,15 +167,7 @@ extension OverviewView {
             )
             return "tokens \(day) across \(agents) · incl. cache · \(age.prefix(1).lowercased())\(age.dropFirst())"
         case .cost:
-            let cost = viewModel.overviewCost
-            guard cost.todayUSD != nil else {
-                return cost.pricedFrom == nil
-                    ? "No per-model token data to price yet."
-                    : "No priced data for today yet."
-            }
-            return (["API estimate for today at public rates"]
-                + [AnalyticsFormat.excludedPhrase(cost.todayExcludedShare)].compactMap { $0 })
-                .joined(separator: " · ")
+            return cost.map { AnalyticsFormat.costSubtitle($0, range: viewModel.range) } ?? ""
         case .quota:
             // The same reading the menu bar calls "Tightest quota", named in full.
             guard let reading = viewModel.tightestAccountPressure else {

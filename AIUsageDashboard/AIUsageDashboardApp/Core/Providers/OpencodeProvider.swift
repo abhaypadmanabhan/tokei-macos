@@ -56,12 +56,13 @@ public actor OpencodeProvider: UsageProvider, LocalLogProvider {
             warnings.append(ProviderWarning(message: "No opencode messages found", level: .info))
         }
 
-        let costUsage: CostUsage
-        if usage.totalCost > 0 {
-            costUsage = CostUsage(amount: usage.totalCost, currency: "USD", confidence: .providerReported)
-        } else {
-            costUsage = CostUsage(confidence: .unavailable)
-        }
+        let hasTotalCost = usage.totalCost > 0
+        let costUsage = CostUsage(
+            amount: hasTotalCost ? usage.totalCost : nil,
+            currency: hasTotalCost ? "USD" : nil,
+            confidence: hasTotalCost ? .providerReported : .unavailable,
+            dailyAmounts: usage.dailyCosts
+        )
 
         let live = await goQuota()
         warnings += live.warnings
