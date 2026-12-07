@@ -42,7 +42,8 @@ public actor GeminiProvider: UsageProvider {
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         guard fileManager.fileExists(atPath: credentialsFileURL.path) else {
-            return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning])
+            return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning],
+                state: QuotaFetchState(status: .noQuotaSource))
         }
 
         guard userDefaultsReader.bool(forKey: "geminiNetworkUsageEnabled", defaultValue: true) else {
@@ -60,21 +61,28 @@ public actor GeminiProvider: UsageProvider {
                     level: .info
                 ))
             }
-            return snapshot(authStatus: .authenticated, windows: windows, warnings: warnings)
+            return snapshot(authStatus: .authenticated, windows: windows, warnings: warnings,
+                state: QuotaFetchState(status: windows.isEmpty ? .noQuotaSource : .eligible))
         } catch GeminiUsageError.notAuthenticated {
             // Creds file present but empty/malformed/token-less: this is NOT signed in.
             // authStatus must agree with the warning (Greptile P2 — was reporting
             // .authenticated while the warning said "not signed in").
-            return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning])
+            return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning],
+                state: QuotaFetchState(status: .expiredCredentials))
         } catch {
-            return snapshot(authStatus: .authenticated, windows: [], warnings: [warning(for: error)])
+            var state = QuotaFetchState(error: error, now: Date())
+            if state.status == .cooldown, let client = quotaClient as? any QuotaCooldownReporting {
+                state.retryAt = await client.quotaRetryDeadline() ?? state.retryAt
+            }
+            return snapshot(authStatus: .authenticated, windows: [], warnings: [warning(for: error)], state: state)
         }
     }
 
     private func snapshot(
         authStatus: AuthStatus,
         windows: [QuotaWindow],
-        warnings: [ProviderWarning]
+        warnings: [ProviderWarning],
+        state: QuotaFetchState = QuotaFetchState()
     ) -> ProviderSnapshot {
         ProviderSnapshot(
             providerID: id,
@@ -87,7 +95,8 @@ public actor GeminiProvider: UsageProvider {
             lifetimeUsage: nil,
             costUsage: nil,
             warnings: warnings,
-            lastSyncedAt: Date()
+            lastSyncedAt: Date(),
+            accounts: [state.account(provider: id, windows: windows, today: .unavailable)]
         )
     }
 

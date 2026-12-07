@@ -80,15 +80,24 @@ public actor OpencodeProvider: UsageProvider, LocalLogProvider {
             warnings: warnings,
             lastSyncedAt: Date(),
             dailyTotals: usage.dailyTotals,
-            hourlyTotals: usage.hourlyTotals
+            hourlyTotals: usage.hourlyTotals,
+            accounts: [live.state.account(provider: id, windows: live.windows, today: usage.today)]
         )
     }
 
     // MARK: - OpenCode Go (official usage endpoint)
 
-    private func goQuota() async -> (windows: [QuotaWindow], warnings: [ProviderWarning]) {
+    private struct GoQuota {
+        let windows: [QuotaWindow]
+        let warnings: [ProviderWarning]
+        let state: QuotaFetchState
+    }
+
+    private func goQuota() async -> GoQuota {
         let signIn = OfficialSignIn.opencodeGo
-        guard userDefaultsReader.bool(forKey: signIn.liveEnabledKey) else { return ([], []) }
+        guard userDefaultsReader.bool(forKey: signIn.liveEnabledKey) else {
+            return GoQuota(windows: [], warnings: [], state: QuotaFetchState(status: .disabled))
+        }
         do {
             guard let apiKey = try await secretStore.secret(for: signIn.keychainAccount) else {
                 throw OfficialUsageError.missingCredential
@@ -107,9 +116,11 @@ public actor OpencodeProvider: UsageProvider, LocalLogProvider {
                     message: "\(signIn.warningPrefix) the usage endpoint returned no limits.", level: .info
                 ))
             }
-            return (windows, warnings)
+            return GoQuota(windows: windows, warnings: warnings,
+                           state: QuotaFetchState(status: windows.isEmpty ? .noQuotaSource : .eligible))
         } catch {
-            return ([], [Self.goWarning(for: error)])
+            return GoQuota(windows: [], warnings: [Self.goWarning(for: error)],
+                           state: QuotaFetchState(error: error, now: now()))
         }
     }
 

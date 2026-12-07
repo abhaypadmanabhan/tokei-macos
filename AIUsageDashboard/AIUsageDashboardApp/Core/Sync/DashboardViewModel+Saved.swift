@@ -5,6 +5,13 @@ extension DashboardViewModel {
     /// figures describe that day, so a surface that cannot name the day (the menu-bar item,
     /// the popover) shows today's tokens as unknown until live numbers land.
     public var todayIsUnknown: Bool {
+        let visible = visibleSnapshots
+        if !visible.isEmpty && visible.allSatisfy({ $0.todayUsage.totalTokens == nil }) { return true }
+        if visible.contains(where: { snapshot in
+            snapshot.authStatus == .error && snapshot.lastSyncedAt.map {
+                !analyticsCalendar.isDate($0, inSameDayAs: now())
+            } ?? true
+        }) { return true }
         guard showingSavedSnapshots else { return false }
         guard let saved = savedSnapshotsDate else { return true }
         return !analyticsCalendar.isDate(saved, inSameDayAs: now())
@@ -43,7 +50,8 @@ enum SavedSnapshotAging {
                     configDirectories: account.configDirectories,
                     unreadableDirectories: account.unreadableDirectories,
                     quotaStatus: account.quotaStatus,
-                    quotaStatusDetail: account.quotaStatusDetail
+                    quotaStatusDetail: account.quotaStatusDetail,
+                    quotaRetryAt: account.quotaRetryAt
                 )
             },
             headlineAccountID: snapshot.headlineAccountID

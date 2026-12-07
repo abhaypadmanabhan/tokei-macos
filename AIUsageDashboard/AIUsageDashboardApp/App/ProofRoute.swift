@@ -18,6 +18,7 @@ import AIUsageDashboardCore
 /// extraUsage` adds Claude's extra-usage window (see `injectExtraUsage`); the tour also
 /// re-keys one Claude model as a fast-tier key (see `injectFastTierModel`). `-TokeiProofFixture demo`
 /// replaces every real source with `DemoFixture` (publishable captures);
+/// `-TokeiProofPopoverMetric quota` selects Quota in the popover capture;
 /// `-TokeiProofWindowSize <w>x<h>` fixes the dashboard's size.
 enum ProofRoute {
     static let popoverWindowID = "proof-popover"
@@ -30,6 +31,9 @@ enum ProofRoute {
     static var wantsQuotaLens: Bool { route == "overview.quota" }
     static var isTour: Bool { UserDefaults.standard.string(forKey: "TokeiProofTour") != nil }
     static var wantsPopover: Bool { route == "popover" }
+    static var wantsPopoverQuota: Bool {
+        UserDefaults.standard.string(forKey: "TokeiProofPopoverMetric") == "quota"
+    }
     static var wantsShareSheet: Bool { route == "burn.share" }
     /// Keeps the window's content live while covered, for own-window captures.
     static var forceVisible: Bool { UserDefaults.standard.bool(forKey: "TokeiProofVisible") }
@@ -122,7 +126,9 @@ enum ProofRoute {
             }
             // Key and active, so the capture shows live traffic lights and full-strength text.
             NSApp.activate(ignoringOtherApps: true)
-            window.makeKeyAndOrderFront(nil)
+            let keyWindow = wantsPopover
+                ? NSApp.windows.first { $0.identifier?.rawValue == popoverWindowID } ?? window : window
+            keyWindow.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -237,6 +243,7 @@ enum ProofRoute {
         case "value": navigator.select(.value, viewModel: viewModel)
         case "agents": navigator.select(.agents, viewModel: viewModel)
         case "settings": viewModel.showingSettings = true
+        case "setup.claude_code": viewModel.openSetup(for: .claudeCode)
         default:
             let parts = route.split(separator: ".")
             if parts.first == "provider", parts.count >= 2, let id = ProviderID(rawValue: String(parts[1])) {

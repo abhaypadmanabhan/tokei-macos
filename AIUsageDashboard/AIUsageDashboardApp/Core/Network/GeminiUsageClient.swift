@@ -110,7 +110,7 @@ public struct GeminiOAuthCredentials: Decodable, Sendable, Equatable {
 /// Code Assist backend the CLI itself uses (`loadCodeAssist` → `retrieveUserQuota`).
 /// All Google I/O is isolated here; any failure throws a typed `GeminiUsageError` so
 /// the provider can degrade to an empty state instead of crashing.
-public actor GeminiUsageClientImpl: QuotaProvider {
+public actor GeminiUsageClientImpl: QuotaProvider, QuotaCooldownReporting {
     private let urlSession: URLSession
     private let credentialsFileURL: URL
     private let now: @Sendable () -> Date
@@ -142,6 +142,7 @@ public actor GeminiUsageClientImpl: QuotaProvider {
         )
     }
 
+    func quotaRetryDeadline() -> Date? { cooldownStore.read()?.until }
     public func fetchQuotaWindows() async throws -> [QuotaWindow] {
         let credentials = try loadCredentials()
         let referenceDate = now()

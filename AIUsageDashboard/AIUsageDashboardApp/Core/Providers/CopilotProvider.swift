@@ -150,7 +150,8 @@ public actor CopilotProvider: UsageProvider {
             warnings: history.warnings + (hasLocalUsage || billing.authenticated ? [] : [warning]) + billing.warnings,
             lastSyncedAt: hasLocalUsage || billing.authenticated ? fetchedAt : nil,
             dailyTotals: history.dailyTotals,
-            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage
+            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage,
+            accounts: [billing.state.account(provider: id, windows: billing.windows, today: history.today)]
         )
     }
 
@@ -173,6 +174,7 @@ public actor CopilotProvider: UsageProvider {
         var cost: CostUsage?
         var warnings: [ProviderWarning] = []
         var authenticated = false
+        var state = QuotaFetchState(status: .disabled)
     }
 
     private func liveBilling(at fetchedAt: Date) async -> LiveBilling {
@@ -186,7 +188,8 @@ public actor CopilotProvider: UsageProvider {
             var result = LiveBilling(
                 windows: CopilotBillingParser.quotaWindows(from: usage, observedAt: fetchedAt),
                 cost: CopilotBillingParser.billedCost(from: usage),
-                authenticated: true
+                authenticated: true,
+                state: QuotaFetchState(status: .eligible)
             )
             if usage.isEmpty {
                 result.warnings.append(ProviderWarning(
@@ -197,7 +200,8 @@ public actor CopilotProvider: UsageProvider {
             }
             return result
         } catch {
-            return LiveBilling(warnings: [Self.billingWarning(for: error)])
+            return LiveBilling(warnings: [Self.billingWarning(for: error)],
+                               state: QuotaFetchState(error: error, now: fetchedAt))
         }
     }
 

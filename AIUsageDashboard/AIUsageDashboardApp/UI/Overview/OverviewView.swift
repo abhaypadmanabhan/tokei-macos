@@ -34,13 +34,14 @@ struct OverviewView: View {
 
     var body: some View {
         Group {
-            if let error = viewModel.errorMessage {
+            // A failed sync replaces the screen only when there is nothing saved to show.
+            if let error = viewModel.errorMessage, viewModel.snapshots.isEmpty {
                 SurfaceStateView(
                     kind: .error(headline: "Sync failed", detail: error),
                     onRetry: { Task { await viewModel.refresh() } }
                 )
-            } else if visibleProviders.isEmpty {
-                blankCanvas
+            } else if visibleProviders.isEmpty || (quotaLensIsEmpty && !hasUsageData) {
+                quotaEmptyState.padding(PadzySpace.xl)
             } else if viewModel.isLoading && viewModel.snapshots.isEmpty {
                 SurfaceStateView(kind: .loading(message: "Reading local logs"))
             } else {
@@ -74,13 +75,18 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: PadzySpace.xl) {
                 OverviewMetricSelector(metric: $metric)
 
-                VStack(alignment: .leading, spacing: PadzySpace.l) {
-                    hero(cost: cost)
-                    mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                // With no quota source anywhere the empty state is the whole lens: no route
+                // card and its own empty message under it.
+                if metric == .quota && quotaLensIsEmpty {
+                    quotaEmptyState
+                } else {
+                    VStack(alignment: .leading, spacing: PadzySpace.l) {
+                        hero(cost: cost)
+                        mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                    }
+                    .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                    routeSection
                 }
-                .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
-
-                routeSection
 
                 switch metric {
                 case .usage: agentsSection(agentModels)
@@ -172,7 +178,12 @@ struct OverviewView: View {
             }
         case .quota:
             VStack(alignment: .leading, spacing: PadzySpace.l) {
-                AgentQuotaBars(rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings)
+                AgentQuotaBars(
+                    rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
+                    onRetry: { Task { await viewModel.refresh() } },
+                    onOpenSetup: { viewModel.openSetup(for: $0) },
+                    isRetrying: viewModel.isLoading
+                )
                 if !noQuotaSourceProviders.isEmpty {
                     QuietAgentsLine(
                         lead: "No live quota source, local logs only:",
@@ -264,5 +275,30 @@ struct OverviewView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: Quota empty state
+
+extension OverviewView {
+    /// No visible provider has a live quota source: one empty state and one action, no
+    /// "—" hero and no bars (issue #96).
+    var quotaEmptyState: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.m) {
+            Text("No provider reports quota yet")
+                .font(.sans(size: 18, weight: .semibold))
+                .foregroundColor(PadzyTheme.ink)
+            Text("Tokei counts tokens from local logs. Add a provider with a live quota source "
+                 + "to see how much is left.")
+                .font(.sans(size: 15))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Add a provider", action: onAddAgent)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .padding(.top, PadzySpace.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, PadzySpace.l)
     }
 }

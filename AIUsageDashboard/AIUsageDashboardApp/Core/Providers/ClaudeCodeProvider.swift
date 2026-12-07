@@ -260,14 +260,17 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         var authenticated = false
         var quotaStatus: AccountQuotaStatus = networkEnabled ? .unknown : .disabled
         var quotaStatusDetail: String?
+        var quotaRetryAt: Date?
         var selectedSelector = account.selector(fileManager: fileManager)
         if networkEnabled {
             do {
                 let liveResult = try await liveQuotaWindows(for: account)
-                let liveWindows = liveResult.windows
+                let liveWindows = liveResult.reading.windows
                 if !liveWindows.isEmpty {
                     accountWindows = liveWindows
-                    quotaStatus = .eligible
+                    // Cached windows standing in for a paused or failed request keep the
+                    // provider's real status (and deadline), never a current `eligible`.
+                    (quotaStatus, quotaRetryAt) = Self.status(for: liveResult.reading.fallback)
                     // A successful non-empty live-quota fetch means the OAuth usage endpoint
                     // accepted our credentials — report auth honestly instead of the blanket
                     // `.unknown`, which read as "not signed in" in the UI even while live
@@ -288,6 +291,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
                 let status = Self.quotaStatus(for: error)
                 quotaStatus = status.status
                 quotaStatusDetail = status.detail
+                quotaRetryAt = Self.quotaRetryAt(for: error)
                 warnings.append(ProviderWarning(
                     message: Self.prefixed(
                         "Claude online usage request failed: \(status.detail). Falling back to local logs only.",
@@ -313,7 +317,8 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
                 configDirectories: account.configDirectories.map(\.path),
                 unreadableDirectories: unreadableDirectories,
                 quotaStatus: quotaStatus,
-                quotaStatusDetail: quotaStatusDetail
+                quotaStatusDetail: quotaStatusDetail,
+                quotaRetryAt: quotaRetryAt
             ),
             parsed: parsed,
             warnings: warnings,
@@ -321,7 +326,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         )
     }
 
-    private static func quotaStatus(for error: Error) -> (status: AccountQuotaStatus, detail: String) {
+    static func quotaStatus(for error: Error) -> (status: AccountQuotaStatus, detail: String) {
         guard let error = error as? ClaudeUsageError else {
             return (.requestFailed, "Claude quota request failed.")
         }
@@ -333,10 +338,34 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
         case .cooldownActive, .rateLimited:
             return (.cooldown, "Claude quota requests are cooling down.")
         case .unauthorized:
-            return (.requestFailed, "Claude usage credentials were rejected.")
+            // A 401 is a sign-in problem, not a network one: Retry would only be refused again.
+            return (.expiredCredentials, "Claude usage credentials were rejected.")
         case .unexpectedResponse, .unrecognizedResponse, .httpStatus:
             return (.requestFailed, "Claude quota request failed.")
         }
+    }
+
+    /// A cooldown's own end when the client knew it (the persisted `Retry-After`), never a guess.
+    static func status(for fallback: ClaudeQuotaReading.Fallback?) -> (AccountQuotaStatus, Date?) {
+        switch fallback {
+        case nil: return (.eligible, nil)
+        case .cooldown(let until): return (.cooldown, until)
+        case .requestFailed: return (.requestFailed, nil)
+        }
+    }
+
+    /// Whether a failed attempt still holds back the next request: until a cooldown's own
+    /// deadline when Claude named one (so the "Paused until" on screen is when it asks again),
+    /// else for the fresh-cache interval.
+    static func holdsRetry(_ failed: (date: Date, error: Error), now: Date) -> Bool {
+        guard now.timeIntervalSince(failed.date) >= 0 else { return false }
+        if let until = quotaRetryAt(for: failed.error) { return now < until }
+        return now.timeIntervalSince(failed.date) < ClaudeUsageClientImpl.freshCacheInterval
+    }
+
+    static func quotaRetryAt(for error: Error) -> Date? {
+        guard case .cooldownActive(let until)? = error as? ClaudeUsageError else { return nil }
+        return until
     }
 
     /// Keeps cached timestamp buckets aligned with the effective calendar after a timezone
@@ -355,23 +384,22 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     /// about the same quota rather than adding a second account's worth of load.
     private func liveQuotaWindows(
         for account: ClaudeAccount
-    ) async throws -> (windows: [QuotaWindow], profile: ClaudeAccount?) {
+    ) async throws -> (reading: ClaudeQuotaReading, profile: ClaudeAccount?) {
         var firstFailure: Error?
         for candidate in account.credentialCandidates {
             if let failed = failedQuotaAttempts[candidate],
-               now().timeIntervalSince(failed.date) >= 0,
-               now().timeIntervalSince(failed.date) < ClaudeUsageClientImpl.freshCacheInterval {
+               Self.holdsRetry(failed, now: now()) {
                 if firstFailure == nil { firstFailure = failed.error }
                 continue
             }
             // Stamp before suspending: even a failed/missing Keychain lookup has
             // the quota cadence, and concurrent refreshes cannot spawn it twice.
             let attemptedAt = now()
-            failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive)
+            failedQuotaAttempts[candidate] = (attemptedAt, ClaudeUsageError.cooldownActive(until: nil))
             do {
-                let windows = try await usageClientFactory(candidate).fetchQuotaWindows()
+                let reading = try await usageClientFactory(candidate).fetchQuotaReading()
                 failedQuotaAttempts.removeValue(forKey: candidate)
-                if !windows.isEmpty { return (windows, candidate) }
+                if !reading.windows.isEmpty { return (reading, candidate) }
             } catch {
                 failedQuotaAttempts[candidate] = (attemptedAt, error)
                 // Report the canonical's failure, not the last sibling's: the fallback is an
@@ -381,7 +409,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
             }
         }
         if let firstFailure { throw firstFailure }
-        return ([], nil)
+        return (ClaudeQuotaReading(windows: [], fallback: nil), nil)
     }
 
     /// A path that is simply not there, as opposed to one that refused to be read. Both

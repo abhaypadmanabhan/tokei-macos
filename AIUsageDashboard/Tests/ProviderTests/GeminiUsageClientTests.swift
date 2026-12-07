@@ -143,6 +143,8 @@ final class GeminiUsageClientTests: XCTestCase {
                                              json: "{}", status: 429)
         await assertThrows(.httpStatus(429)) { _ = try await self.makeClient(clientSecret: nil).fetchQuotaWindows() }
         let retryAt = ISO8601DateFormatter().date(from: "2026-07-12T12:05:00Z")!
+        let reportedDeadline = await makeClient(clientSecret: nil).quotaRetryDeadline()
+        XCTAssertEqual(reportedDeadline, retryAt, "The provider can name the pause without changing the thrown error")
         await assertThrows(.cooldownActive(until: retryAt)) {
             _ = try await self.makeClient(clientSecret: nil).fetchQuotaWindows()
         }

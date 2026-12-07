@@ -91,6 +91,8 @@ struct AgentQuotaRow: Identifiable {
     let state: ProviderQuotaState
     /// Pace of the live window; `nil` for non-live rows or when the window has no honest pace.
     var pace: QuotaPace?
+    /// The provider's one status line (issue #96); `nil` in the normal states.
+    var status: ProviderStatusLine?
 
     /// Reset of the live window, for the forecast's lead time; `nil` for non-live rows.
     var resetAt: Date? {
@@ -127,6 +129,12 @@ struct AgentQuotaBars: View {
     var onSelect: (ProviderID) -> Void = { _ in }
     /// Opens Settings, where each provider's live quota is switched on.
     var onOpenSettings: () -> Void = {}
+    /// Runs a sync now (a status line's Retry).
+    var onRetry: () -> Void = {}
+    /// Opens Settings at this provider's setup (a status line's "Open setup").
+    var onOpenSetup: (ProviderID) -> Void = { _ in }
+    /// A sync is running: Retry reads "Retrying…" and does not start a second one.
+    var isRetrying = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filled = false
@@ -156,15 +164,27 @@ struct AgentQuotaBars: View {
     }
 
     private func liveRow(_ row: AgentQuotaRow, util: Utilization) -> some View {
-        Button { onSelect(row.id) } label: {
-            liveRowContent(row, util: util)
+        VStack(spacing: 6) {
+            Button { onSelect(row.id) } label: {
+                liveRowContent(row, util: util)
+            }
+            .buttonStyle(.plain)
+            .keyboardActivation { onSelect(row.id) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(row.name)
+            .accessibilityValue(accessibilityLabel(row, util: util))
+            .accessibilityHint("Opens \(row.name) in the dashboard")
+            // A saved gauge with a failing provider: the reading stays, the problem is named.
+            if let status = row.status {
+                HStack(spacing: PadzySpace.s) {
+                    Text(status.text)
+                        .font(.sans(size: 14))
+                        .foregroundColor(PadzyTheme.ink3)
+                    Spacer(minLength: 8)
+                    statusAction(row, status.action)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .keyboardActivation { onSelect(row.id) }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(row.name)
-        .accessibilityValue(accessibilityLabel(row, util: util))
-        .accessibilityHint("Opens \(row.name) in the dashboard")
     }
 
     private func liveRowContent(_ row: AgentQuotaRow, util: Utilization) -> some View {
@@ -183,6 +203,15 @@ struct AgentQuotaBars: View {
                 PaceLine(pace: pace, resetAt: row.resetAt)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let caption = ConfidenceSource.quotaCaption(
+                util.confidence, provider: row.name, observedAt: util.observedAt, now: Date(),
+                refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+            ) {
+                Text(caption)
+                    .font(.sans(size: 14))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .contentShape(Rectangle())
     }
@@ -192,22 +221,42 @@ struct AgentQuotaBars: View {
     private func gapRow(_ row: AgentQuotaRow, gap: QuotaGap) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: PadzySpace.s) {
             nameLabel(row)
-            Text(Self.words(for: gap))
+            Text(row.status.map(\.text) ?? Self.words(for: gap))
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            switch gap {
-            case .networkOff:
+            switch (gap, row.status?.action) {
+            case (_, let action?):
+                statusAction(row, action)
+            case (.networkOff, nil):
                 actionButton("Turn on in Settings", help: "Open Settings › Live quota") { onOpenSettings() }
-            case .noReading:
+            case (.noReading, nil):
                 actionButton("Details", help: "Open \(row.name)") { onSelect(row.id) }
-            case .checking, .noSource:
+            case (.checking, nil), (.noSource, nil):
                 EmptyView()
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func statusAction(_ row: AgentQuotaRow, _ action: ProviderStatusLine.Action?) -> some View {
+        switch action {
+        case .openSetup:
+            actionButton(ProviderStatusLine.Action.openSetup.title, help: "Open Settings › \(row.name)") {
+                onOpenSetup(row.id)
+            }
+        case .retry:
+            let title = isRetrying ? "Retrying…" : ProviderStatusLine.Action.retry.title
+            actionButton(title, help: "Sync \(row.name) now") {
+                onRetry()
+            }
+            .disabled(isRetrying)
+        case nil:
+            EmptyView()
+        }
     }
 
     static func words(for gap: QuotaGap) -> String {
@@ -256,7 +305,11 @@ struct AgentQuotaBars: View {
     }
 
     private func accessibilityLabel(_ row: AgentQuotaRow, util: Utilization) -> String {
-        let base = "\(Int(round(util.usedPercent))) percent of quota used"
+        var base = "\(Int(round(util.usedPercent))) percent of quota used"
+        if let caption = ConfidenceSource.quotaCaption(
+            util.confidence, provider: row.name, observedAt: util.observedAt, now: Date(),
+            refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        ) { base += ". " + caption }
         guard let pace = row.pace else { return base }
         let forecast = PaceCopy.forecast(pace, resetAt: row.resetAt, now: Date())
         return "\(base). \(PaceCopy.accessibility(pace, forecast: forecast))"

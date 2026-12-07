@@ -44,7 +44,7 @@ public actor ProviderRegistry {
                             todayUsage: .unavailable,
                             weekUsage: .unavailable,
                             warnings: [ProviderWarning(
-                                message: "Sync error: \(error.localizedDescription)",
+                                message: "Could not refresh \(provider.displayName).",
                                 level: .error
                             )]
                         )
