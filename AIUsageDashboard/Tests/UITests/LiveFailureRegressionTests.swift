@@ -1,7 +1,8 @@
 import XCTest
+import os
 @testable import AIUsageDashboardCore
 
-/// Fix round 1: exercise real refresh/carry-forward and provider discovery, with no
+/// Exercise real refresh/carry-forward and provider discovery, with no
 /// credentials, network, shared stores or mutable wall-clock fixture.
 @MainActor
 final class LiveFailureRegressionTests: XCTestCase {
@@ -105,8 +106,97 @@ final class LiveFailureRegressionTests: XCTestCase {
         XCTAssertEqual(live.first?.lastSyncedAt, now)
         XCTAssertEqual(live.first?.todayUsage.totalTokens, 2_000_000)
         XCTAssertEqual(live.first?.accounts?.first?.quotaWindows.first?.observedAt, earlier)
-        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: now, snapshots: live), earlier,
-                       "carried quota keeps its own age even though local counts just refreshed")
+        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: now, snapshots: live), now,
+                       "the carried gauge names its age separately from fresh local counts")
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "Claude Code", observedAt: earlier,
+                                                     now: now, refreshWindow: 300),
+                       "Last reading from Claude Code, 10 min ago")
+    }
+
+    func testExpiredSignInAfterLiveQuotaKeepsHeaderFreshThroughNextDay() async throws {
+        let start = Date(timeIntervalSince1970: 1_800_010_000)
+        let dates = [0.0, 600, 7_200, 86_400].map { start.addingTimeInterval($0) }
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let providers = [ProviderID.claudeCode, .cursor, .codex].map { id in
+            RefreshSequence(snapshots: dates.enumerated().map { index, date in
+                let window = QuotaWindow(
+                    providerID: id, type: .session, used: 40, limit: 100,
+                    resetAt: start.addingTimeInterval(3_600), confidence: .providerReported,
+                    source: "fixture", observedAt: start
+                )
+                let windows = id != .codex && index == 0 ? [window] : []
+                return ProviderSnapshot(
+                    providerID: id, displayName: id.rawValue, authStatus: .authenticated,
+                    quotaWindows: windows,
+                    todayUsage: TokenUsage(inputTokens: (index + 1) * 1_000_000, confidence: .exact),
+                    weekUsage: .unavailable, lastSyncedAt: date,
+                    accounts: [ProviderAccountUsage(id: id.rawValue, label: id.rawValue,
+                        quotaWindows: windows, todayUsage: .unavailable,
+                        quotaStatus: id == .codex || index == 0 ? .eligible : .expiredCredentials)]
+                )
+            })
+        }
+        let engine = SyncEngine(
+            registry: ProviderRegistry(providers: providers), store: UsageStore(directory: root),
+            quotaSeriesStore: QuotaSeriesStore(directory: root),
+            agentSnapshotWriter: AgentSnapshotWriter(directory: root), watcher: FileWatcher(paths: []),
+            evaluateThresholds: { _ in }, now: { clock.withLock { $0 } }
+        )
+        for (index, date) in dates.enumerated() {
+            clock.withLock { $0 = date }
+            let live = await engine.refreshFromUser()
+            for id in [ProviderID.claudeCode, .cursor] {
+                let snapshot = try XCTUnwrap(live.first { $0.providerID == id })
+                XCTAssertEqual(snapshot.todayUsage.totalTokens, (index + 1) * 1_000_000)
+                let carried = try XCTUnwrap(snapshot.accounts?.first?.quotaWindows.first)
+                XCTAssertEqual(carried.observedAt, start)
+                if index > 1 { XCTAssertNil(carried.used, "past-reset quota must have no number") }
+            }
+            let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: date, snapshots: live)
+            XCTAssertEqual(dataAt, date, "fresh counts at +\(Int(date.timeIntervalSince(start))) seconds")
+            XCTAssertFalse(SavedAgeCopy.isStale(dataAt: dataAt, now: date, refreshWindow: 300))
+        }
+    }
+
+    func testQuotaWithoutANumberOrPastResetCannotAgeFreshCounts() {
+        let now = Date(timeIntervalSince1970: 1_800_010_000)
+        for status in [AccountQuotaStatus.cooldown, .requestFailed, .eligible] {
+            for missingNumber in [false, true] {
+                let window = QuotaWindow(
+                    providerID: .claudeCode, type: .session, used: missingNumber ? nil : 40, limit: 100,
+                    resetAt: now.addingTimeInterval(missingNumber ? 3_600 : 0),
+                    confidence: .providerReported, source: "fixture", observedAt: now.addingTimeInterval(-600)
+                )
+                let snapshot = ProviderSnapshot(
+                    providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                    quotaWindows: [window], todayUsage: TokenUsage(inputTokens: 1_000_000, confidence: .exact),
+                    weekUsage: .unavailable, lastSyncedAt: now,
+                    accounts: [ProviderAccountUsage(id: "claude", label: "Claude", quotaWindows: [window],
+                                                    todayUsage: .unavailable, quotaStatus: status)]
+                )
+                XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: now, snapshots: [snapshot]), now,
+                               "\(status), missing number: \(missingNumber)")
+            }
+        }
+    }
+
+    func testRoutinePauseBesideHealthyCodexKeepsLivePresentation() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_010_000)
+        let engine = engine([
+            RefreshSequence(snapshots: [snapshot(.claudeCode, at: now),
+                snapshot(.claudeCode, at: now, status: .cooldown)]),
+            RefreshSequence(snapshots: [snapshot(.codex, at: now)])
+        ], now: now)
+        let model = model(engine, now: now)
+        await model.refresh()
+        // A second live sync pauses Claude; Codex and local counts keep refreshing.
+        await model.refresh()
+        XCTAssertFalse(model.showingSavedSnapshots, "a live pause must not select the Saved footer")
+        XCTAssertNil(model.savedSnapshotsDate)
+        let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: model.lastSyncedAt, snapshots: model.snapshots)
+        XCTAssertEqual(dataAt, now)
+        XCTAssertFalse(SavedAgeCopy.isStale(dataAt: dataAt, showingSaved: model.showingSavedSnapshots,
+                                           now: now, refreshWindow: 300), "live numbers stay undimmed")
     }
 
     func testHiddenProviderCannotSetLiveHeaderAge() async {
@@ -118,8 +208,9 @@ final class LiveFailureRegressionTests: XCTestCase {
         ], now: now)
         let model = model(engine, now: now)
         await model.refresh()
-        XCTAssertTrue(model.showingSavedSnapshots)
-        XCTAssertEqual(model.savedSnapshotsDate, now)
+        XCTAssertFalse(model.showingSavedSnapshots)
+        XCTAssertNil(model.savedSnapshotsDate)
+        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: model.lastSyncedAt, snapshots: model.visibleSnapshots), now)
     }
 
     func testHiddenProviderCannotSetSavedLaunchHeaderAge() async {
@@ -159,12 +250,20 @@ final class LiveFailureRegressionTests: XCTestCase {
     }
 
     /// The view is not part of Core; check its call-site contract as the existing saved-row
-    /// test does, so the UI cannot bypass availability or drop a settings-change refresh.
-    func testPopoverRowsRequireAvailability() throws {
+    /// test does, so the UI cannot drop a failure row or a settings-change refresh.
+    func testThrownSyncWithoutSavedSnapshotKeepsFailureRow() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_010_000)
+        let model = model(engine([ThrowingRefresh()], now: now), now: now)
+        await model.refresh()
+        let failed = try XCTUnwrap(model.snapshot(for: .cursor))
+        XCTAssertTrue(model.todayIsUnknown)
+        XCTAssertFalse(model.isAvailable(.cursor))
+        XCTAssertEqual(ProviderStatusLine.line(for: failed, now: now),
+                       ProviderStatusLine(text: "Couldn't reach Cursor", action: .retry))
         let source = try uiSource("MenuBar/MenuBarView.swift")
         let start = try XCTUnwrap(source.range(of: "private var rowSnapshots:")).upperBound
         let end = try XCTUnwrap(source.range(of: "/// Plan-value", range: start..<source.endIndex)).lowerBound
-        XCTAssertFalse(source[start..<end].contains("|| statusLine"), "unavailable failure rows must be excluded")
+        XCTAssertTrue(source[start..<end].contains("|| statusLine"), "the failure row must explain the unknown hero")
     }
 
     func testAgentsQuotaToggleQueuesRefreshAfterSettingsChange() throws {
@@ -178,6 +277,16 @@ final class LiveFailureRegressionTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp/UI")
         return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
+}
+
+private struct ThrowingRefresh: UsageProvider {
+    let id: ProviderID = .cursor
+    let displayName = "Cursor"
+    let capabilities: ProviderCapabilities = [.quota]
+
+    func detectAvailability() async -> ProviderAvailability { .installed }
+    func authenticate() async throws -> AuthStatus { .authenticated }
+    func fetchSnapshot() async throws -> ProviderSnapshot { throw URLError(.notConnectedToInternet) }
 }
 
 private actor RefreshSequence: UsageProvider {

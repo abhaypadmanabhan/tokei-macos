@@ -36,15 +36,22 @@ enum SavedAgeCopy {
     /// own sync time), one that was paused or unreachable serves its cached quota, and Claude
     /// Code's client answers from its own cache between requests. Each keeps the time it was
     /// really read, and the oldest wins, so a sync never passes older numbers off as fresh.
+    /// Expired sign-ins name carried quota age on the gauge itself. A quota with no number
+    /// or whose reset has passed cannot age fresh counts elsewhere on the screen.
     static func dataAt(lastSyncedAt: Date?, snapshots: [ProviderSnapshot]) -> Date? {
-        let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed, .expiredCredentials]
+        let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed]
+        let synced = snapshots.compactMap(\.lastSyncedAt)
+        let latestSync = lastSyncedAt ?? synced.max()
         let cached = snapshots
             .flatMap { $0.accounts ?? [] }
             .filter { fallbacks.contains($0.quotaStatus) || servesItsOwnCache($0) }
             .flatMap(\.quotaWindows)
-            .filter { $0.confidence != .unavailable }
+            .filter { window in
+                guard window.used != nil, window.confidence != .unavailable else { return false }
+                if let reset = window.resetAt, let latestSync, reset <= latestSync { return false }
+                return true
+            }
             .compactMap(\.observedAt)
-        let synced = snapshots.compactMap(\.lastSyncedAt)
         guard let oldest = (cached + synced).min() else { return lastSyncedAt }
         return lastSyncedAt.map { min($0, oldest) } ?? oldest
     }

@@ -128,9 +128,7 @@ public final class DashboardViewModel: ObservableObject {
         snapshots = live
         lastSyncedAt = now()
         showingSavedSnapshots = live.filter { !hiddenProviders.contains($0.providerID) }.contains { snapshot in
-            snapshot.authStatus == .error || (snapshot.accounts ?? []).contains {
-                [.requestFailed, .cooldown].contains($0.quotaStatus)
-            }
+            snapshot.authStatus == .error
         }
         savedSnapshotsDate = showingSavedSnapshots ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
         await recomputeBurn(saved: false)

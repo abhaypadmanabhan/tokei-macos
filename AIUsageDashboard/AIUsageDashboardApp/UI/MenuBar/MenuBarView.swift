@@ -47,13 +47,13 @@ struct MenuBarView: View {
         }
     }
 
-    /// Failure rows, like healthy rows, must belong to an available provider. An uninstalled
-    /// provider's empty snapshot never takes a slot or suppresses the empty state.
+    /// A thrown sync keeps its failure row even without a saved reading. An uninstalled
+    /// provider has neither data nor a status line, so it leaves the empty state alone.
     private var rowSnapshots: [ProviderSnapshot] {
         ProviderID.allCases.compactMap { providerID -> ProviderSnapshot? in
             guard !ProviderVisibility.isHidden(providerID),
                   let snapshot = viewModel.snapshot(for: providerID),
-                  viewModel.isAvailable(providerID) else { return nil }
+                  viewModel.isAvailable(providerID) || statusLine(for: snapshot) != nil else { return nil }
             return snapshot
         }
     }
