@@ -377,6 +377,12 @@ struct MenuBarView: View {
                                 case .quota:
                                     if tightestUtil(snapshot.providerID) != nil {
                                         quotaRow(snapshot)
+                                        if let caption = quotaCaption(snapshot) {
+                                            Text(caption)
+                                                .font(.sans(size: 12))
+                                                .foregroundColor(PadzyTheme.ink3)
+                                                .padding(.leading, 27)
+                                        }
                                     } else {
                                         nameOnlyRow(snapshot)
                                     }
@@ -477,6 +483,14 @@ struct MenuBarView: View {
         }
     }
 
+    private func quotaCaption(_ snapshot: ProviderSnapshot) -> String? {
+        guard let util = tightestUtil(snapshot.providerID) else { return nil }
+        return ConfidenceSource.quotaCaption(
+            util.confidence, observedAt: util.observedAt, now: Date(),
+            refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        )
+    }
+
     private func rowAccessibilityValue(_ snapshot: ProviderSnapshot) -> String {
         switch agentMetric {
         case .tokens:
@@ -485,9 +499,10 @@ struct MenuBarView: View {
                 ?? "no token count today"
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
+            let caption = quotaCaption(snapshot)
             return quotaRowAccessibilityLabel(
                 util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
-            )
+            ) + (caption.map { ". \($0)" } ?? "")
         }
     }
 

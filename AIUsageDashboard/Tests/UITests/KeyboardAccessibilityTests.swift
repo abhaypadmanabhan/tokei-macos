@@ -38,6 +38,22 @@ final class KeyboardAccessibilityTests: XCTestCase {
         XCTAssertTrue(value.contains("resets in"))
     }
 
+    func testPopoverQuotaAgeCaptionIsVisibleAndSpokenWithoutAProviderName() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let rows = try section(menu, from: "private var agents:", to: "private var failingRows:")
+        let quota = try section(rows, from: "case .quota:", to: "Image(systemName:")
+        XCTAssertTrue(quota.contains("if let caption = quotaCaption(snapshot)"))
+        XCTAssertTrue(quota.contains("Text(caption)"), "the carried gauge must visibly name its age")
+        let spoken = try section(menu, from: "private func rowAccessibilityValue(",
+                                 to: "private func quotaRowAccessibilityLabel(")
+        XCTAssertTrue(spoken.contains("quotaCaption(snapshot)"), "VoiceOver must receive the same caption")
+        XCTAssertTrue(spoken.contains("caption.map"))
+        let caption = try section(menu, from: "private func quotaCaption(", to: "private func rowAccessibilityValue(")
+        XCTAssertTrue(caption.contains("ConfidenceSource.quotaCaption("))
+        XCTAssertFalse(caption.contains("provider:"), "Quota captions omit the provider name")
+        XCTAssertFalse(caption.contains("snapshot.displayName"))
+    }
+
     func testPopoverMetricProofIsDebugOnlyAndDefaultsToTokens() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertTrue(menu.contains("@State private var agentMetric: AgentMetric = .tokens"))

@@ -273,19 +273,20 @@ enum ConfidenceSource {
 
     /// A quota gauge below high confidence. No quota is estimated from local logs: an
     /// estimated gauge is the provider's own last reading replayed from a cache (a pause, a
-    /// failed request, a sync carried forward), so the caption names the provider and, past
-    /// the refresh window, how old the reading is.
+    /// failed request, a sync carried forward). Past the refresh window, name its age.
+    /// The compact popover omits the provider name; other surfaces supply it.
     static func quotaCaption(
-        _ confidence: MetricConfidence, provider: String, observedAt: Date?, now: Date, refreshWindow: TimeInterval
+        _ confidence: MetricConfidence, provider: String = "", observedAt: Date?, now: Date, refreshWindow: TimeInterval
     ) -> String? {
         switch confidence {
         case .exact, .providerReported, .localParsed: return nil
         case .unavailable: return caption(confidence)
         case .estimated:
+            let reading = provider.isEmpty ? "Last reading" : "Last reading from \(provider)"
             guard let observedAt, now.timeIntervalSince(observedAt) > refreshWindow else {
-                return "Last reading from \(provider)"
+                return reading
             }
-            return "Last reading from \(provider), \(SavedAgeCopy.ago(observedAt, now: now))"
+            return "\(reading), \(SavedAgeCopy.ago(observedAt, now: now))"
         }
     }
 }

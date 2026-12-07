@@ -102,6 +102,18 @@ final class FallbackStatusTests: XCTestCase {
                                                    now: Self.now, refreshWindow: 300))
     }
 
+    func testNamelessQuotaCaptionKeepsTheSameReadingAge() {
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "",
+            observedAt: Self.now.addingTimeInterval(-7_200), now: Self.now, refreshWindow: 300),
+            "Last reading, 2 h ago")
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "", observedAt: Self.now,
+            now: Self.now, refreshWindow: 300), "Last reading")
+        XCTAssertEqual(ConfidenceSource.quotaCaption(.estimated, provider: "", observedAt: nil,
+            now: Self.now, refreshWindow: 300), "Last reading")
+        XCTAssertNil(ConfidenceSource.quotaCaption(.providerReported, provider: "",
+            observedAt: Self.now.addingTimeInterval(-7_200), now: Self.now, refreshWindow: 300))
+    }
+
     func testSignInStepsNameTheCommand() {
         XCTAssertEqual(SignInSteps.text(for: .claudeCode),
                        "Sign in again: run claude in Terminal and type /login, then Retry.")
