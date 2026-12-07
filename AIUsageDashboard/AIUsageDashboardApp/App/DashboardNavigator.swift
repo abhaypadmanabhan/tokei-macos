@@ -85,7 +85,8 @@ struct DashboardCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .newItem) {
+        // Replace the stock Close so mouse and keyboard use the same Settings-aware action.
+        CommandGroup(replacing: .saveItem) {
             Button("Close") {
                 guard let window = NSApp.keyWindow else { return }
                 if window.identifier?.rawValue == DashboardWindow.id, viewModel.showingSettings {

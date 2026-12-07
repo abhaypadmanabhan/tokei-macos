@@ -315,6 +315,19 @@ enum ProofRoute {
         viewModel: DashboardViewModel, dashboard: NSWindow?,
         settle: () async -> Void, check: (String, Bool) -> Void
     ) async {
+        let closeItems = menuItems("File").filter { $0.title == "Close" }
+        check(
+            "File has exactly one Close with ⌘W",
+            closeItems.count == 1 && closeItems.first?.keyEquivalent == "w"
+                && closeItems.first?.keyEquivalentModifierMask == .command
+        )
+        for name in ["File", "Window"] {
+            print("MENU \(name)")
+            for item in menuItems(name) {
+                print("ITEM title=\(String(reflecting: item.title)) key=\(String(reflecting: item.keyEquivalent))"
+                    + " modifiers=\(item.keyEquivalentModifierMask.rawValue)")
+            }
+        }
         press(",", keyCode: 43)
         await settle()
         check("⌘, opens Settings", viewModel.showingSettings && dashboard?.isVisible == true)
@@ -364,9 +377,14 @@ enum ProofRoute {
     /// the menu is about to show (`menuNeedsUpdate`), not when the model changes.
     @MainActor
     private static func menuItem(_ menu: String, _ title: String) -> NSMenuItem? {
+        menuItems(menu).first { $0.title == title }
+    }
+
+    @MainActor
+    private static func menuItems(_ menu: String) -> [NSMenuItem] {
         let submenu = NSApp.mainMenu?.item(withTitle: menu)?.submenu
         if let submenu { submenu.delegate?.menuNeedsUpdate?(submenu) }
-        return submenu?.item(withTitle: title)
+        return submenu?.items ?? []
     }
 
     /// Posts ⌘<key> (or a bare key) through `NSApp.sendEvent`, the path a real key press

@@ -54,8 +54,10 @@ final class KeyboardAccessibilityTests: XCTestCase {
     func testCloseCommandDismissesSettingsBeforeClosingTheDashboard() throws {
         let commands = try source("App/DashboardNavigator.swift")
         let close = try section(
-            commands, from: "Button(\"Close\")", to: ".keyboardShortcut(\"w\", modifiers: .command)"
+            commands, from: "CommandGroup(replacing: .saveItem)", to: "CommandGroup(replacing: .appSettings)"
         )
+        XCTAssertTrue(close.contains("Button(\"Close\")"))
+        XCTAssertTrue(close.contains(".keyboardShortcut(\"w\", modifiers: .command)"))
         XCTAssertTrue(close.contains("window.identifier?.rawValue == DashboardWindow.id"))
         XCTAssertTrue(close.contains("viewModel.showingSettings"))
         XCTAssertTrue(close.contains("viewModel.showingSettings = false"))
