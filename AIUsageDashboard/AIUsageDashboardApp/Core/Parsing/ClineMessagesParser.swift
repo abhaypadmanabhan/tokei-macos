@@ -9,6 +9,7 @@ public actor ClineMessagesParser {
         public let dailyTotals: [Date: Int]
         public let hourlyTotals: [Date: Int]?
         public let totalCost: Double
+        public let dailyCosts: [Date: Double]
         public let warnings: [ProviderWarning]
     }
 
@@ -44,6 +45,7 @@ public actor ClineMessagesParser {
         var windows = UsageWindows(calendar: calendar, referenceDate: referenceDate)
         var seenMessageIDs = Set<String>()
         var totalCost = 0.0
+        var dailyCosts: [Date: Double] = [:]
         let currentPaths = Set(logSources.map { $0.url.path })
         fileCache = fileCache.filter { currentPaths.contains($0.key) }
 
@@ -61,17 +63,16 @@ public actor ClineMessagesParser {
                 let sessionMillis = sessionMillisHint(from: source.sessionID ?? source.url.deletingLastPathComponent().lastPathComponent)
 
                 for message in sessionFile.messages ?? [] {
-                    guard let metrics = message.metrics else { continue }
-                    guard let messageID = message.id else { continue }
-                    guard seenMessageIDs.insert(messageID).inserted else { continue }
+                    guard let metrics = message.metrics,
+                          let messageID = message.id, seenMessageIDs.insert(messageID).inserted else { continue }
 
                     let usage = metrics.tokenUsage
-                    let timestamp = ClineTimestampParsing.parse(
-                        ts: message.ts,
-                        sessionMillisHint: sessionMillis
-                    )
+                    let timestamp = ClineTimestampParsing.parse(ts: message.ts, sessionMillisHint: sessionMillis)
                     windows.accumulate(usage, timestamp: timestamp, dailyTotal: usage.totalTokens ?? 0)
                     totalCost += metrics.cost ?? 0
+                    if let timestamp, let amount = metrics.cost {
+                        dailyCosts[calendar.startOfDay(for: timestamp), default: 0] += amount
+                    }
                 }
             } catch {
                 warnings.append(ProviderWarning(
@@ -90,6 +91,7 @@ public actor ClineMessagesParser {
             dailyTotals: snapshot.dailyTotals,
             hourlyTotals: snapshot.hourlyTotals,
             totalCost: totalCost,
+            dailyCosts: dailyCosts,
             warnings: warnings
         )
     }

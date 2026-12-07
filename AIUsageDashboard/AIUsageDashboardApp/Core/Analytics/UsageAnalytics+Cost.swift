@@ -16,18 +16,22 @@ public struct CostSummary: Equatable, Sendable {
     public enum ProviderCost: Equatable, Sendable {
         /// Priced from per-model data; `partial` when some of its tokens had no price.
         case priced(usd: Double, partial: Bool)
+        /// The provider's own logs carry dated API costs for the selected range.
+        case reported(usd: Double)
         /// The provider's own logs carry the API cost of each request; one all-time total.
         case reportedAllTime(usd: Double)
         /// Tokens in the range, but no per-model data or no rate for any of them.
         case noPriceData
     }
 
-    /// Priced dollars today; `nil` when today is not known (no per-model data reaches it).
-    public let todayUSD: Double?
+    /// Used by Burn, whose target resets daily. The dashboard reads `rangeUSD`.
+    let todayUSD: Double?
     /// Share of today's tokens left out for having no price, 0…1.
-    public let todayExcludedShare: Double
+    let todayExcludedShare: Double
     /// Priced dollars over the range's priced days; `nil` when none of it is priced.
     public let rangeUSD: Double?
+    /// Share of tokens excluded from the range's dollar estimate, 0…1.
+    public let rangeExcludedShare: Double
     /// The first day with per-model data; earlier days are a gap.
     public let pricedFrom: Date?
     /// The range reaches back before `pricedFrom`, so `rangeUSD` covers less than the range.
@@ -54,6 +58,11 @@ extension UsageAnalytics {
         var pricedTokens = 0
         var unpricedTokens = 0
         var unknown = false
+
+        var excludedShare: Double {
+            let tokens = pricedTokens + unpricedTokens
+            return tokens > 0 ? Double(unpricedTokens) / Double(tokens) : 0
+        }
 
         mutating func add(_ other: CostDay) {
             usd += other.usd
@@ -85,7 +94,13 @@ extension UsageAnalytics {
         let inRange = { (day: Date) in (bounds.start.map { day >= $0 } ?? true) && day <= bounds.end }
 
         let todayCost = days[today] ?? CostDay()
-        let todayTokens = todayCost.pricedTokens + todayCost.unpricedTokens
+        let rangeCost = days.filter { inRange($0.key) }.values.reduce(into: CostDay()) { result, cost in
+            if cost.unknown {
+                result.add(CostDay(unpricedTokens: cost.pricedTokens + cost.unpricedTokens))
+            } else {
+                result.add(cost)
+            }
+        }
         // No per-model data anywhere: no priced day at all, so no line and no total.
         let trend = pricedFrom.map { from in
             costTrend(days: days, from: max(bounds.start ?? from, from), to: bounds.end, calendar: calendar)
@@ -93,8 +108,9 @@ extension UsageAnalytics {
         let known = trend.compactMap(\.usd)
         return CostSummary(
             todayUSD: pricedFrom.flatMap { $0 <= today && !todayCost.unknown ? todayCost.usd : nil },
-            todayExcludedShare: todayTokens > 0 ? Double(todayCost.unpricedTokens) / Double(todayTokens) : 0,
+            todayExcludedShare: todayCost.excludedShare,
             rangeUSD: known.isEmpty ? nil : known.reduce(0, +),
+            rangeExcludedShare: rangeCost.excludedShare,
             pricedFrom: pricedFrom,
             rangeStartsBeforePricing: pricedFrom.map { from in bounds.start.map { $0 < from } ?? true } ?? false,
             delta: costDelta(
@@ -103,7 +119,9 @@ extension UsageAnalytics {
             ),
             trend: trend,
             unpricedDays: trend.count - known.count,
-            providers: providerCosts(snapshots: snapshots, perProvider: perProvider, inRange: inRange)
+            providers: providerCosts(
+                snapshots: snapshots, perProvider: perProvider, range: range, calendar: calendar, inRange: inRange
+            )
         )
     }
 
@@ -201,6 +219,8 @@ extension UsageAnalytics {
     private static func providerCosts(
         snapshots: [ProviderSnapshot],
         perProvider: [ProviderID: [Date: CostDay]],
+        range: UsageRange,
+        calendar: Calendar,
         inRange: (Date) -> Bool
     ) -> [ProviderID: CostSummary.ProviderCost] {
         var result: [ProviderID: CostSummary.ProviderCost] = [:]
@@ -209,8 +229,8 @@ extension UsageAnalytics {
             for (day, cost) in (perProvider[snapshot.providerID] ?? [:]).sorted(by: { $0.key < $1.key }) where inRange(day) { total.add(cost) }
             guard total.pricedTokens + total.unpricedTokens > 0 else { continue }
             if snapshot.dailyModelUsage == nil, reportedCostProviders.contains(snapshot.providerID),
-               let usd = snapshot.costUsage?.amount, usd >= 0, usd.isFinite {
-                result[snapshot.providerID] = .reportedAllTime(usd: usd)
+               let cost = snapshot.costUsage {
+                result[snapshot.providerID] = reportedCost(cost, range: range, calendar: calendar, inRange: inRange)
             } else if total.pricedTokens > 0 {
                 result[snapshot.providerID] = .priced(usd: total.usd, partial: total.unpricedTokens > 0)
             } else {
@@ -218,6 +238,23 @@ extension UsageAnalytics {
             }
         }
         return result
+    }
+
+    private static func reportedCost(
+        _ cost: CostUsage,
+        range: UsageRange,
+        calendar: Calendar,
+        inRange: (Date) -> Bool
+    ) -> CostSummary.ProviderCost {
+        guard cost.amount != nil else { return .noPriceData }
+        if range == .lifetime, let usd = cost.amount, usd >= 0, usd.isFinite {
+            return .reportedAllTime(usd: usd)
+        }
+        let amounts = (cost.dailyAmounts ?? [:]).sorted { $0.key < $1.key }.compactMap { date, amount in
+            inRange(calendar.startOfDay(for: date)) && amount >= 0 && amount.isFinite ? amount : nil
+        }
+        let usd = amounts.reduce(0, +)
+        return !amounts.isEmpty && usd.isFinite ? .reported(usd: usd) : .noPriceData
     }
 
     /// Whether every history with data between `start` and `end` began on or before `start`. One

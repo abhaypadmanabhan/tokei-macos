@@ -250,6 +250,7 @@ extension CostUsage: Codable {
         case amount
         case currency
         case confidence
+        case dailyAmounts
     }
 
     public init(from decoder: Decoder) throws {
@@ -257,6 +258,7 @@ extension CostUsage: Codable {
         amount = try container.decodeIfPresent(Double.self, forKey: .amount)
         currency = try container.decodeIfPresent(String.self, forKey: .currency)
         confidence = try container.decode(MetricConfidence.self, forKey: .confidence)
+        dailyAmounts = try container.decodeIfPresent([Date: Double].self, forKey: .dailyAmounts)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -264,6 +266,7 @@ extension CostUsage: Codable {
         try container.encodeIfPresent(amount, forKey: .amount)
         try container.encodeIfPresent(currency, forKey: .currency)
         try container.encode(confidence, forKey: .confidence)
+        try container.encodeSortedDates(dailyAmounts, forKey: .dailyAmounts)
     }
 }
 

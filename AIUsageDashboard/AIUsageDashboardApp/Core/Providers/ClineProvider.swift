@@ -50,7 +50,8 @@ public actor ClineProvider: UsageProvider, LocalLogProvider {
         let costUsage = CostUsage(
             amount: usage.lifetime.totalTokens != nil ? usage.totalCost : nil,
             currency: usage.lifetime.totalTokens != nil ? "USD" : nil,
-            confidence: usage.lifetime.totalTokens != nil ? .localParsed : .unavailable
+            confidence: usage.lifetime.totalTokens != nil ? .localParsed : .unavailable,
+            dailyAmounts: usage.dailyCosts
         )
 
         return ProviderSnapshot(
