@@ -38,6 +38,17 @@ final class KeyboardAccessibilityTests: XCTestCase {
         XCTAssertTrue(value.contains("resets in"))
     }
 
+    func testPopoverMetricProofIsDebugOnlyAndDefaultsToTokens() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        XCTAssertTrue(menu.contains("@State private var agentMetric: AgentMetric = .tokens"))
+        let appearance = try section(menu, from: ".onAppear {", to: ".onDisappear")
+        let debug = try section(appearance, from: "#if DEBUG", to: "#endif")
+        XCTAssertTrue(debug.contains("if ProofRoute.wantsPopoverQuota { agentMetric = .quota }"))
+        let route = try source("App/ProofRoute.swift")
+        XCTAssertTrue(route.hasPrefix("#if DEBUG\n"), "Release must not read proof arguments")
+        XCTAssertTrue(route.contains("UserDefaults.standard.string(forKey: \"TokeiProofPopoverMetric\") == \"quota\""))
+    }
+
     func testOverviewLensUsesReadableInkAndExposesSelection() throws {
         let overview = try source("UI/Overview/OverviewParts.swift")
         let selector = try section(

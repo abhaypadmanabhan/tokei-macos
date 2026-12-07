@@ -18,6 +18,7 @@ import AIUsageDashboardCore
 /// extraUsage` adds Claude's extra-usage window (see `injectExtraUsage`); the tour also
 /// re-keys one Claude model as a fast-tier key (see `injectFastTierModel`). `-TokeiProofFixture demo`
 /// replaces every real source with `DemoFixture` (publishable captures);
+/// `-TokeiProofPopoverMetric quota` selects Quota in the popover capture;
 /// `-TokeiProofWindowSize <w>x<h>` fixes the dashboard's size.
 enum ProofRoute {
     static let popoverWindowID = "proof-popover"
@@ -30,6 +31,9 @@ enum ProofRoute {
     static var wantsQuotaLens: Bool { route == "overview.quota" }
     static var isTour: Bool { UserDefaults.standard.string(forKey: "TokeiProofTour") != nil }
     static var wantsPopover: Bool { route == "popover" }
+    static var wantsPopoverQuota: Bool {
+        UserDefaults.standard.string(forKey: "TokeiProofPopoverMetric") == "quota"
+    }
     static var wantsShareSheet: Bool { route == "burn.share" }
     /// Keeps the window's content live while covered, for own-window captures.
     static var forceVisible: Bool { UserDefaults.standard.bool(forKey: "TokeiProofVisible") }

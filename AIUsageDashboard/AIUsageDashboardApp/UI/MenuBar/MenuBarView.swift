@@ -209,7 +209,12 @@ struct MenuBarView: View {
         .background(PadzyTheme.ground)
         .preferredColorScheme(.dark)
         .onExitCommand { dismissPopover() }
-        .onAppear { onScreen = true }
+        .onAppear {
+            onScreen = true
+            #if DEBUG
+            if ProofRoute.wantsPopoverQuota { agentMetric = .quota }
+            #endif
+        }
         .onDisappear { onScreen = false }
         .task {
             while !Task.isCancelled {
