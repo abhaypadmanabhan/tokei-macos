@@ -19,8 +19,8 @@ enum OverviewMetric: String, CaseIterable, Identifiable {
     }
 }
 
-/// Two flat text buttons (mockup): the active one takes `ink` plus a 2px accent
-/// bottom tick (Padzy Invariant 4), the inactive one stays `ink5`. Settle animated,
+/// Flat text buttons: the active one takes `ink` plus a 2px accent
+/// bottom tick (Padzy Invariant 4), the inactive one uses `ink3`. Settle animated,
 /// reduce-motion safe (gated by the caller passing a nil animation is unnecessary —
 /// the tick just snaps).
 struct OverviewMetricSelector: View {
@@ -38,7 +38,7 @@ struct OverviewMetricSelector: View {
                     VStack(spacing: 5) {
                         Text(option.title)
                             .font(.sans(size: 12.5, weight: .medium))
-                            .foregroundColor(isActive ? PadzyTheme.ink : PadzyTheme.ink5)
+                            .foregroundColor(isActive ? PadzyTheme.ink : PadzyTheme.ink3)
                         Rectangle()
                             .fill(isActive ? PadzyTheme.accent : Color.clear)
                             .frame(width: 18, height: 2)
@@ -46,6 +46,7 @@ struct OverviewMetricSelector: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isActive ? "selected" : "not selected")
                 .accessibilityAddTraits(isActive ? [.isSelected, .isButton] : .isButton)
             }
             Spacer(minLength: 0)

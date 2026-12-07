@@ -350,10 +350,6 @@ struct MenuBarView: View {
         let pace = util.flatMap { viewModel.pace(for: $0) }
         return HStack(spacing: 10) {
             ProviderBrandMark.tinted(snapshot.providerID, size: 18)
-            Text(snapshot.displayName)
-                .font(.sans(size: 12.5))
-                .foregroundColor(PadzyTheme.ink2)
-                .lineLimit(1)
             MenuQuotaBar(
                 pct: pct,
                 fillColor: quotaBarColor(pct, tint: AgentTint.color(snapshot.providerID)),
@@ -380,15 +376,15 @@ struct MenuBarView: View {
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
             return quotaRowAccessibilityLabel(
-                snapshot, util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
+                util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
             )
         }
     }
 
     private func quotaRowAccessibilityLabel(
-        _ snapshot: ProviderSnapshot, util: Utilization?, pct: Double, pace: QuotaPace?
+        util: Utilization?, pct: Double, pace: QuotaPace?
     ) -> String {
-        var base = "\(snapshot.displayName), tightest quota \(Int(pct.rounded())) percent, "
+        var base = "tightest quota \(Int(pct.rounded())) percent, "
             + "resets in \(resetText(util?.resetAt))"
         if let pace { base += ". \(PaceCopy.accessibility(pace))" }
         guard let prior = baseline(for: util) else { return base }

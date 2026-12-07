@@ -85,6 +85,17 @@ struct DashboardCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Close") {
+                guard let window = NSApp.keyWindow else { return }
+                if window.identifier?.rawValue == DashboardWindow.id, viewModel.showingSettings {
+                    viewModel.showingSettings = false
+                } else {
+                    window.performClose(nil)
+                }
+            }
+            .keyboardShortcut("w", modifiers: .command)
+        }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") {
                 showWindow()
