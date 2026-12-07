@@ -151,7 +151,7 @@ struct OverviewView: View {
         switch metric {
         case .usage:
             rangedComparison
-            LineTrendChart(points: viewModel.overviewTrend, pointDetails: trendPointDetails)
+            ProviderUsageChart(days: viewModel.overviewProviderTrend, providerName: displayName)
                 .frame(height: trendHeight)
                 .transition(.opacity)
         case .cost:
