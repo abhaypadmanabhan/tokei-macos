@@ -3,6 +3,33 @@ import os
 
 public protocol ClaudeUsageClient: Sendable {
     func fetchQuotaWindows() async throws -> [QuotaWindow]
+    /// The windows plus why they came from the cache, when they did (issue #96): a reading
+    /// served during a pause or after a failed request is not a current, eligible one.
+    func fetchQuotaReading() async throws -> ClaudeQuotaReading
+}
+
+extension ClaudeUsageClient {
+    public func fetchQuotaReading() async throws -> ClaudeQuotaReading {
+        ClaudeQuotaReading(windows: try await fetchQuotaWindows(), fallback: nil)
+    }
+}
+
+public struct ClaudeQuotaReading: Sendable {
+    /// Why cached windows stand in for a live answer.
+    public enum Fallback: Equatable, Sendable {
+        /// Claude asked Tokei to wait; it asks again at `until` when known.
+        case cooldown(until: Date?)
+        /// The request failed (offline, server error).
+        case requestFailed
+    }
+
+    public let windows: [QuotaWindow]
+    public let fallback: Fallback?
+
+    public init(windows: [QuotaWindow], fallback: Fallback?) {
+        self.windows = windows
+        self.fallback = fallback
+    }
 }
 
 public protocol ClaudeUsageCredentialsReading: Sendable {
@@ -28,7 +55,8 @@ public enum ClaudeUsageError: LocalizedError, Sendable {
     case missingCredentials
     case expiredCredentials
     case unauthorized
-    case cooldownActive
+    /// `until` is the persisted cooldown's end, when it could be read.
+    case cooldownActive(until: Date?)
     case unexpectedResponse
     case unrecognizedResponse
     case httpStatus(Int)
@@ -294,16 +322,21 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
     }
 
     public func fetchQuotaWindows() async throws -> [QuotaWindow] {
+        try await fetchQuotaReading().windows
+    }
+
+    public func fetchQuotaReading() async throws -> ClaudeQuotaReading {
         let referenceDate = now()
         if let fresh = cachedWindows(at: referenceDate, maxAge: Self.freshCacheInterval, stale: false) {
-            return fresh
+            return ClaudeQuotaReading(windows: fresh, fallback: nil)
         }
 
         if cooldownStore.isActive(at: referenceDate) {
+            let until = cooldownStore.read()?.until
             if let stale = cachedWindows(at: referenceDate, maxAge: Self.maxStaleInterval, stale: true) {
-                return stale
+                return ClaudeQuotaReading(windows: stale, fallback: .cooldown(until: until))
             }
-            throw ClaudeUsageError.cooldownActive
+            throw ClaudeUsageError.cooldownActive(until: until)
         }
 
         let credentials = try await credentialsReader.readCredentials()
@@ -314,13 +347,15 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
         do {
             let windows = try await fetchLiveWindows(credentials: credentials)
             try persistCache(windows, fetchedAt: now())
-            return windows
+            return ClaudeQuotaReading(windows: windows, fallback: nil)
         } catch ClaudeUsageError.rateLimited(let retryAfter) {
             cooldownStore.record(duration: retryAfter)
+            // The deadline just recorded, so a surface can say when it asks again.
+            let until = cooldownStore.read()?.until
             if let stale = cachedWindows(at: now(), maxAge: Self.maxStaleInterval, stale: true) {
-                return stale
+                return ClaudeQuotaReading(windows: stale, fallback: .cooldown(until: until))
             }
-            throw ClaudeUsageError.rateLimited(retryAfter: retryAfter)
+            throw ClaudeUsageError.cooldownActive(until: until)
         } catch ClaudeUsageError.unauthorized {
             throw ClaudeUsageError.unauthorized
         } catch ClaudeUsageError.expiredCredentials {
@@ -329,7 +364,7 @@ public actor ClaudeUsageClientImpl: ClaudeUsageClient {
             throw ClaudeUsageError.missingCredentials
         } catch {
             if let stale = cachedWindows(at: now(), maxAge: Self.maxStaleInterval, stale: true) {
-                return stale
+                return ClaudeQuotaReading(windows: stale, fallback: .requestFailed)
             }
             throw error
         }

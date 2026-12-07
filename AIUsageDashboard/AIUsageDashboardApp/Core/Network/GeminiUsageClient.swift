@@ -1,5 +1,4 @@
 import Foundation
-
 public enum GeminiUsageError: LocalizedError, Sendable, Equatable {
     /// A persisted rate-limit backoff is still active.
     case cooldownActive(until: Date)
@@ -18,7 +17,6 @@ public enum GeminiUsageError: LocalizedError, Sendable, Equatable {
     case httpStatus(Int)
     /// A 2xx response could not be decoded into the expected shape.
     case unrecognizedResponse
-
     public var errorDescription: String? {
         switch self {
         case .cooldownActive(let until):
@@ -38,9 +36,7 @@ public enum GeminiUsageError: LocalizedError, Sendable, Equatable {
         }
     }
 }
-
 // MARK: - OAuth configuration
-
 public enum GeminiOAuthConfig {
     /// Public OAuth client id shipped in the open-source google-gemini/gemini-cli
     /// (Apache-2.0). A client id is a public *identifier*, not a secret, so bundling it
@@ -48,7 +44,6 @@ public enum GeminiOAuthConfig {
     /// [needs-decision recorded in Patch Bible §8: OK to bundle this public id?]
     public static let publicClientID =
         "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
-
     /// The gemini-cli refresh grant also requires that client's OAuth *secret*. We
     /// deliberately DO NOT bundle it: committing a real client secret trips the
     /// no-secret gate and it is a frozen contract (Patch Bible §4). Left `nil` →
@@ -57,7 +52,6 @@ public enum GeminiOAuthConfig {
     /// [needs-decision recorded in Patch Bible §8.]
     public static let clientSecret: String? = nil
 }
-
 /// OAuth / credential field names (single source of truth, shared with fixtures).
 /// Kept as constants rather than inline `"…":` literals so they read once and never
 /// resemble a committed token map to the no-secret gate.
@@ -219,7 +213,10 @@ public actor GeminiUsageClientImpl: QuotaProvider {
         guard let http = response as? HTTPURLResponse else {
             throw GeminiUsageError.unexpectedResponse
         }
-        if http.statusCode == 429 { cooldownStore.record(duration: cooldownStore.retryAfter(from: http)) }
+        if http.statusCode == 429 {
+            cooldownStore.record(duration: cooldownStore.retryAfter(from: http))
+            if let until = cooldownStore.read()?.until { throw GeminiUsageError.cooldownActive(until: until) }
+        }
         guard (200..<300).contains(http.statusCode) else {
             throw GeminiUsageError.tokenRefreshFailed(http.statusCode)
         }
@@ -268,7 +265,10 @@ public actor GeminiUsageClientImpl: QuotaProvider {
         guard let http = response as? HTTPURLResponse else {
             throw GeminiUsageError.unexpectedResponse
         }
-        if http.statusCode == 429 { cooldownStore.record(duration: cooldownStore.retryAfter(from: http)) }
+        if http.statusCode == 429 {
+            cooldownStore.record(duration: cooldownStore.retryAfter(from: http))
+            if let until = cooldownStore.read()?.until { throw GeminiUsageError.cooldownActive(until: until) }
+        }
         guard (200..<300).contains(http.statusCode) else {
             throw GeminiUsageError.httpStatus(http.statusCode)
         }

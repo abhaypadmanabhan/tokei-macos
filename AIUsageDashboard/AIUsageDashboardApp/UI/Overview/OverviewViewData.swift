@@ -15,11 +15,13 @@ extension OverviewView {
     /// A live reading when the provider has one, else what its row can honestly say.
     func quotaState(for id: ProviderID) -> ProviderQuotaState {
         if let util = tightestByProvider[id] { return .live(util) }
+        let snapshot = viewModel.snapshot(for: id)
         return .gap(QuotaGap.classify(
             id,
             isEnabled: { UserDefaults.standard.bool(forKey: $0) },
             isSyncing: viewModel.isLoading,
-            reason: QuotaGap.reason(for: viewModel.snapshot(for: id))
+            reason: QuotaGap.reason(for: snapshot),
+            reportsNoSource: QuotaGap.reportsNoSource(snapshot)
         ))
     }
 
@@ -57,6 +59,7 @@ extension OverviewView {
                 substat: today?.totalTokens.map { "\(TokenFormatter.format($0)) today" },
                 substatColor: PadzyTheme.ink4,
                 isEstimated: today?.confidence == .estimated,
+                confidenceCaption: ConfidenceSource.todayCaption(today),
                 hasHeadroom: id == headroom
             )
         }
@@ -99,18 +102,36 @@ extension OverviewView {
                 let state = quotaState(for: id)
                 var pace: QuotaPace?
                 if case .live(let util) = state { pace = viewModel.pace(for: util) }
-                return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace)
+                // Every row, gauge or not, syncing or not: a failing provider stays named.
+                let status = ProviderStatusLine.line(for: viewModel.snapshot(for: id))
+                return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace, status: status)
             }
-            .filter { $0.state != .gap(.noSource) }
+            .filter { $0.state != .gap(.noSource) || $0.status != nil }
             .sorted { lhs, rhs in
                 if lhs.sortRank != rhs.sortRank { return lhs.sortRank < rhs.sortRank }
                 return lhs.usedPercent > rhs.usedPercent
             }
     }
 
+    /// No live reading and nothing to fix anywhere: the lens is one "Add a provider" state.
+    var hasUsageData: Bool {
+        viewModel.snapshots.contains {
+            !ProviderVisibility.isHidden($0.providerID)
+                && ($0.todayUsage.totalTokens != nil || !($0.dailyTotals?.isEmpty ?? true))
+        }
+    }
+
+    var quotaLensIsEmpty: Bool {
+        QuotaGap.lensIsEmpty(quotaRows.map { row in
+            if case .gap(let gap) = row.state { return (gap, row.status != nil) }
+            return (nil, row.status != nil)
+        })
+    }
+
     /// Visible providers with no live quota connector (local logs only), in `ProviderID` order.
     var noQuotaSourceProviders: [ProviderID] {
-        visibleProviders.filter { quotaState(for: $0) == .gap(.noSource) }
+        let rows = Set(quotaRows.map(\.id))
+        return visibleProviders.filter { quotaState(for: $0) == .gap(.noSource) && !rows.contains($0) }
     }
 
     // MARK: Hero copy

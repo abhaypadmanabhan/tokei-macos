@@ -143,8 +143,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // first-run seed, no saved store; the one sync reads only the demo providers.
         if DemoFixture.isActive {
             Task {
-                await viewModel.refresh()
-                ProofRoute.apply(navigator: .shared, viewModel: viewModel)
+                if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
+                    await viewModel.loadSavedSnapshots()
+                    ProofRoute.apply(navigator: .shared, viewModel: viewModel)
+                    await viewModel.refresh()
+                } else {
+                    await viewModel.refresh()
+                    ProofRoute.apply(navigator: .shared, viewModel: viewModel)
+                }
             }
             return
         }

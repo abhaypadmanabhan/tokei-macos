@@ -62,9 +62,13 @@ public actor AntigravityProvider: UsageProvider {
             : AntigravityStateDBParser.ParsedState()
         let history = await conversationParser.parse()
         var quotaWindows: [QuotaWindow] = []
+        var quotaState = QuotaFetchState(status: .disabled)
 
         if userDefaultsReader.bool(forKey: "antigravityOnlineQuotaEnabled") {
-            quotaWindows = (try? await quotaClient.fetchQuotaWindows()) ?? []
+            do {
+                quotaWindows = try await quotaClient.fetchQuotaWindows()
+                quotaState = QuotaFetchState(status: quotaWindows.isEmpty ? .noQuotaSource : .eligible)
+            } catch { quotaState = QuotaFetchState(error: error, now: fetchedAt) }
         }
 
         return ProviderSnapshot(
@@ -80,7 +84,8 @@ public actor AntigravityProvider: UsageProvider {
             warnings: warnings(from: state, hasLiveQuota: !quotaWindows.isEmpty) + history.warnings,
             lastSyncedAt: fetchedAt,
             dailyTotals: history.dailyTotals,
-            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage
+            dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage,
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: history.today)]
         )
     }
 

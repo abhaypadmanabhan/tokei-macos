@@ -65,8 +65,11 @@ enum DemoFixture {
     /// shows the demo again; nothing reads the real logs and nothing writes the real files.
     @MainActor
     static func viewModel() -> DashboardViewModel {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tokei-demo-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        let name = UserDefaults.standard.string(forKey: "TokeiDemoStore")
+            ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
+        )
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
@@ -95,6 +98,9 @@ enum DemoFixture {
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }
         func fetchSnapshot() async throws -> ProviderSnapshot {
+            if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
+                throw URLError(.notConnectedToInternet)
+            }
             guard let snapshot = DemoFixture.snapshots(now: Date()).first(where: { $0.providerID == id }) else {
                 throw CocoaError(.featureUnsupported)
             }
@@ -151,7 +157,34 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        return routeVariant([claude, codex, cursor, gemini], now: now)
+        return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now), now: now)
+    }
+
+    /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
+    private static func statusVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        let variant = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
+        guard ["failing", "empty", "seed"].contains(variant) else { return snapshots }
+        let statuses: [ProviderID: AccountQuotaStatus] = [
+            .claudeCode: .expiredCredentials, .cursor: .requestFailed, .gemini: .cooldown
+        ]
+        return snapshots.map { snapshot in
+            let empty = variant == "empty"
+            let status = variant == "failing" ? statuses[snapshot.providerID] ?? .eligible : .noQuotaSource
+            let windows = empty || status != .eligible ? [] : snapshot.quotaWindows
+            let today = empty ? TokenUsage.unavailable : snapshot.todayUsage
+            return ProviderSnapshot(
+                providerID: snapshot.providerID, displayName: snapshot.displayName, authStatus: snapshot.authStatus,
+                quotaWindows: windows, todayUsage: today, weekUsage: empty ? .unavailable : snapshot.weekUsage,
+                monthUsage: empty ? nil : snapshot.monthUsage, lifetimeUsage: empty ? nil : snapshot.lifetimeUsage,
+                warnings: [], lastSyncedAt: now.addingTimeInterval(-1200),
+                dailyTotals: empty ? nil : snapshot.dailyTotals, hourlyTotals: empty ? nil : snapshot.hourlyTotals,
+                dailyModelUsage: empty ? nil : snapshot.dailyModelUsage,
+                accounts: [ProviderAccountUsage(
+                    id: "demo", label: "default", quotaWindows: windows, todayUsage: today,
+                    quotaStatus: status, quotaRetryAt: status == .cooldown ? now.addingTimeInterval(1500) : nil
+                )]
+            )
+        }
     }
 
     /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put

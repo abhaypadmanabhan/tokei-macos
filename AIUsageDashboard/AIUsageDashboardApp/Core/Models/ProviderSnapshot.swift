@@ -115,6 +115,9 @@ public struct ProviderAccountUsage: Sendable, Identifiable {
     public let quotaStatus: AccountQuotaStatus
     /// Short, provider-authored diagnostic only. Never stores raw responses or credentials.
     public let quotaStatusDetail: String?
+    /// When a `.cooldown` account's backoff ends (the provider's own deadline, e.g. a
+    /// persisted `Retry-After`). `nil` when unknown or not cooling down.
+    public let quotaRetryAt: Date?
 
     public init(
         id: String,
@@ -127,7 +130,8 @@ public struct ProviderAccountUsage: Sendable, Identifiable {
         configDirectories: [String] = [],
         unreadableDirectories: [String] = [],
         quotaStatus: AccountQuotaStatus = .unknown,
-        quotaStatusDetail: String? = nil
+        quotaStatusDetail: String? = nil,
+        quotaRetryAt: Date? = nil
     ) {
         self.id = id
         self.accountID = accountID
@@ -140,5 +144,6 @@ public struct ProviderAccountUsage: Sendable, Identifiable {
         self.unreadableDirectories = unreadableDirectories
         self.quotaStatus = quotaStatus
         self.quotaStatusDetail = quotaStatusDetail
+        self.quotaRetryAt = quotaRetryAt
     }
 }

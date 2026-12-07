@@ -43,7 +43,8 @@ public actor GrokProvider: UsageProvider {
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         guard fileManager.fileExists(atPath: authFileURL.path) else {
-            return snapshot(.unauthenticated, warnings: [Self.notSignedIn])
+            return snapshot(.unauthenticated, warnings: [Self.notSignedIn],
+                state: QuotaFetchState(status: .expiredCredentials))
         }
         guard userDefaultsReader.bool(forKey: Self.networkUsageEnabledKey) else {
             return snapshot(.authenticated, warnings: [ProviderWarning(
@@ -65,17 +66,20 @@ public actor GrokProvider: UsageProvider {
             if windows.isEmpty {
                 warnings.append(ProviderWarning(message: Self.noReading, level: .warning))
             }
-            return snapshot(.authenticated, windows: windows, warnings: warnings)
+            return snapshot(.authenticated, windows: windows, warnings: warnings,
+                state: QuotaFetchState(status: windows.isEmpty ? .noQuotaSource : .eligible))
         } catch GrokBillingError.notSignedIn {
-            return snapshot(.unauthenticated, warnings: [Self.notSignedIn])
+            return snapshot(.unauthenticated, warnings: [Self.notSignedIn],
+                state: QuotaFetchState(status: .expiredCredentials))
         } catch GrokBillingError.loginExpired {
             return snapshot(.unauthenticated, warnings: [ProviderWarning(
                 message: "Grok CLI sign-in has expired. Run `grok` once to refresh it.", level: .warning
-            )])
+            )], state: QuotaFetchState(status: .expiredCredentials))
         } catch {
+            let detail = (error as? GrokBillingError)?.localizedDescription ?? "Could not read usage right now."
             return snapshot(.authenticated, warnings: [ProviderWarning(
-                message: "Grok usage request failed: \(error.localizedDescription)", level: .warning
-            )])
+                message: "Grok usage request failed: \(detail)", level: .warning
+            )], state: QuotaFetchState(error: error, now: now()))
         }
     }
 
@@ -86,11 +90,13 @@ public actor GrokProvider: UsageProvider {
     )
 
     private func snapshot(
-        _ authStatus: AuthStatus, windows: [QuotaWindow] = [], warnings: [ProviderWarning]
+        _ authStatus: AuthStatus, windows: [QuotaWindow] = [], warnings: [ProviderWarning],
+        state: QuotaFetchState = QuotaFetchState()
     ) -> ProviderSnapshot {
         ProviderSnapshot(
             providerID: id, displayName: displayName, authStatus: authStatus, quotaWindows: windows,
-            todayUsage: .unavailable, weekUsage: .unavailable, warnings: warnings, lastSyncedAt: now()
+            todayUsage: .unavailable, weekUsage: .unavailable, warnings: warnings, lastSyncedAt: now(),
+            accounts: [state.account(provider: id, windows: windows, today: .unavailable)]
         )
     }
 }

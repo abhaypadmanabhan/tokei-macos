@@ -57,6 +57,7 @@ public actor CursorProvider: UsageProvider {
         // Offline baseline: the state DB carries only accepted code-line counts, never
         // token counts. These stay as the fallback if the online path is off or fails.
         var quotaWindows: [QuotaWindow] = []
+        var quotaState = QuotaFetchState(status: .disabled)
         var todayUsage: TokenUsage = .unavailable
         var weekUsage: TokenUsage = .unavailable
         var monthUsage: TokenUsage?
@@ -68,6 +69,7 @@ public actor CursorProvider: UsageProvider {
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") {
             switch await fetchOnlineUsage(accessToken: state.accessToken) {
             case .success(let online):
+                quotaState = QuotaFetchState(status: .eligible)
                 // Real token usage supersedes the offline code-line stats.
                 todayUsage = online.today
                 weekUsage = online.week
@@ -93,13 +95,15 @@ public actor CursorProvider: UsageProvider {
                     level: .warning
                 ))
             case .missingSession:
+                quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
                     message: "Cursor online usage is enabled but no Cursor session could be read.",
                     level: .warning
                 ))
-            case .failure(let message):
+            case .failure(let failure):
+                quotaState = failure
                 warnings.append(ProviderWarning(
-                    message: "Cursor online usage request failed: \(message). Falling back to offline data.",
+                    message: "Could not read Cursor online usage. Falling back to offline data.",
                     level: .warning
                 ))
             }
@@ -118,7 +122,8 @@ public actor CursorProvider: UsageProvider {
             warnings: warnings,
             lastSyncedAt: Date(),
             dailyTotals: dailyTotals,
-            hourlyTotals: hourlyTotals
+            hourlyTotals: hourlyTotals,
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)]
         )
     }
 
@@ -128,7 +133,7 @@ public actor CursorProvider: UsageProvider {
         case success(OnlineUsage)
         case encryptedSession
         case missingSession
-        case failure(String)
+        case failure(QuotaFetchState)
     }
 
     private struct OnlineUsage {
@@ -200,7 +205,7 @@ public actor CursorProvider: UsageProvider {
                 summaryObservedAt: summary == nil ? nil : summaryResponse?.observedAt
             ))
         } catch {
-            return .failure(error.localizedDescription)
+            return .failure(QuotaFetchState(error: error, now: now()))
         }
     }
 

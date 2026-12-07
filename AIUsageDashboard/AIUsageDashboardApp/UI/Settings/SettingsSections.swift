@@ -13,7 +13,17 @@ struct LiveQuotaSettingsSection: View {
     let displayName: (ProviderID) -> String
     /// The provider's latest warning for an official sign-in, for the row under its switch.
     var signInProblem: (OfficialSignIn) -> String? = { _ in nil }
+    /// The provider a status line's "Open setup" asked for: its rows carry a quiet outline.
+    var focused: ProviderID?
+    var accountID: String?
+    /// The provider's latest snapshot, so the focused setup names the failing profile and
+    /// says so once a Retry has signed it back in.
+    var snapshot: (ProviderID) -> ProviderSnapshot? = { _ in nil }
+    var onRetry: () -> Void = {}
     let onChange: () -> Void
+
+    /// The scroll id of a provider's rows, for `DrawerScaffold.scrollTarget`.
+    static func rowID(_ id: ProviderID) -> String { "setup-\(id.rawValue)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
@@ -22,14 +32,41 @@ struct LiveQuotaSettingsSection: View {
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink5)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: PadzySpace.s) {
+            // Rows of one provider sit closer together than the providers do.
+            VStack(spacing: PadzySpace.l) {
                 ForEach(providers, id: \.self) { id in
-                    if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
-                        LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+                    VStack(alignment: .leading, spacing: PadzySpace.s) {
+                        if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
+                            LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
+                        }
+                        if let signIn = OfficialSignIn(providerID: id) {
+                            OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
+                        }
+                        // Arrived from "Sign in again": the step that signs in the failing
+                        // profile and Retry, until a Retry reads the provider again.
+                        if focused == id,
+                           let line = SignInSteps.focusedLine(
+                            for: id, name: displayName(id), snapshot: snapshot(id), accountID: accountID
+                           ) {
+                            Text(line.text)
+                                .font(.sans(size: 14))
+                                .foregroundColor(PadzyTheme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                            if line.needsRetry {
+                                Button("Retry", action: onRetry)
+                                    .controlSize(.regular)
+                                    .accessibilityLabel("Retry \(displayName(id))")
+                            }
+                        }
                     }
-                    if let signIn = OfficialSignIn(providerID: id) {
-                        OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
-                    }
+                    // Same inset on every group; the one "Open setup" asked for is filled.
+                    .padding(PadzySpace.s)
+                    .background(
+                        RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
+                            .fill(focused == id ? PadzyTheme.hairline : Color.clear)
+                    )
+                    .id(Self.rowID(id))
                 }
             }
         }
