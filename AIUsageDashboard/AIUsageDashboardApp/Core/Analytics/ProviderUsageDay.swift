@@ -13,6 +13,12 @@ public struct ProviderUsageDay: Identifiable, Equatable, Sendable {
     public let providers: [Contribution]
     public var id: Date { date }
     public var tokens: Int { providers.reduce(0) { $0 + $1.tokens } }
+
+    /// Keep the readout on the opposite half so it cannot cover this day's stack.
+    public func prefersLeadingCallout(in days: [ProviderUsageDay]) -> Bool {
+        guard let index = days.firstIndex(where: { $0.date == date }) else { return false }
+        return index >= days.count / 2
+    }
 }
 
 extension DashboardViewModel {

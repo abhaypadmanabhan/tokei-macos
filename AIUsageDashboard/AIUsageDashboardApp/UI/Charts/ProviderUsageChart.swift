@@ -107,7 +107,7 @@ struct ProviderUsageChart: View {
         }
         // A Charts annotation on the full-height rule can be clipped out of the plot.
         // Keep the readout in the chart's own bounds, above its marks and pointer layer.
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: detail?.prefersLeadingCallout(in: days) == true ? .topLeading : .topTrailing) {
             if let detail {
                 callout(detail)
                     .padding(PadzySpace.s)

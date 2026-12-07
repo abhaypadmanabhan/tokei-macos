@@ -27,6 +27,23 @@ final class ProviderTrendTests: XCTestCase {
         return value
     }
 
+    func testCalloutStaysOnTheHalfAwayFromTheDetailDay() throws {
+        let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 7)))
+        let days: [ProviderUsageDay] = try (-29...0).map { offset in
+            ProviderUsageDay(date: try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: today)),
+                             providers: [])
+        }
+        let december5 = try XCTUnwrap(days.first {
+            calendar.component(.day, from: $0.date) == 5
+        })
+
+        XCTAssertTrue(try XCTUnwrap(days.last).prefersLeadingCallout(in: days), "Today stays visible")
+        XCTAssertTrue(december5.prefersLeadingCallout(in: days), "Dec 5 stays visible in 30D")
+        XCTAssertFalse(try XCTUnwrap(days.first).prefersLeadingCallout(in: days))
+        XCTAssertFalse(days[14].prefersLeadingCallout(in: days))
+        XCTAssertTrue(days[15].prefersLeadingCallout(in: days))
+    }
+
     func testDailyStackPreservesEveryProvidersValueAndTotal() throws {
         let viewModel = model([
             snapshot(.claudeCode, [day(-1): 400, day(0): 200]),
