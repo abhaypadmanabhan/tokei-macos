@@ -1,4 +1,5 @@
 // Tier handling adapted from T3 Code: codexUsage.ts (MIT; THIRD_PARTY_NOTICES.md).
+import CryptoKit
 import Foundation
 
 public actor CodexJSONLParser {
@@ -33,24 +34,33 @@ public actor CodexJSONLParser {
         let files: [FileUsage]
     }
 
-    private var calendar: Calendar
+    var calendar: Calendar
+    private var cacheCalendarIdentity: ParseCacheCalendarIdentity
     private let now: () -> Date
 
     /// Caches per-file aggregates so unchanged logs are not re-parsed on every sync.
     /// Each entry retains additive usage plus the per-file latest-wins values needed
     /// to reconstruct the global result.
-    private var fileCache: [String: FileCacheEntry] = [:]
+    var fileCache: [String: FileCacheEntry] = [:]
+    let cacheURL: URL?
+    var loadedPersistentCache = false
     private var fileReadCount = 0
     private var compressedDecoderSeconds: TimeInterval = 0
     private var calendarEpoch = UUID()
 
-    public init(calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
+    public init(calendar: Calendar = .current, now: @escaping () -> Date = Date.init, cacheURL: URL? = nil) {
         self.calendar = calendar
+        self.cacheCalendarIdentity = ParseCacheCalendarIdentity(calendar)
         self.now = now
+        self.cacheURL = cacheURL
     }
 
     public func parse(logSources: [LogSource]) async -> AggregateUsage {
+        updateCalendar(calendar)
+        loadPersistentCacheIfNeeded()
         let epoch = calendarEpoch
+        var cacheChanged = false
+        var cacheWriteAllowed = true
         var warnings: [ProviderWarning] = []
         let referenceDate = now()
         var dailyModelUsage: [Date: [String: TokenUsage]] = [:]
@@ -72,7 +82,8 @@ public actor CodexJSONLParser {
             do {
                 let entry: FileCacheEntry
                 if let cached = fileCache[path], cached.modificationDate == modified,
-                   cached.byteOffset == metadata.size, cached.fileIdentifier == metadata.identifier {
+                   cached.byteOffset == metadata.size, cached.fileIdentifier == metadata.identifier,
+                   cached.device == metadata.device {
                     entry = cached
                 } else {
                     entry = try await readEntry(source: source, metadata: metadata, modified: modified)
@@ -80,7 +91,9 @@ public actor CodexJSONLParser {
                     // Never repopulate freshly invalidated buckets with an older parse epoch.
                     guard epoch == calendarEpoch else { return await parse(logSources: logSources) }
                     fileCache[path] = entry.cacheable ? entry : nil
+                    cacheChanged = true
                 }
+                cacheWriteAllowed = cacheWriteAllowed && entry.cacheable && entry.failureWarning == nil
                 apply(
                     entry.aggregate, to: &windows, dailyUsage: &dailyUsage,
                     hourlyTotals: &hourlyTotals, latestRateLimits: &latestRateLimits,
@@ -93,6 +106,7 @@ public actor CodexJSONLParser {
                     warnings.append(malformedWarning(count: entry.malformedCount, url: source.url))
                 }
             } catch {
+                cacheWriteAllowed = false
                 warnings.append(ProviderWarning(
                     message: "Failed to parse \(source.url.lastPathComponent)",
                     level: .warning
@@ -110,11 +124,15 @@ public actor CodexJSONLParser {
         // The cross-file dedup ordering bug the Claude fix then exposed does not apply:
         // Codex aggregates per session file with no shared dedupe-key set.
         let activePaths = Set(logSources.map(\.url.path))
+        let previousCount = fileCache.count
         fileCache = fileCache.filter { path, _ in
             activePaths.contains(path) || FileManager.default.fileExists(atPath: path)
         }
         await CodexCompressedLogCache.shared.prune()
         guard epoch == calendarEpoch else { return await parse(logSources: logSources) }
+        if cacheWriteAllowed, !Task.isCancelled, cacheChanged || previousCount != fileCache.count {
+            persistCache()
+        }
 
         collectModelUsage(
             from: files,
@@ -160,6 +178,7 @@ public actor CodexJSONLParser {
         if let cached, let cachedDate = cached.modificationDate, let modified,
            modified >= cachedDate, cached.byteOffset < metadata.size, cached.byteOffset > 0,
            cached.fileIdentifier == metadata.identifier,
+           cached.device == metadata.device,
            try continuityTail(at: source.url, endingAt: cached.byteOffset) == cached.continuityTail {
             previous = cached
         } else { previous = nil }
@@ -182,14 +201,14 @@ public actor CodexJSONLParser {
             modificationDate: modified, byteOffset: result.finalOffset, fileIdentifier: metadata.identifier,
             continuityTail: try continuityTail(at: source.url, endingAt: result.finalOffset),
             aggregate: aggregate, malformedCount: (previous?.malformedCount ?? 0) + result.malformedCount,
-            discardingOversizedRecord: result.discardingOversizedRecord
+            discardingOversizedRecord: result.discardingOversizedRecord, device: metadata.device
         )
     }
 
     private func readCompressedEntry(source: LogSource, metadata: FileMetadata) async -> FileCacheEntry {
         var entry = FileCacheEntry(modificationDate: metadata.modificationDate, byteOffset: metadata.size,
                                    fileIdentifier: metadata.identifier, continuityTail: Data(), aggregate: .empty,
-                                   malformedCount: 0, discardingOversizedRecord: false)
+                                   malformedCount: 0, discardingOversizedRecord: false, device: metadata.device)
         guard let fingerprint = CodexCompressedLogCache.Fingerprint(
             size: metadata.size, modified: metadata.modificationDate,
             inode: metadata.identifier, device: metadata.device
@@ -221,7 +240,7 @@ public actor CodexJSONLParser {
         ProviderWarning(message: "Skipped compressed Codex rollout \(url.lastPathComponent): \(reason)", level: .info)
     }
 
-    private struct FileCacheEntry {
+    struct FileCacheEntry: Codable, Sendable {
         var modificationDate: Date?
         var byteOffset: UInt64
         var fileIdentifier: UInt64?
@@ -229,6 +248,7 @@ public actor CodexJSONLParser {
         var aggregate: FileAggregate
         var malformedCount: Int
         var discardingOversizedRecord: Bool
+        var device: UInt64?
         var failureWarning: ProviderWarning?
         var cacheable = true
     }
@@ -240,10 +260,10 @@ public actor CodexJSONLParser {
         let fileHandle = try FileHandle(forReadingFrom: url)
         defer { fileHandle.closeFile() }
         try fileHandle.seek(toOffset: byteOffset - tailLength)
-        return try fileHandle.read(upToCount: Int(tailLength)) ?? Data()
+        return Data(SHA256.hash(data: try fileHandle.read(upToCount: Int(tailLength)) ?? Data()))
     }
 
-    private struct FileAggregate: Sendable {
+    struct FileAggregate: Codable, Sendable {
         var lifetime: TokenUsage
         var dailyUsage: [Date: TokenUsage]
         var dailyModelUsage: [Date: [String: TokenUsage]]
@@ -575,12 +595,10 @@ public actor CodexJSONLParser {
 
     /// Rebuild cached day/hour buckets after a timezone or calendar-rule change.
     public func updateCalendar(_ calendar: Calendar) {
-        guard self.calendar.identifier != calendar.identifier
-            || self.calendar.timeZone.identifier != calendar.timeZone.identifier
-            || self.calendar.firstWeekday != calendar.firstWeekday
-            || self.calendar.minimumDaysInFirstWeek != calendar.minimumDaysInFirstWeek
-            || self.calendar.locale?.identifier != calendar.locale?.identifier else { return }
+        let identity = ParseCacheCalendarIdentity(calendar)
+        guard cacheCalendarIdentity != identity else { return }
         self.calendar = calendar
+        cacheCalendarIdentity = identity
         calendarEpoch = UUID()
         fileCache.removeAll(keepingCapacity: true)
     }
@@ -624,7 +642,7 @@ struct CodexUsageRecord: Sendable {
     }
 }
 
-struct CodexCumulativeUsageSignature: Sendable, Equatable {
+struct CodexCumulativeUsageSignature: Codable, Sendable, Equatable {
     let inputTokens: Int?
     let outputTokens: Int?
     let cachedInputTokens: Int?
@@ -632,7 +650,7 @@ struct CodexCumulativeUsageSignature: Sendable, Equatable {
     let totalTokens: Int?
 }
 
-struct CodexSessionFinalTotal: Sendable {
+struct CodexSessionFinalTotal: Codable, Sendable {
     let timestamp: Date?
     let totalTokens: Int
 
@@ -650,7 +668,7 @@ struct CodexSessionFinalTotal: Sendable {
     }
 }
 
-struct CodexRateLimitSnapshot: Sendable {
+struct CodexRateLimitSnapshot: Codable, Sendable {
     let timestamp: Date
     let planType: String?
     let primary: CodexRateLimit?
@@ -660,7 +678,7 @@ struct CodexRateLimitSnapshot: Sendable {
     let rateLimitResetCredits: CodexResetBankSnapshot?
 }
 
-struct CodexRateLimit: Sendable {
+struct CodexRateLimit: Codable, Sendable {
     let usedPercent: Double?
     let windowMinutes: Int?
     let limitWindowSeconds: Int?
@@ -669,7 +687,7 @@ struct CodexRateLimit: Sendable {
     let resetsInSeconds: Int?
 }
 
-struct CodexSpendControlLimit: Sendable {
+struct CodexSpendControlLimit: Codable, Sendable {
     let limit: String?
     let used: String?
     let usedPercent: Double?
@@ -677,13 +695,13 @@ struct CodexSpendControlLimit: Sendable {
     let resetsAt: Date?
 }
 
-struct CodexCreditsSnapshot: Sendable {
+struct CodexCreditsSnapshot: Codable, Sendable {
     let usedPercent: Double?
     let balance: Double?
     let limit: Double?
 }
 
-struct CodexResetBankSnapshot: Sendable {
+struct CodexResetBankSnapshot: Codable, Sendable {
     let available: Int?
     let count: Int?
 }

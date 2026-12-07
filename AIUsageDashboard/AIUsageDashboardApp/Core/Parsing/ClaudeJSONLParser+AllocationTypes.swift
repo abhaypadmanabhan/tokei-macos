@@ -35,7 +35,7 @@ extension ClaudeJSONLParser {
         let result: AllocationResult
     }
 
-    struct FileAggregate: Sendable {
+    struct FileAggregate: Codable, Sendable {
         var lifetime: TokenUsage
         var dailyUsage: [Date: TokenUsage]
         var dailyModelUsage: [Date: [String: TokenUsage]]

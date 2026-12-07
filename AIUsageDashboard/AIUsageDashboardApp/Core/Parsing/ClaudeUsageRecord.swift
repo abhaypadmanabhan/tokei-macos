@@ -1,7 +1,7 @@
 import Foundation
 
 /// A single usage record extracted from a Claude JSONL log line.
-public struct ClaudeUsageRecord: Sendable, Equatable {
+public struct ClaudeUsageRecord: Codable, Sendable, Equatable {
     public let messageID: String?
     public let requestID: String?
     public let sessionID: String?
