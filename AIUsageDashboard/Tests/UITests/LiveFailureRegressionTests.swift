@@ -280,6 +280,50 @@ final class LiveFailureRegressionTests: XCTestCase {
 }
 
 extension LiveFailureRegressionTests {
+    func testExpiredQuotaOnlySignInKeepsHealthyHeaderFreshAcrossDays() async throws {
+        let start = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_010_000))
+            .addingTimeInterval(9 * 3_600)
+        let dates = [0.0, 600, 7_200, 86_400, 87_000].map { start.addingTimeInterval($0) }
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        for id in [ProviderID.grok, .gemini, .cursor] {
+            for expiredFromLaunch in [false, true] {
+                let quotaOnly = RefreshSequence(snapshots: dates.enumerated().map { index, date in
+                    let expired = expiredFromLaunch || index > 0
+                    let windows = expired ? [] : [QuotaWindow(
+                        providerID: id, type: .weekly, used: 40, limit: 100,
+                        confidence: .providerReported, source: "fixture", observedAt: start
+                    )]
+                    return ProviderSnapshot(
+                        providerID: id, displayName: id.rawValue,
+                        authStatus: expired ? .unauthenticated : .authenticated,
+                        quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
+                        lastSyncedAt: date,
+                        accounts: [ProviderAccountUsage(id: id.rawValue, label: "default", quotaWindows: windows,
+                            todayUsage: .unavailable, quotaStatus: expired ? .expiredCredentials : .eligible)]
+                    )
+                })
+                let healthy = RefreshSequence(snapshots: dates.map { snapshot(.codex, at: $0) })
+                let engine = SyncEngine(
+                    registry: ProviderRegistry(providers: [quotaOnly, healthy]), store: UsageStore(directory: root),
+                    quotaSeriesStore: QuotaSeriesStore(directory: root),
+                    agentSnapshotWriter: AgentSnapshotWriter(directory: root), watcher: FileWatcher(paths: []),
+                    evaluateThresholds: { _ in }, now: { clock.withLock { $0 } }
+                )
+                for date in dates {
+                    clock.withLock { $0 = date }
+                    let live = await engine.refreshFromUser()
+                    let reading = try XCTUnwrap(live.first { $0.providerID == id })
+                    XCTAssertNil(reading.todayUsage.totalTokens)
+                    XCTAssertEqual(reading.lastSyncedAt, date, "no daily count was carried for \(id)")
+                    let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: date, snapshots: live)
+                    XCTAssertEqual(dataAt, date, "\(id), expired from launch: \(expiredFromLaunch), \(date)")
+                    XCTAssertEqual(SavedAgeCopy.updatedLine(dataAt: dataAt, now: date), "Updated just now")
+                    XCTAssertFalse(SavedAgeCopy.isStale(dataAt: dataAt, now: date, refreshWindow: 300))
+                }
+            }
+        }
+    }
+
     func testExpiredCursorOnlineCountKeepsItsAgeUntilMidnight() async throws {
         let start = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_010_000))
             .addingTimeInterval(9 * 3_600)

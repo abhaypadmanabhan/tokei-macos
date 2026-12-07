@@ -52,7 +52,8 @@ enum SyncErrorCarryForward {
             warnings: failure.warnings,
             // Account-state failures can still contain freshly parsed local counts. Only
             // a sync that threw or a carried today count keeps the old time; quota ages separately.
-            lastSyncedAt: isSyncError(failure) || (failure.todayUsage.totalTokens == nil && sameDay)
+            lastSyncedAt: isSyncError(failure)
+                || (failure.todayUsage.totalTokens == nil && sameDay && aged.todayUsage.totalTokens != nil)
                 ? aged.lastSyncedAt : failure.lastSyncedAt,
             dailyTotals: failure.dailyTotals ?? aged.dailyTotals,
             hourlyTotals: failure.hourlyTotals ?? aged.hourlyTotals,
