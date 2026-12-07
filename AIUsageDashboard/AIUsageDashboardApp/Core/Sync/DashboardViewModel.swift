@@ -119,7 +119,7 @@ public final class DashboardViewModel: ObservableObject {
         snapshots = SharedQuotaPool.deduplicated(saved, now: now)
             .map { SavedSnapshotAging.expiringPastResets($0, now: now) }
             .sorted { (order[$0.providerID] ?? 0) < (order[$1.providerID] ?? 0) }
-        savedSnapshotsDate = saved.compactMap(\.lastSyncedAt).max()
+        savedSnapshotsDate = visibleSnapshots.compactMap(\.lastSyncedAt).max()
         showingSavedSnapshots = true
         await recomputeBurn(saved: true)
     }
@@ -132,7 +132,7 @@ public final class DashboardViewModel: ObservableObject {
                 [.requestFailed, .cooldown].contains($0.quotaStatus)
             }
         }
-        savedSnapshotsDate = showingSavedSnapshots ? live.compactMap(\.lastSyncedAt).min() : nil
+        savedSnapshotsDate = showingSavedSnapshots ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
         await recomputeBurn(saved: false)
     }
 

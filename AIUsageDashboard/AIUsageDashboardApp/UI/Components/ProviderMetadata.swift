@@ -357,13 +357,12 @@ enum SignInSteps {
     }
 }
 
-/// A short list of provider rows that must not hide a failure (issue #96): the top `limit`
-/// rows by rank, except that every row with a status line (a Retry, an Open setup, or a
-/// "Paused until" with no button) stays, and healthy rows give way to it. Rank order is kept.
+/// The top `limit` healthy rows, followed by every row with a status line (issue #96).
+/// A failure stays reachable without displacing healthy usage. Each group keeps rank order.
 enum StatusRows {
     static func keepingFailures<Row>(_ ranked: [Row], limit: Int, hasStatus: (Row) -> Bool) -> [Row] {
         let failing = ranked.indices.filter { hasStatus(ranked[$0]) }
-        let healthy = ranked.indices.filter { !hasStatus(ranked[$0]) }.prefix(max(0, limit - failing.count))
-        return Set(failing).union(healthy).sorted().map { ranked[$0] }
+        let healthy = ranked.indices.filter { !hasStatus(ranked[$0]) }.prefix(max(0, limit))
+        return (Array(healthy) + failing).map { ranked[$0] }
     }
 }

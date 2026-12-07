@@ -78,7 +78,7 @@ final class OfflineCarryForwardTests: XCTestCase {
 
     func testHealthyRowsNeverPushAFailingRowOffTheList() {
         let ranked = ["a", "b", "c", "failing"]
-        XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { $0 == "failing" }, ["a", "b", "failing"])
+        XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { $0 == "failing" }, ["a", "b", "c", "failing"])
         XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { _ in false }, ["a", "b", "c"])
     }
 
@@ -180,7 +180,7 @@ extension OfflineCarryForwardTests {
 
     func testAPausedRowStaysListedAndKeepsTheQuotaLensOpen() {
         let ranked = ["a", "b", "c", "paused"]
-        XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { $0 == "paused" }, ["a", "b", "paused"])
+        XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { $0 == "paused" }, ["a", "b", "c", "paused"])
         XCTAssertFalse(QuotaGap.lensIsEmpty([(gap: .noSource, hasStatus: true)]), "a pause with no gauge stays")
     }
 

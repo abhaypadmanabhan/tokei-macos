@@ -37,7 +37,7 @@ enum SavedAgeCopy {
     /// Code's client answers from its own cache between requests. Each keeps the time it was
     /// really read, and the oldest wins, so a sync never passes older numbers off as fresh.
     static func dataAt(lastSyncedAt: Date?, snapshots: [ProviderSnapshot]) -> Date? {
-        let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed]
+        let fallbacks: Set<AccountQuotaStatus> = [.cooldown, .requestFailed, .expiredCredentials]
         let cached = snapshots
             .flatMap { $0.accounts ?? [] }
             .filter { fallbacks.contains($0.quotaStatus) || servesItsOwnCache($0) }

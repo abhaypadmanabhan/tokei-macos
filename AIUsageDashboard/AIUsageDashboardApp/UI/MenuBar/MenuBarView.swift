@@ -47,13 +47,13 @@ struct MenuBarView: View {
         }
     }
 
-    /// `activeSnapshots` plus visible providers that returned nothing usable but carry a status
-    /// line (a sync that threw, an expired sign-in): the rows keep a failing provider named.
+    /// Failure rows, like healthy rows, must belong to an available provider. An uninstalled
+    /// provider's empty snapshot never takes a slot or suppresses the empty state.
     private var rowSnapshots: [ProviderSnapshot] {
         ProviderID.allCases.compactMap { providerID -> ProviderSnapshot? in
             guard !ProviderVisibility.isHidden(providerID),
                   let snapshot = viewModel.snapshot(for: providerID),
-                  viewModel.isAvailable(providerID) || statusLine(for: snapshot) != nil else { return nil }
+                  viewModel.isAvailable(providerID) else { return nil }
             return snapshot
         }
     }
@@ -102,7 +102,7 @@ struct MenuBarView: View {
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
-        // Healthy rows never push a failing or paused one (and its status line) off the list.
+        // Failures follow the top three healthy rows, keeping every status line reachable.
         return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
     }
 

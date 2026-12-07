@@ -50,7 +50,9 @@ enum SyncErrorCarryForward {
             lifetimeUsage: failure.lifetimeUsage ?? aged.lifetimeUsage,
             costUsage: failure.costUsage ?? aged.costUsage,
             warnings: failure.warnings,
-            lastSyncedAt: aged.lastSyncedAt,
+            // Account-state failures can still contain freshly parsed local counts. Only
+            // a sync that threw replays the entire snapshot; carried quota ages separately.
+            lastSyncedAt: isSyncError(failure) ? aged.lastSyncedAt : failure.lastSyncedAt,
             dailyTotals: failure.dailyTotals ?? aged.dailyTotals,
             hourlyTotals: failure.hourlyTotals ?? aged.hourlyTotals,
             dailyModelUsage: failure.dailyModelUsage ?? aged.dailyModelUsage,

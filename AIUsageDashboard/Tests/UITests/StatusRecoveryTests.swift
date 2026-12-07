@@ -69,7 +69,8 @@ extension StatusRecoveryTests {
         XCTAssertEqual(carried.todayUsage.totalTokens, 123)
         XCTAssertEqual(carried.quotaWindows.first?.used, 50)
         XCTAssertEqual(carried.quotaWindows.first?.confidence, .estimated)
-        XCTAssertEqual(carried.lastSyncedAt, earlier)
+        XCTAssertEqual(carried.lastSyncedAt, date)
+        XCTAssertEqual(carried.quotaWindows.first?.observedAt, earlier)
         XCTAssertEqual(carried.accounts?.first?.quotaStatus, .cooldown)
         XCTAssertEqual(carried.accounts?.first?.quotaRetryAt, date.addingTimeInterval(120))
     }

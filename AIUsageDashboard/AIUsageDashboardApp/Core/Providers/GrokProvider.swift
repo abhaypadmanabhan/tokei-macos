@@ -44,7 +44,7 @@ public actor GrokProvider: UsageProvider {
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         guard fileManager.fileExists(atPath: authFileURL.path) else {
             return snapshot(.unauthenticated, warnings: [Self.notSignedIn],
-                state: QuotaFetchState(status: .expiredCredentials))
+                state: QuotaFetchState(status: .noQuotaSource))
         }
         guard userDefaultsReader.bool(forKey: Self.networkUsageEnabledKey) else {
             return snapshot(.authenticated, warnings: [ProviderWarning(

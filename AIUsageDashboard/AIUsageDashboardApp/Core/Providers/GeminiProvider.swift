@@ -43,7 +43,7 @@ public actor GeminiProvider: UsageProvider {
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         guard fileManager.fileExists(atPath: credentialsFileURL.path) else {
             return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning],
-                state: QuotaFetchState(status: .expiredCredentials))
+                state: QuotaFetchState(status: .noQuotaSource))
         }
 
         guard userDefaultsReader.bool(forKey: "geminiNetworkUsageEnabled", defaultValue: true) else {
