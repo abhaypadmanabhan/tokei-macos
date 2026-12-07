@@ -105,8 +105,7 @@ struct SettingsDrawer: View {
     }
 
     // Bundle version can't change at runtime — compute once.
-    private static let appVersion: String =
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    private static let appVersion = AppVersion.display(in: Bundle.main.infoDictionary)
 
     var body: some View {
         DrawerScaffold(title: "Settings", onClose: onClose) {
@@ -246,14 +245,16 @@ struct SettingsDrawer: View {
         VStack(alignment: .leading, spacing: 0) {
             HairlineDivider()
             VStack(alignment: .leading, spacing: PadzySpace.m) {
-                HStack(spacing: 12) {
-                    Text("Version")
-                        .font(.sans(size: 13))
-                        .foregroundColor(PadzyTheme.ink2)
-                    Spacer(minLength: 8)
-                    Text(Self.appVersion)
-                        .font(.mono(size: 12))
-                        .foregroundColor(PadzyTheme.ink3)
+                if let version = Self.appVersion {
+                    HStack(spacing: 12) {
+                        Text("Version")
+                            .font(.sans(size: 13))
+                            .foregroundColor(PadzyTheme.ink2)
+                        Spacer(minLength: 8)
+                        Text(version)
+                            .font(.mono(size: 12))
+                            .foregroundColor(PadzyTheme.ink3)
+                    }
                 }
 
                 HStack(spacing: 12) {
