@@ -160,7 +160,7 @@ struct AgentQuotaBars: View {
         }
         .buttonStyle(.plain)
         .keyboardActivation { onSelect(row.id) }
-        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(row.name)
         .accessibilityValue(accessibilityLabel(row, util: util))
         .accessibilityHint("Opens \(row.name) in the dashboard")

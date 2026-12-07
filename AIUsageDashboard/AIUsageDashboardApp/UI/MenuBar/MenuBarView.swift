@@ -305,7 +305,7 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardActivation { openProvider(snapshot.providerID) }
-                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(snapshot.displayName)
                 .accessibilityValue(rowAccessibilityValue(snapshot))
                 .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")

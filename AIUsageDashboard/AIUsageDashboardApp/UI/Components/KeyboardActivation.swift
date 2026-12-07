@@ -8,7 +8,6 @@ private struct KeyboardActivation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .focusable()
             .focused($focused)
             .overlay {
                 RoundedRectangle(cornerRadius: PadzyRadius.control)
