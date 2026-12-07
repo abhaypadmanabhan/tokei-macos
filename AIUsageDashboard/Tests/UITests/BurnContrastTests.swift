@@ -55,6 +55,27 @@ final class BurnContrastTests: XCTestCase {
         XCTAssertLessThan(contrast(PadzyTheme.ink5, on: PadzyTheme.ground), 4.5)
     }
 
+    /// Read the actual tab colours: a palette-only assertion missed the inactive tabs.
+    func testDashboardControlsMeetTextContrastInBothAppearances() throws {
+        let ui = Self.burnDirectory.deletingLastPathComponent()
+        let source = try String(contentsOf: ui.appendingPathComponent("Dashboard/DashboardTabBar.swift"), encoding: .utf8)
+        let inks: [(String, Color)] = [
+            ("ink", PadzyTheme.ink), ("ink2", PadzyTheme.ink2), ("ink3", PadzyTheme.ink3),
+            ("ink4", PadzyTheme.ink4), ("ink5", PadzyTheme.ink5)
+        ]
+        let used = inks.filter { source.contains("PadzyTheme.\($0.0)") }
+        XCTAssertFalse(used.isEmpty)
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                for (token, color) in used {
+                    let ratio = contrast(color, on: PadzyTheme.ground)
+                    print("CONTRAST dashboard \(token) \(name.rawValue): \(ratio):1")
+                    XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(token), \(name.rawValue)")
+                }
+            }
+        }
+    }
+
     func testBurnViewsUseTheToneNotTheFaintInks() throws {
         let files = try FileManager.default.contentsOfDirectory(at: Self.burnDirectory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "BurnTone.swift" }

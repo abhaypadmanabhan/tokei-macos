@@ -59,7 +59,7 @@ struct DashboardTabBar: View {
         return Button(action: { onSelect(tab) }) {
             Text(tab.label)
                 .font(.sans(size: 14, weight: .medium))
-                .foregroundColor(isActive ? PadzyTheme.ink : PadzyTheme.ink5)
+                .foregroundColor(isActive ? PadzyTheme.ink : PadzyTheme.ink3)
                 .padding(.bottom, 3)
                 .overlay(alignment: .bottom) {
                     if isActive {
@@ -74,6 +74,7 @@ struct DashboardTabBar: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityLabel("\(tab.accessibilityName) tab")
+        .accessibilityValue(isActive ? "selected" : "not selected")
     }
 
     // MARK: Gear
@@ -82,13 +83,13 @@ struct DashboardTabBar: View {
         Button(action: onOpenSettings) {
             Image(systemName: "gearshape")
                 .font(.system(size: 15, weight: .regular))
-                .foregroundColor(isSettingsActive ? PadzyTheme.accent : PadzyTheme.ink5)
+                .foregroundColor(isSettingsActive ? PadzyTheme.accent : PadzyTheme.ink3)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut(",", modifiers: .command)
         .accessibilityLabel("Settings")
+        .accessibilityValue(isSettingsActive ? "open" : "closed")
         .accessibilityAddTraits(isSettingsActive ? [.isButton, .isSelected] : .isButton)
     }
 }
@@ -109,7 +110,7 @@ struct TimeRangeSelector: View {
                 } label: {
                     Text(option.label)
                         .font(.mono(size: 13.5, weight: .medium))
-                        .foregroundColor(isSelected ? PadzyTheme.ink : PadzyTheme.ink5)
+                        .foregroundColor(isSelected ? PadzyTheme.ink : PadzyTheme.ink3)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 5)
                         .background(
@@ -119,6 +120,8 @@ struct TimeRangeSelector: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(option.label) time range")
+                .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }

@@ -19,6 +19,7 @@ final class DashboardNavigator: ObservableObject {
     @Published private(set) var homeTab: DashboardTab = .overview
 
     var canGoBack: Bool { section.isDrillIn }
+    let syncAnnouncer = SyncAnnouncer()
 
     func select(_ tab: DashboardTab, viewModel: DashboardViewModel) {
         navigate(to: tab.section, homeTab: tab)
@@ -84,6 +85,13 @@ struct DashboardCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                showWindow()
+                viewModel.showingSettings = true
+            }
+            .keyboardShortcut(",", modifiers: .command)
+        }
         CommandGroup(before: .toolbar) {
             ForEach(DashboardTab.allCases) { tab in
                 Button(tab.label) {
@@ -94,7 +102,17 @@ struct DashboardCommands: Commands {
             }
             Divider()
             Button("Sync Now") {
-                Task { await viewModel.refresh() }
+                let task = navigator.syncAnnouncer.refreshAndAnnounce(
+                    refresh: { await viewModel.refresh() },
+                    text: { SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots) },
+                    post: { text in
+                        NSAccessibility.post(
+                            element: NSApp as Any, notification: .announcementRequested,
+                            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue]
+                        )
+                    }
+                )
+                Task { await task.value }
             }
             .keyboardShortcut("r", modifiers: .command)
             Divider()

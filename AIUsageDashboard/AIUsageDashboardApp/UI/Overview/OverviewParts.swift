@@ -155,6 +155,18 @@ struct AgentQuotaBars: View {
     }
 
     private func liveRow(_ row: AgentQuotaRow, util: Utilization) -> some View {
+        Button { onSelect(row.id) } label: {
+            liveRowContent(row, util: util)
+        }
+        .buttonStyle(.plain)
+        .keyboardActivation { onSelect(row.id) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.name)
+        .accessibilityValue(accessibilityLabel(row, util: util))
+        .accessibilityHint("Opens \(row.name) in the dashboard")
+    }
+
+    private func liveRowContent(_ row: AgentQuotaRow, util: Utilization) -> some View {
         VStack(spacing: 6) {
             HStack(spacing: PadzySpace.s) {
                 nameLabel(row)
@@ -172,10 +184,6 @@ struct AgentQuotaBars: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { onSelect(row.id) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityLabel(row, util: util))
-        .accessibilityAddTraits(.isButton)
     }
 
     /// No gauge to draw: the provider's name, what is going on in words, and the one action
@@ -247,7 +255,7 @@ struct AgentQuotaBars: View {
     }
 
     private func accessibilityLabel(_ row: AgentQuotaRow, util: Utilization) -> String {
-        let base = "\(row.name), \(Int(round(util.usedPercent))) percent of quota used"
+        let base = "\(Int(round(util.usedPercent))) percent of quota used"
         guard let pace = row.pace else { return base }
         let forecast = PaceCopy.forecast(pace, resetAt: row.resetAt, now: Date())
         return "\(base). \(PaceCopy.accessibility(pace, forecast: forecast))"

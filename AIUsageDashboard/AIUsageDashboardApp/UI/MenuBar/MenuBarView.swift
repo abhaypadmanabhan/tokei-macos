@@ -154,6 +154,7 @@ struct MenuBarView: View {
         .padding(10)
         .background(PadzyTheme.ground)
         .preferredColorScheme(.dark)
+        .onExitCommand { dismissPopover() }
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
         // Reload the previous-period pace baselines after each sync (and on open).
@@ -175,7 +176,7 @@ struct MenuBarView: View {
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
             Text("tokens today · incl. cache")
                 .font(.sans(size: 13))
-                .foregroundColor(PadzyTheme.ink4)
+                .foregroundColor(PadzyTheme.ink3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -232,7 +233,7 @@ struct MenuBarView: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text("\(QuotaWindowName.owner(of: tightest)) · \(QuotaWindowName.phrase(of: tightest))")
                         .font(.sans(size: 12.5))
-                        .foregroundColor(PadzyTheme.ink4)
+                        .foregroundColor(PadzyTheme.ink3)
                         .multilineTextAlignment(.trailing)
                         .fixedSize(horizontal: false, vertical: true)
                     if let pace = viewModel.tightestAccountPace {
@@ -258,7 +259,7 @@ struct MenuBarView: View {
                 } label: {
                     Text(metric.rawValue)
                         .font(.sans(size: 12, weight: .medium))
-                        .foregroundColor(agentMetric == metric ? PadzyTheme.ink : PadzyTheme.ink4)
+                        .foregroundColor(agentMetric == metric ? PadzyTheme.ink : PadzyTheme.ink3)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 4)
                         .background(
@@ -269,6 +270,7 @@ struct MenuBarView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Show \(metric.rawValue.lowercased())")
+                .accessibilityValue(agentMetric == metric ? "selected" : "not selected")
                 .accessibilityAddTraits(agentMetric == metric ? [.isSelected, .isButton] : .isButton)
             }
             Spacer(minLength: 0)
@@ -286,14 +288,27 @@ struct MenuBarView: View {
     private var agents: some View {
         VStack(spacing: 0) {
             ForEach(displayedAgents, id: \.id) { snapshot in
-                Group {
-                    switch agentMetric {
-                    case .tokens: tokenRow(snapshot)
-                    case .quota: quotaRow(snapshot)
+                Button { openProvider(snapshot.providerID) } label: {
+                    HStack(spacing: 8) {
+                        switch agentMetric {
+                        case .tokens: tokenRow(snapshot)
+                        case .quota: quotaRow(snapshot)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(PadzyTheme.ink3)
+                            .accessibilityHidden(true)
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
+                .buttonStyle(.plain)
+                .keyboardActivation { openProvider(snapshot.providerID) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(snapshot.displayName)
+                .accessibilityValue(rowAccessibilityValue(snapshot))
+                .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
             }
         }
         .padding(8)
@@ -321,8 +336,6 @@ struct MenuBarView: View {
                     reduceMotion: reduceMotion
                 )
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken)
     }
 
     /// Quota mode: glyph + a threshold-coloured fill bar + reset countdown — no
@@ -337,6 +350,10 @@ struct MenuBarView: View {
         let pace = util.flatMap { viewModel.pace(for: $0) }
         return HStack(spacing: 10) {
             ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+            Text(snapshot.displayName)
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink2)
+                .lineLimit(1)
             MenuQuotaBar(
                 pct: pct,
                 fillColor: quotaBarColor(pct, tint: AgentTint.color(snapshot.providerID)),
@@ -349,11 +366,21 @@ struct MenuBarView: View {
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))
                 .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink4)
+                .foregroundColor(PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(quotaRowAccessibilityLabel(snapshot, util: util, pct: pct, pace: pace))
+    }
+
+    private func rowAccessibilityValue(_ snapshot: ProviderSnapshot) -> String {
+        switch agentMetric {
+        case .tokens:
+            if viewModel.todayIsUnknown { return "today's tokens not known yet" }
+            return snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
+                ?? "no token count today"
+        case .quota:
+            guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
+            return quotaRowAccessibilityLabel(snapshot, util: util, pct: util.usedPercent, pace: viewModel.pace(for: util))
+        }
     }
 
     private func quotaRowAccessibilityLabel(
@@ -429,6 +456,17 @@ struct MenuBarView: View {
         return "\(minutes)m"
     }
 
+    private func openProvider(_ providerID: ProviderID) {
+        openDashboard()
+        DashboardNavigator.shared.open(providerID, viewModel: viewModel)
+    }
+
+    private func openDashboard() {
+        dismissPopover()
+        openWindow(id: DashboardWindow.id)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     /// The burn strip's click: the dashboard, on the Burn tab.
     private func openBurn() {
         dismissPopover()
@@ -441,12 +479,8 @@ struct MenuBarView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(action: {
-                dismissPopover()
-                openWindow(id: "dashboard-window")
-                NSApp.activate(ignoringOtherApps: true)
-            }) {
-                Text("Open Tokei")
+            Button(action: openDashboard) {
+                Text("Open Dashboard")
                     .font(.sans(size: 12.5, weight: .semibold))
                     .foregroundColor(PadzyTheme.ground)
                     .frame(maxWidth: .infinity)
@@ -458,6 +492,8 @@ struct MenuBarView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .keyboardActivation(action: openDashboard)
+            .accessibilityValue("Opens the dashboard")
 
             Button(action: {
                 dismissPopover()
@@ -465,7 +501,7 @@ struct MenuBarView: View {
             }) {
                 Text("Quit ⌘Q")
                     .font(.sans(size: 12))
-                    .foregroundColor(PadzyTheme.ink4)
+                    .foregroundColor(PadzyTheme.ink3)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 8)
                     .contentShape(Rectangle())
