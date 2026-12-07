@@ -1,0 +1,179 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+final class CodexPersistentCacheTests: XCTestCase {
+    private var root: URL!
+    private var calendar: Calendar!
+    private var reference: Date!
+    private var cacheURL: URL { root.appendingPathComponent("cache/codex.plist") }
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        reference = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-10-29T12:00:00Z"))
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: root)
+    }
+
+    private func parser(persist: Bool = true, calendar: Calendar? = nil) -> CodexJSONLParser {
+        let now = reference!
+        return CodexJSONLParser(calendar: calendar ?? self.calendar, now: { now },
+                               cacheURL: persist ? cacheURL : nil)
+    }
+
+    private func fixture() throws -> Data {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "usage.jsonl", withExtension: "zst"))
+        return try Data(contentsOf: url)
+    }
+
+    private func write(_ name: String, _ data: Data) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    private func sources(_ urls: [URL]) -> [LogSource] {
+        urls.map { LogSource(providerID: .codex, url: $0, sessionID: $0.lastPathComponent) }
+    }
+
+    private func assertUsage(_ actual: TokenUsage, _ expected: TokenUsage,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual([actual.inputTokens, actual.outputTokens, actual.cacheReadTokens,
+                        actual.cacheCreationTokens, actual.cacheCreation1hTokens, actual.reasoningTokens],
+                       [expected.inputTokens, expected.outputTokens, expected.cacheReadTokens,
+                        expected.cacheCreationTokens, expected.cacheCreation1hTokens, expected.reasoningTokens],
+                       file: file, line: line)
+        XCTAssertEqual(actual.confidence, expected.confidence, file: file, line: line)
+    }
+
+    private func assertModels(_ actual: [String: TokenUsage], _ expected: [String: TokenUsage]) {
+        XCTAssertEqual(Set(actual.keys), Set(expected.keys))
+        for (key, value) in expected {
+            if let actual = actual[key] { assertUsage(actual, value) }
+        }
+    }
+
+    private func assertAggregate(_ actual: CodexJSONLParser.AggregateUsage,
+                                 _ expected: CodexJSONLParser.AggregateUsage) throws {
+        assertUsage(actual.today, expected.today)
+        assertUsage(actual.week, expected.week)
+        assertUsage(actual.month, expected.month)
+        assertUsage(actual.lifetime, expected.lifetime)
+        XCTAssertEqual(actual.dailyTotals, expected.dailyTotals)
+        XCTAssertEqual(actual.hourlyTotals, expected.hourlyTotals)
+        XCTAssertEqual(Set(actual.dailyUsage.keys), Set(expected.dailyUsage.keys))
+        for (day, usage) in expected.dailyUsage {
+            if let actual = actual.dailyUsage[day] { assertUsage(actual, usage) }
+        }
+        XCTAssertEqual(Set(actual.dailyModelUsage.keys), Set(expected.dailyModelUsage.keys))
+        for (day, models) in expected.dailyModelUsage {
+            assertModels(actual.dailyModelUsage[day, default: [:]], models)
+        }
+        assertModels(actual.lifetimeModelUsage, expected.lifetimeModelUsage)
+        XCTAssertEqual(actual.deltaReportedTotalTokens, expected.deltaReportedTotalTokens)
+        XCTAssertEqual(actual.finalReportedTotalTokens, expected.finalReportedTotalTokens)
+        XCTAssertEqual(actual.todayStart, expected.todayStart)
+        XCTAssertEqual(actual.files.map(\.firstEventAt), expected.files.map(\.firstEventAt))
+        XCTAssertEqual(actual.files.map(\.lastEventAt), expected.files.map(\.lastEventAt))
+        XCTAssertEqual(actual.warnings.map(\.message), expected.warnings.map(\.message))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        XCTAssertEqual(try encoder.encode(actual.quotaWindows), try encoder.encode(expected.quotaWindows))
+    }
+
+    // Remove only this fixture's process-wide decode result without changing its fingerprint.
+    private func forgetCompressedFixture(_ url: URL) async throws {
+        let held = root.appendingPathComponent("held.zst")
+        try FileManager.default.moveItem(at: url, to: held)
+        await CodexCompressedLogCache.shared.prune()
+        try FileManager.default.moveItem(at: held, to: url)
+    }
+
+    func testRelaunchReusesPlainAndCompressedAggregatesWithoutDecode() async throws {
+        let data = try fixture()
+        let plain = try write("plain.jsonl", ZstdDecoder.decode(data))
+        let compressed = try write("compressed.jsonl.zst", data)
+        let logs = sources([plain, compressed])
+        let first = await parser().parse(logSources: logs)
+        try await forgetCompressedFixture(compressed)
+        let relaunched = parser()
+        let second = await relaunched.parse(logSources: logs)
+        try assertAggregate(second, first)
+        XCTAssertEqual(second.lifetime.totalTokens, 300)
+        let reads = await relaunched.fileReadCountForTesting()
+        let decodeSeconds = await relaunched.compressedDecodeSecondsForTesting()
+        XCTAssertEqual(reads, 0)
+        XCTAssertEqual(decodeSeconds, 0)
+    }
+
+    func testRelaunchAppendsCreatesPrunesAndRejectsRotation() async throws {
+        let data = try ZstdDecoder.decode(fixture())
+        let append = try write("append.jsonl", data)
+        let rotated = try write("rotated.jsonl", data)
+        let removed = try write("removed.jsonl", data)
+        _ = await parser().parse(logSources: sources([append, rotated, removed]))
+        let old = try FileManager.default.attributesOfItem(atPath: rotated.path)
+        let handle = try FileHandle(forWritingTo: append)
+        try handle.seekToEnd()
+        // Repeated cumulative usage must not be counted again after restoring state.
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        let finalEvent = try XCTUnwrap(text.split(separator: "\n").last)
+        try handle.write(contentsOf: Data("\n\(finalEvent)\n".utf8))
+        try handle.close()
+        try data.write(to: rotated, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: try XCTUnwrap(old[.modificationDate])],
+                                             ofItemAtPath: rotated.path)
+        try FileManager.default.removeItem(at: removed)
+        let new = try write("new.jsonl", data)
+        let logs = sources([append, rotated, new])
+        let relaunched = parser()
+        let result = await relaunched.parse(logSources: logs)
+        try assertAggregate(result, await parser(persist: false).parse(logSources: logs))
+        XCTAssertEqual(result.lifetime.totalTokens, 450)
+        let reads = await relaunched.fileReadCountForTesting()
+        XCTAssertEqual(reads, 3)
+        let third = parser()
+        try assertAggregate(await third.parse(logSources: logs), result)
+        let thirdReads = await third.fileReadCountForTesting()
+        XCTAssertEqual(thirdReads, 0)
+    }
+
+    func testInvalidCachesAndChangedCalendarFallBackWithoutLosingTotals() async throws {
+        let plain = try write("plain.jsonl", ZstdDecoder.decode(fixture()))
+        let logs = sources([plain])
+        let expected = await parser().parse(logSources: logs)
+        let good = try Data(contentsOf: cacheURL)
+        var plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: good, format: nil) as? [String: Any])
+        plist["version"] = 999
+        let wrongVersion = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        for data in [Data("bad".utf8), Data(good.prefix(20)), wrongVersion] {
+            try data.write(to: cacheURL, options: .atomic)
+            let relaunched = parser()
+            try assertAggregate(await relaunched.parse(logSources: logs), expected)
+            let reads = await relaunched.fileReadCountForTesting()
+            XCTAssertEqual(reads, 1)
+        }
+        try good.write(to: cacheURL)
+        var changed = calendar!
+        changed.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let relaunched = parser(calendar: changed)
+        let cold = await parser(persist: false, calendar: changed).parse(logSources: logs)
+        try assertAggregate(await relaunched.parse(logSources: logs), cold)
+        let reads = await relaunched.fileReadCountForTesting()
+        XCTAssertEqual(reads, 1)
+    }
+
+    func testCacheNeverStoresConversationText() async throws {
+        let marker = "CODEX_PRIVATE_PROMPT_121_NEVER_CACHE"
+        let data = try ZstdDecoder.decode(fixture()) + Data("\n{\"prompt\":\"\(marker)\"}\n".utf8)
+        let plain = try write("plain.jsonl", data)
+        _ = await parser().parse(logSources: sources([plain]))
+        let bytes = try Data(contentsOf: cacheURL)
+        XCTAssertNil(bytes.range(of: Data(marker.utf8)))
+        XCTAssertNil(bytes.range(of: Data("last_token_usage".utf8)))
+    }
+}

@@ -28,7 +28,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     /// read only `~/.claude` and present that one account's numbers as the whole picture.
     public init(
         fileManager: FileManager = .default,
-        parser: ClaudeJSONLParser = .init(),
+        parser: ClaudeJSONLParser = .init(cacheURL: ClaudeJSONLParser.defaultCacheURL),
         accounts: [ClaudeAccount],
         discoveryHome: URL? = nil,
         registeredDirectories: [URL] = [],
@@ -58,7 +58,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider, UserRefreshAwa
     /// inject one client directly.
     public init(
         fileManager: FileManager = .default,
-        parser: ClaudeJSONLParser = .init(),
+        parser: ClaudeJSONLParser = .init(cacheURL: ClaudeJSONLParser.defaultCacheURL),
         claudeDirectoryURL: URL? = nil,
         usageClient: ClaudeUsageClient? = nil,
         userDefaults: UserDefaults = .standard

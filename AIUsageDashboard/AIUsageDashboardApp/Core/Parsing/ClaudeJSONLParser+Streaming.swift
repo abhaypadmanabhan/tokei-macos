@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum LineParseOutcome: Sendable {
@@ -15,6 +16,7 @@ extension ClaudeJSONLParser {
         var bytesRead: UInt64 = 0
         var duplicateKeys = 0
         var corrections = 0
+        var failedFiles = 0
         let startedAt = DispatchTime.now()
 
         func emit(sources: Int, cacheSize: Int, seenIDs: Int) {
@@ -30,11 +32,12 @@ extension ClaudeJSONLParser {
         }
     }
 
-    struct FileCacheEntry {
+    struct FileCacheEntry: Codable, Sendable {
         var modificationDate: Date?
         var byteOffset: UInt64
         var observedSize: UInt64
         var fileIdentifier: Data?
+        /// SHA-256 of the final parsed bytes; never retain raw log text in the disk cache.
         var continuityTail: Data
         /// Latest/highest complete record for each message in this file. Retaining the
         /// record, rather than only its key, lets a later copy reconcile output updates.
@@ -44,21 +47,7 @@ extension ClaudeJSONLParser {
         var discardingOversizedRecord: Bool
     }
 
-    struct CalendarIdentity: Equatable {
-        let identifier: Calendar.Identifier
-        let timeZoneIdentifier: String
-        let localeIdentifier: String?
-        let firstWeekday: Int
-        let minimumDaysInFirstWeek: Int
-
-        init(_ calendar: Calendar) {
-            identifier = calendar.identifier
-            timeZoneIdentifier = calendar.timeZone.identifier
-            localeIdentifier = calendar.locale?.identifier
-            firstWeekday = calendar.firstWeekday
-            minimumDaysInFirstWeek = calendar.minimumDaysInFirstWeek
-        }
-    }
+    typealias CalendarIdentity = ParseCacheCalendarIdentity
 
     private struct FileMetadata {
         let size: UInt64
@@ -225,7 +214,7 @@ extension ClaudeJSONLParser {
         let handle = try FileHandle(forReadingFrom: url)
         defer { handle.closeFile() }
         try handle.seek(toOffset: byteOffset - tailLength)
-        return try handle.read(upToCount: Int(tailLength)) ?? Data()
+        return Data(SHA256.hash(data: try handle.read(upToCount: Int(tailLength)) ?? Data()))
     }
 
     private func fileMetadata(of url: URL) -> FileMetadata {
