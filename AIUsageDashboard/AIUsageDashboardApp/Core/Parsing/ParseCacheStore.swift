@@ -19,8 +19,13 @@ struct ParseCacheCalendarIdentity: Codable, Equatable, Sendable {
 }
 
 enum ParseCacheStore {
+    /// Bump when Claude or Codex per-file parse semantics change, then update the
+    /// golden hash in ParseCacheSchemaTests. Format version only tracks the envelope.
+    static let parserSchemaVersion = 1
+
     private struct Envelope: Codable {
         let version: Int
+        let parserSchemaVersion: Int
         let calendar: ParseCacheCalendarIdentity
         let payload: Data
         let digest: Data
@@ -39,7 +44,8 @@ enum ParseCacheStore {
     ) -> Entries? {
         guard let url, let data = try? Data(contentsOf: url),
               let disk = try? PropertyListDecoder().decode(Envelope.self, from: data),
-              disk.version == 1, disk.calendar == calendar,
+              disk.version == 1, disk.parserSchemaVersion == parserSchemaVersion,
+              disk.calendar == calendar,
               disk.digest == Data(SHA256.hash(data: disk.payload)) else { return nil }
         return try? PropertyListDecoder().decode(type, from: disk.payload)
     }
@@ -53,7 +59,8 @@ enum ParseCacheStore {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         let payload = try encoder.encode(entries)
-        let disk = Envelope(version: 1, calendar: calendar, payload: payload,
+        let disk = Envelope(version: 1, parserSchemaVersion: parserSchemaVersion,
+                            calendar: calendar, payload: payload,
                             digest: Data(SHA256.hash(data: payload)))
         let data = try encoder.encode(disk)
         try SecureFileWriter.write(data, to: url)
