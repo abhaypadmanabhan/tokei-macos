@@ -70,8 +70,11 @@ public actor GeminiProvider: UsageProvider {
             return snapshot(authStatus: .unauthenticated, windows: [], warnings: [notSignedInWarning],
                 state: QuotaFetchState(status: .expiredCredentials))
         } catch {
-            return snapshot(authStatus: .authenticated, windows: [], warnings: [warning(for: error)],
-                state: QuotaFetchState(error: error, now: Date()))
+            var state = QuotaFetchState(error: error, now: Date())
+            if state.status == .cooldown, let client = quotaClient as? any QuotaCooldownReporting {
+                state.retryAt = await client.quotaRetryDeadline() ?? state.retryAt
+            }
+            return snapshot(authStatus: .authenticated, windows: [], warnings: [warning(for: error)], state: state)
         }
     }
 

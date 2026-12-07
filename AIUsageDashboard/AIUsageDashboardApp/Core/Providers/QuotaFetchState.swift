@@ -1,5 +1,9 @@
 import Foundation
 
+protocol QuotaCooldownReporting: Sendable {
+    func quotaRetryDeadline() async -> Date?
+}
+
 /// A provider failure crosses into the saved snapshot as a status and deadline only.
 /// Error bodies and credential-bearing descriptions never enter this presentation state.
 struct QuotaFetchState: Sendable {
@@ -25,7 +29,8 @@ struct QuotaFetchState: Sendable {
              OfficialUsageError.rateLimited(let interval):
             status = .cooldown
             retryAt = interval.flatMap { $0.isFinite && $0 >= 0 ? now.addingTimeInterval($0) : nil }
-        case CursorUsageError.cooldownActive, GrokBillingError.cooldownActive, OfficialUsageError.cooldownActive:
+        case CursorUsageError.cooldownActive, GrokBillingError.cooldownActive, OfficialUsageError.cooldownActive,
+             GeminiUsageError.httpStatus(429), GeminiUsageError.tokenRefreshFailed(429):
             status = .cooldown
         case CursorUsageError.httpStatus(401), AntigravityQuotaError.httpStatus(401):
             status = .expiredCredentials
