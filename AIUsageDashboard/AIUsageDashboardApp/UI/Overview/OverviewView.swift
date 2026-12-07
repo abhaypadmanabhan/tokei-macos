@@ -69,13 +69,14 @@ struct OverviewView: View {
     }
 
     private func scrollingContent(viewportHeight: CGFloat) -> some View {
-        ScrollView {
+        let cost = metric == .cost ? viewModel.overviewCost : nil
+        return ScrollView {
             VStack(alignment: .leading, spacing: PadzySpace.xl) {
                 OverviewMetricSelector(metric: $metric)
 
                 VStack(alignment: .leading, spacing: PadzySpace.l) {
-                    hero
-                    mainChart(trendHeight: trendHeight(viewportHeight))
+                    hero(cost: cost)
+                    mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
                 }
                 .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
 
@@ -83,7 +84,8 @@ struct OverviewView: View {
 
                 switch metric {
                 case .usage: agentsSection(agentModels)
-                case .cost: agentsSection(costAgentModels(viewModel.overviewCost), linksToValue: true)
+                case .cost:
+                    if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
                 case .quota: EmptyView()
                 }
             }
@@ -93,9 +95,10 @@ struct OverviewView: View {
 
     // MARK: Hero
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: PadzySpace.s) {
-            Text(heroNumber)
+    private func hero(cost: CostSummary?) -> some View {
+        let number = heroNumber(cost: cost)
+        return VStack(alignment: .leading, spacing: PadzySpace.s) {
+            Text(number)
                 .font(.mono(size: 62, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(PadzyTheme.ink)
@@ -103,10 +106,10 @@ struct OverviewView: View {
                 .lineSpacing(0)
                 .minimumScaleFactor(0.4)
                 .id(metric)
-                .rollingNumber(heroNumericValue, reduceMotion: reduceMotion)
-                .accessibilityLabel("\(metric.title), \(heroNumber)")
+                .rollingNumber(heroNumericValue(cost: cost), reduceMotion: reduceMotion)
+                .accessibilityLabel("\(metric.title), \(number)")
 
-            Text(heroSubtitle)
+            Text(heroSubtitle(cost: cost))
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -144,7 +147,7 @@ struct OverviewView: View {
     // MARK: Main chart / quota bars
 
     @ViewBuilder
-    private func mainChart(trendHeight: CGFloat) -> some View {
+    private func mainChart(trendHeight: CGFloat, cost: CostSummary?) -> some View {
         switch metric {
         case .usage:
             rangedComparison
@@ -152,20 +155,21 @@ struct OverviewView: View {
                 .frame(height: trendHeight)
                 .transition(.opacity)
         case .cost:
-            let cost = viewModel.overviewCost
-            costComparison(cost)
-            // Whole cents, so the token chart draws dollars with the same curve and style.
-            let priced = cost.trend.compactMap { point in
-                point.usd.map { (date: point.date, tokens: Int(($0 * 100).rounded())) }
+            if let cost {
+                if let delta = cost.delta { deltaLine(delta) }
+                // Whole cents, so the token chart draws dollars with the same curve and style.
+                let priced = cost.trend.compactMap { point in
+                    point.usd.map { (date: point.date, tokens: Int(($0 * 100).rounded())) }
+                }
+                LineTrendChart(
+                    points: priced,
+                    format: { MaxxerMath.formatUSD(Double($0) / 100) },
+                    breaks: cost.trend.filter { $0.usd == nil }.map(\.date),
+                    emptyText: AnalyticsFormat.costChartEmptyText(pricedDays: priced.count)
+                )
+                .frame(height: trendHeight)
+                .transition(.opacity)
             }
-            LineTrendChart(
-                points: priced,
-                format: { MaxxerMath.formatUSD(Double($0) / 100) },
-                breaks: cost.trend.filter { $0.usd == nil }.map(\.date),
-                emptyText: AnalyticsFormat.costChartEmptyText(pricedDays: priced.count)
-            )
-            .frame(height: trendHeight)
-            .transition(.opacity)
         case .quota:
             VStack(alignment: .leading, spacing: PadzySpace.l) {
                 AgentQuotaBars(rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings)
@@ -220,34 +224,6 @@ struct OverviewView: View {
                     .help("Open Value (⌘2)")
             }
         }
-    }
-
-    /// The Cost lens's range total, its like-for-like change, and where pricing starts when
-    /// the range reaches further back than the per-model data.
-    private func costComparison(_ cost: CostSummary) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(cost.rangeUSD.map { MaxxerMath.formatUSD($0) } ?? "—")
-                .font(.mono(size: 15, weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
-            Text(AnalyticsFormat.rangePhrase(viewModel.range))
-                .font(.sans(size: 15))
-                .foregroundColor(PadzyTheme.ink4)
-            if let delta = cost.delta {
-                deltaLine(delta)
-            }
-            if cost.rangeStartsBeforePricing, let from = cost.pricedFrom {
-                Text(AnalyticsFormat.pricedFrom(from))
-                    .font(.sans(size: 15))
-                    .foregroundColor(PadzyTheme.ink5)
-            }
-            if cost.unpricedDays > 0 {
-                Text("\(cost.unpricedDays) day\(cost.unpricedDays == 1 ? "" : "s") without price data")
-                    .font(.sans(size: 15))
-                    .foregroundColor(PadzyTheme.ink5)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     /// D12: the ranged delta sits beside the ranged total it was computed from.

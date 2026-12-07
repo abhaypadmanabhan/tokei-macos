@@ -43,6 +43,17 @@ enum AnalyticsFormat {
         return "excludes \(percent < 1 ? "under 1" : String(Int(percent.rounded())))% of tokens with no price data"
     }
 
+    static func costSubtitle(_ cost: CostSummary, range: UsageRange) -> String {
+        guard cost.rangeUSD != nil else { return "No priced data \(rangePhrase(range))." }
+        var parts = ["API estimate \(rangePhrase(range)) at public rates"]
+        if let excluded = excludedPhrase(cost.rangeExcludedShare) { parts.append(excluded) }
+        if cost.rangeStartsBeforePricing, let from = cost.pricedFrom { parts.append(pricedFrom(from)) }
+        if cost.unpricedDays > 0 {
+            parts.append("\(cost.unpricedDays) day\(cost.unpricedDays == 1 ? "" : "s") without price data")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// What the Cost chart's frame says when it cannot draw a line (it needs two priced days):
     /// "No priced days" only when there are none; one priced day is real, just not a line yet.
     static func costChartEmptyText(pricedDays: Int) -> String? {

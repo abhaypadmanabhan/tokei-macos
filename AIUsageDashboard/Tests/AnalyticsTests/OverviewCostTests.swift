@@ -67,6 +67,7 @@ final class OverviewCostTests: XCTestCase {
         let cost = summary([claude, cursor])
         XCTAssertEqual(try XCTUnwrap(cost.todayUSD), 4.50, accuracy: 0.000_001)
         XCTAssertEqual(cost.todayExcludedShare, 0.45, accuracy: 0.000_001)
+        XCTAssertEqual(cost.rangeExcludedShare, 0.45, accuracy: 0.000_001)
         XCTAssertEqual(cost.providers[.claudeCode], .priced(usd: 4.50, partial: true))
         XCTAssertEqual(cost.providers[.cursor], .noPriceData)
     }
@@ -186,9 +187,9 @@ final class OverviewCostTests: XCTestCase {
 
     /// S5: Cline recorded $0.00 of API cost (free usage): that is a reported amount, not missing data.
     func testAReportedZeroIsReported() {
-        let free = CostUsage(amount: 0, currency: "USD", confidence: .localParsed)
+        let free = CostUsage(amount: 0, currency: "USD", confidence: .localParsed, dailyAmounts: [day(0): 0])
         let cost = summary([snapshot(.cline, totals: [day(0): 1_000], cost: free)])
-        XCTAssertEqual(cost.providers[.cline], .reportedAllTime(usd: 0))
+        XCTAssertEqual(cost.providers[.cline], .reported(usd: 0))
     }
 
     /// S6 (Codex review r2): the chart needs two priced days for a line. With none it says so;
@@ -212,11 +213,56 @@ final class OverviewCostTests: XCTestCase {
         let billed = CostUsage(amount: 5, currency: "USD", confidence: .providerReported)
         let cline = snapshot(.cline, totals: [day(0): 1_000], cost: logged)
         let cursor = snapshot(.cursor, totals: [day(0): 1_000], cost: billed)
-        let cost = summary([cline, cursor])
+        let cost = summary([cline, cursor], range: .lifetime)
         XCTAssertEqual(cost.providers[.cline], .reportedAllTime(usd: 12.34))
         XCTAssertEqual(cost.providers[.cursor], .noPriceData)
         XCTAssertNil(cost.todayUSD, "no per-model data anywhere: the headline is unknown, never $0")
         XCTAssertNil(cost.rangeUSD)
         XCTAssertEqual(cost.trend, [])
+    }
+}
+
+extension OverviewCostTests {
+    func testTotalsAndProviderEstimatesFollowTheUsageWindow() throws {
+        // Include both sides of each lower bound, plus a future record.
+        let dates = [-90, -89, -30, -29, -7, -6, 0, 1].map { day($0).addingTimeInterval(43_200) }
+        let totals = Dictionary(uniqueKeysWithValues: dates.map { ($0, 1_000_000) })
+        let claude = snapshot(.claudeCode, models: totals.mapValues { ["alpha": input($0)] }, totals: totals)
+        let codex = snapshot(.codex, models: totals.mapValues { ["beta": input($0)] }, totals: totals)
+        let ranges: [(UsageRange, Int)] = [(.sevenDay, 2), (.thirtyDay, 4), (.ninetyDay, 6)]
+        for (range, pricedDays) in ranges {
+            let cost = summary([claude, codex], range: range)
+            let usage = UsageAnalytics.providerSplit(
+                snapshots: [claude, codex], range: range, calendar: calendar, now: now
+            )
+            let tokens = pricedDays * 1_000_000
+            XCTAssertEqual(usage.map(\.tokens), [tokens, tokens])
+            XCTAssertEqual(try XCTUnwrap(cost.rangeUSD), Double(pricedDays) * 4, accuracy: 0.000_001)
+            XCTAssertEqual(cost.providers[.claudeCode], .priced(usd: Double(pricedDays) * 3, partial: false))
+            XCTAssertEqual(cost.providers[.codex], .priced(usd: Double(pricedDays), partial: false))
+        }
+    }
+
+    func testUndatedReportedCostDoesNotAppearInRollingWindows() throws {
+        let saved = Data(#"{"amount":12.34,"currency":"USD","confidence":"localParsed"}"#.utf8)
+        let cost = try JSONDecoder().decode(CostUsage.self, from: saved)
+        let cline = snapshot(.cline, totals: [day(0): 1_000], cost: cost)
+        for range: UsageRange in [.sevenDay, .thirtyDay, .ninetyDay] {
+            XCTAssertEqual(summary([cline], range: range).providers[.cline], .noPriceData)
+        }
+    }
+
+    func testDatedReportedCostsFollowTheUsageWindowAfterReload() throws {
+        let amounts = [day(0): 1.0, day(-7): 2, day(-30): 4, day(-90): 8, day(1): 16]
+        let cost = CostUsage(amount: 31, currency: "USD", confidence: .localParsed, dailyAmounts: amounts)
+        let totals = amounts.mapValues { _ in 1_000 }
+        let saved = try JSONEncoder().encode(snapshot(.cline, totals: totals, cost: cost))
+        let cline = try JSONDecoder().decode(ProviderSnapshot.self, from: saved)
+        let ranges: [(UsageRange, Double)] = [(.sevenDay, 1), (.thirtyDay, 3), (.ninetyDay, 7)]
+        for (range, dollars) in ranges {
+            let cost = summary([cline], range: range)
+            XCTAssertEqual(cost.providers[.cline], .reported(usd: dollars))
+            XCTAssertNil(cost.rangeUSD, "Reported charges stay separate from the API estimate")
+        }
     }
 }
