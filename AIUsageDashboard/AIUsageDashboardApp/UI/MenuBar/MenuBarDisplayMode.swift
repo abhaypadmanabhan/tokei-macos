@@ -31,6 +31,9 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Spoken name of the Settings segment, independent of its compact visible title.
+    var accessibilityTitle: String { title }
+
     /// One-line hint under the picker explaining the choice.
     var hint: String {
         switch self {

@@ -223,6 +223,7 @@ struct SettingsDrawer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(mode.accessibilityTitle)
                 .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 
