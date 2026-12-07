@@ -24,10 +24,10 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
     /// Picker row label.
     var title: String {
         switch self {
-        case .todayTokens: return "Today's tokens"
-        case .tightestPercent: return "Tightest quota %"
-        case .lifetime: return "All-time tokens"
-        case .iconOnly: return "Icon only"
+        case .todayTokens: return "Today"
+        case .tightestPercent: return "Quota"
+        case .lifetime: return "All-time"
+        case .iconOnly: return "Icon"
         }
     }
 

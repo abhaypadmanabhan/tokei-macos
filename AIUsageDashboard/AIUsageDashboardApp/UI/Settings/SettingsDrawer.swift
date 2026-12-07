@@ -209,10 +209,9 @@ struct SettingsDrawer: View {
                     menuBarModeRaw = mode.rawValue
                 } label: {
                     Text(mode.title)
-                        .font(.mono(size: 13.5))
+                        .font(.sans(size: 13))
                         .foregroundColor(isSelected ? PadzyTheme.ink : PadzyTheme.ink4)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .padding(.horizontal, 4)
