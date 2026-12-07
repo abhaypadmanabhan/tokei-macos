@@ -435,7 +435,8 @@ struct MenuBarView: View {
             name: snapshot.displayName, tokens: snapshot.todayUsage.totalTokens, todayIsUnknown: viewModel.todayIsUnknown
         )
         return HStack(spacing: 9) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+            ProviderIcon(provider: snapshot.providerID, size: 16)
+                .accessibilityHidden(true)
             Text(snapshot.displayName)
                 .font(.sans(size: 12.5))
                 .foregroundColor(PadzyTheme.ink2)
@@ -463,8 +464,8 @@ struct MenuBarView: View {
         let util = tightestUtil(snapshot.providerID)
         let pct = util?.usedPercent ?? 0
         let pace = util.flatMap { viewModel.pace(for: $0) }
-        return HStack(spacing: 10) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+        return HStack(spacing: PadzySpace.s) {
+            ProviderIcon(provider: snapshot.providerID, size: 12)
             MenuQuotaBar(
                 pct: pct,
                 fillColor: quotaBarColor(pct, tint: AgentTint.color(snapshot.providerID)),
@@ -568,7 +569,8 @@ struct MenuBarView: View {
     /// With no gauge, keep the provider mark; Quota names remain in the spoken label.
     private func nameOnlyRow(_ snapshot: ProviderSnapshot) -> some View {
         HStack(spacing: 9) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+            ProviderIcon(provider: snapshot.providerID, size: agentMetric == .quota ? 12 : 16)
+                .accessibilityHidden(true)
             if agentMetric == .tokens {
                 Text(snapshot.displayName)
                     .font(.sans(size: 12.5))

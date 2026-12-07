@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 
-/// WP-C AC 8: burn text meets 4.5:1 on every surface it sits on, marks meet 3:1, and no burn
-/// view reaches for the faint inks directly (they fail the text floor on the ground).
+/// WP-C AC 8: burn text meets 4.5:1, marks meet 3:1, and Burn keeps its named ink roles.
 final class BurnContrastTests: XCTestCase {
     private static let burnDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -35,24 +34,28 @@ final class BurnContrastTests: XCTestCase {
         let text: [(String, Color)] = [
             ("ink", PadzyTheme.ink), ("ink2", PadzyTheme.ink2), ("caption", BurnTone.caption), ("warn", PadzyTheme.warn)
         ]
-        for (name, ink) in text {
-            for (surfaceName, surface) in surfaces {
-                XCTAssertGreaterThanOrEqual(contrast(ink, on: surface), 4.5, "\(name) on \(surfaceName)")
+        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+            for (name, ink) in text {
+                for (surfaceName, surface) in surfaces {
+                    XCTAssertGreaterThanOrEqual(contrast(ink, on: surface), 4.5, "\(name) on \(surfaceName)")
+                }
             }
         }
     }
 
     func testMarksMeetThreeToOne() {
-        for (surfaceName, surface) in surfaces {
-            XCTAssertGreaterThanOrEqual(contrast(BurnTone.mark, on: surface), 3, "mark on \(surfaceName)")
-            XCTAssertGreaterThanOrEqual(contrast(PadzyTheme.accent, on: surface), 3, "accent on \(surfaceName)")
+        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+            for (surfaceName, surface) in surfaces {
+                XCTAssertGreaterThanOrEqual(contrast(BurnTone.mark, on: surface), 3, "mark on \(surfaceName)")
+                XCTAssertGreaterThanOrEqual(contrast(PadzyTheme.accent, on: surface), 3, "accent on \(surfaceName)")
+            }
         }
     }
 
-    /// Why the faint inks are fenced off: measured, they fail the text floor.
-    func testFaintInksFailTheTextFloor() {
-        XCTAssertLessThan(contrast(PadzyTheme.ink4, on: PadzyTheme.ground), 4.5)
-        XCTAssertLessThan(contrast(PadzyTheme.ink5, on: PadzyTheme.ground), 4.5)
+    /// #114 raises these shared tokens for readable text everywhere, including Burn.
+    func testQuietInksNowMeetTheTextFloor() {
+        XCTAssertGreaterThanOrEqual(contrast(PadzyTheme.ink4, on: PadzyTheme.ground), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(PadzyTheme.ink5, on: PadzyTheme.ground), 4.5)
     }
 
     /// Read the actual tab colours: a palette-only assertion missed the inactive tabs.
