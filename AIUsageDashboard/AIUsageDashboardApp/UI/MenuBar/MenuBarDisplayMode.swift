@@ -32,7 +32,14 @@ enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
     }
 
     /// Spoken name of the Settings segment, independent of its compact visible title.
-    var accessibilityTitle: String { title }
+    var accessibilityTitle: String {
+        switch self {
+        case .todayTokens: return "Today's tokens"
+        case .tightestPercent: return "Tightest quota percent"
+        case .lifetime: return "All-time tokens"
+        case .iconOnly: return "Icon only"
+        }
+    }
 
     /// One-line hint under the picker explaining the choice.
     var hint: String {

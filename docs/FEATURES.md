@@ -28,6 +28,8 @@ Review round 1 adds pruning of removed/superseded compressed fingerprints while 
 
 ## Keyboard and VoiceOver
 
+Settings keeps compact visible menu-bar choices and gives them the full spoken names: "Today's tokens", "Tightest quota percent", "All-time tokens", and "Icon only". `MenuBarDisplayModeAccessibilityTests` pins both the full names and the unchanged short titles and stored values.
+
 The status item announces Tokei, the tightest quota percent, provider and window, without account labels or local totals. In the popover, Tab reaches each provider row and Open Dashboard; Return opens the focused item and Escape dismisses the panel. Dashboard quota rows use the same keyboard action and expose their name and quota as separate accessibility properties. Cmd-comma opens Settings in the Dashboard, native Cmd-W closes its window (including while a Settings field is focused), and Cmd-R announces refresh completion once per pending keyboard refresh.
 
 Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTests`, and `BurnContrastTests` in the Core scheme, then exercise the real MenuBarExtra with Full Keyboard Access and inspect labels/values in Accessibility Inspector. The source-linked contrast test checks inactive Dashboard controls in Aqua and Dark Aqua. Files: `MenuBarLabelModel.swift`, `MenuBarLabel.swift`, `MenuBarView.swift`, `KeyboardActivation.swift`, `OverviewParts.swift`, `DashboardTabBar.swift`, `DashboardNavigator.swift`, `SyncAnnouncement.swift`.
