@@ -57,13 +57,6 @@ struct ProviderUsageChart: View {
                 RuleMark(x: .value("Day", detail.date, unit: .day))
                     .foregroundStyle(PadzyTheme.ink3)
                     .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(
-                        position: .top, spacing: PadzySpace.xs,
-                        overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))
-                    ) {
-                        callout(detail)
-                    }
-                    .accessibilityHidden(true)
             }
         }
         .chartForegroundStyleScale(domain: providers.map(\.rawValue), range: providers.map { AgentTint.color($0) })
@@ -110,6 +103,15 @@ struct ProviderUsageChart: View {
                         let date = day(at: location, proxy: proxy, geometry: geometry)?.date
                         selectedDay = selectedDay == date ? nil : date
                     }
+            }
+        }
+        // A Charts annotation on the full-height rule can be clipped out of the plot.
+        // Keep the readout in the chart's own bounds, above its marks and pointer layer.
+        .overlay(alignment: .topTrailing) {
+            if let detail {
+                callout(detail)
+                    .padding(PadzySpace.s)
+                    .allowsHitTesting(false)
             }
         }
         .accessibilityRepresentation {
