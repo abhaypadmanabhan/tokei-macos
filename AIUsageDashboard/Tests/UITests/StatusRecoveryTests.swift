@@ -45,7 +45,7 @@ final class StatusRecoveryTests: XCTestCase {
 
 extension StatusRecoveryTests {
     func testTypedFailureKeepsCachedValuesAndOriginalAge() throws {
-        let date = Date()
+        let date = Calendar.current.startOfDay(for: now).addingTimeInterval(12 * 3_600)
         let earlier = date.addingTimeInterval(-60)
         let window = QuotaWindow(providerID: .gemini, type: .daily, used: 50, limit: 100,
                                  confidence: .providerReported, source: "fixture", observedAt: earlier)
@@ -69,7 +69,7 @@ extension StatusRecoveryTests {
         XCTAssertEqual(carried.todayUsage.totalTokens, 123)
         XCTAssertEqual(carried.quotaWindows.first?.used, 50)
         XCTAssertEqual(carried.quotaWindows.first?.confidence, .estimated)
-        XCTAssertEqual(carried.lastSyncedAt, date)
+        XCTAssertEqual(carried.lastSyncedAt, earlier)
         XCTAssertEqual(carried.quotaWindows.first?.observedAt, earlier)
         XCTAssertEqual(carried.accounts?.first?.quotaStatus, .cooldown)
         XCTAssertEqual(carried.accounts?.first?.quotaRetryAt, date.addingTimeInterval(120))

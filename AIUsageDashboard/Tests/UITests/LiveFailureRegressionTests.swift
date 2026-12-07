@@ -158,6 +158,50 @@ final class LiveFailureRegressionTests: XCTestCase {
         }
     }
 
+    func testExpiredCursorOnlineCountKeepsItsAgeUntilMidnight() async throws {
+        let start = Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_800_010_000))
+            .addingTimeInterval(9 * 3_600)
+        let dates = [0.0, 600, 7_200, 86_400].map { start.addingTimeInterval($0) }
+        let clock = OSAllocatedUnfairLock(initialState: start)
+        let cursor = RefreshSequence(snapshots: dates.enumerated().map { index, date in
+            ProviderSnapshot(
+                providerID: .cursor, displayName: "Cursor",
+                authStatus: index == 0 ? .authenticated : .unauthenticated,
+                todayUsage: index == 0 ? TokenUsage(inputTokens: 500_000, confidence: .exact) : .unavailable,
+                weekUsage: .unavailable, lastSyncedAt: date,
+                accounts: [ProviderAccountUsage(id: "cursor", label: "Cursor", quotaWindows: [],
+                    todayUsage: .unavailable, quotaStatus: index == 0 ? .eligible : .expiredCredentials)]
+            )
+        })
+        let healthy = RefreshSequence(snapshots: dates.map { snapshot(.codex, at: $0) })
+        let engine = SyncEngine(
+            registry: ProviderRegistry(providers: [cursor, healthy]), store: UsageStore(directory: root),
+            quotaSeriesStore: QuotaSeriesStore(directory: root),
+            agentSnapshotWriter: AgentSnapshotWriter(directory: root), watcher: FileWatcher(paths: []),
+            evaluateThresholds: { _ in }, now: { clock.withLock { $0 } }
+        )
+        for (index, date) in dates.enumerated() {
+            clock.withLock { $0 = date }
+            let live = await engine.refreshFromUser()
+            let carried = try XCTUnwrap(live.first { $0.providerID == .cursor })
+            let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: date, snapshots: live)
+            if index < 3 {
+                XCTAssertEqual(carried.todayUsage.totalTokens, 500_000)
+                XCTAssertEqual(carried.lastSyncedAt, start, "the carried count keeps its original reading time")
+                XCTAssertEqual(dataAt, start)
+                XCTAssertEqual(SavedAgeCopy.isStale(dataAt: dataAt, now: date, refreshWindow: 300), index > 0)
+                if index > 0 {
+                    XCTAssertEqual(SavedAgeCopy.updatedLine(dataAt: dataAt, now: date),
+                                   index == 1 ? "Updated 10 min ago" : "Updated 2 h ago")
+                }
+            } else {
+                XCTAssertNil(carried.todayUsage.totalTokens, "yesterday's count must not be replayed today")
+                XCTAssertEqual(dataAt, date, "with no carried count, the header follows today's healthy reading")
+                XCTAssertFalse(SavedAgeCopy.isStale(dataAt: dataAt, now: date, refreshWindow: 300))
+            }
+        }
+    }
+
     func testQuotaWithoutANumberOrPastResetCannotAgeFreshCounts() {
         let now = Date(timeIntervalSince1970: 1_800_010_000)
         for status in [AccountQuotaStatus.cooldown, .requestFailed, .eligible] {
