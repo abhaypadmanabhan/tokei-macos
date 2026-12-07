@@ -65,7 +65,8 @@ final class MenuBarLabelModel {
         guard let reading else { return "Tokei, no live quota reading yet" }
         let window = RouteSuggestion.windowName(type: reading.window, label: reading.windowLabel)
         let name = (reading.windowLabel ?? "").isEmpty ? window.lowercased() : window
-        return "Tokei, \(RouteSuggestion.percent(reading.usedPercent)) of \(reading.providerName) \(name) window used"
+        return "Tokei, \(RouteSuggestion.percent(reading.usedPercent)) of \(reading.providerName) "
+            + "\(name) window used"
     }
 
     /// Assigns only a changed value: an `@Observable` write notifies even when equal.

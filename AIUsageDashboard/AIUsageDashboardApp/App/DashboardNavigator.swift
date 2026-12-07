@@ -104,7 +104,9 @@ struct DashboardCommands: Commands {
             Button("Sync Now") {
                 let task = navigator.syncAnnouncer.refreshAndAnnounce(
                     refresh: { await viewModel.refresh() },
-                    text: { SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots) },
+                    text: {
+                        SyncAnnouncement.text(errorMessage: viewModel.errorMessage, snapshots: viewModel.snapshots)
+                    },
                     post: { text in
                         NSAccessibility.post(
                             element: NSApp as Any, notification: .announcementRequested,

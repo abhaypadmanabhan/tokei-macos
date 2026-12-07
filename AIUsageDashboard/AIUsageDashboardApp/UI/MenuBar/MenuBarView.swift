@@ -379,7 +379,9 @@ struct MenuBarView: View {
                 ?? "no token count today"
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
-            return quotaRowAccessibilityLabel(snapshot, util: util, pct: util.usedPercent, pace: viewModel.pace(for: util))
+            return quotaRowAccessibilityLabel(
+                snapshot, util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
+            )
         }
     }
 

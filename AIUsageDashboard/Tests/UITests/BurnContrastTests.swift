@@ -57,8 +57,10 @@ final class BurnContrastTests: XCTestCase {
 
     /// Read the actual tab colours: a palette-only assertion missed the inactive tabs.
     func testDashboardControlsMeetTextContrastInBothAppearances() throws {
-        let ui = Self.burnDirectory.deletingLastPathComponent()
-        let source = try String(contentsOf: ui.appendingPathComponent("Dashboard/DashboardTabBar.swift"), encoding: .utf8)
+        let uiDirectory = Self.burnDirectory.deletingLastPathComponent()
+        let source = try String(
+            contentsOf: uiDirectory.appendingPathComponent("Dashboard/DashboardTabBar.swift"), encoding: .utf8
+        )
         let inks: [(String, Color)] = [
             ("ink", PadzyTheme.ink), ("ink2", PadzyTheme.ink2), ("ink3", PadzyTheme.ink3),
             ("ink4", PadzyTheme.ink4), ("ink5", PadzyTheme.ink5)
