@@ -304,9 +304,56 @@ enum ProofRoute {
         await settle()
         check("⌘1 shows Overview", navigator.section == .overview)
 
+        await checkCloseCommands(viewModel: viewModel, dashboard: dashboard, settle: settle, check: check)
         print(failures == 0 ? "SELFTEST PASS" : "SELFTEST FAIL (\(failures))")
         fflush(stdout)
         exit(failures == 0 ? 0 : 1)
+    }
+
+    @MainActor
+    private static func checkCloseCommands(
+        viewModel: DashboardViewModel, dashboard: NSWindow?,
+        settle: () async -> Void, check: (String, Bool) -> Void
+    ) async {
+        let closeItems = menuItems("File").filter { $0.title == "Close" }
+        check(
+            "File has exactly one Close with ⌘W",
+            closeItems.count == 1 && closeItems.first?.keyEquivalent == "w"
+                && closeItems.first?.keyEquivalentModifierMask == .command
+        )
+        for name in ["File", "Window"] {
+            print("MENU \(name)")
+            for item in menuItems(name) {
+                print("ITEM title=\(String(reflecting: item.title)) key=\(String(reflecting: item.keyEquivalent))"
+                    + " modifiers=\(item.keyEquivalentModifierMask.rawValue)")
+            }
+        }
+        press(",", keyCode: 43)
+        await settle()
+        check("⌘, opens Settings", viewModel.showingSettings && dashboard?.isVisible == true)
+        if let content = dashboard?.contentView, let field = editableField(in: content) {
+            check("Settings text field accepts focus", dashboard?.makeFirstResponder(field) == true)
+        } else {
+            check("Settings text field accepts focus", false)
+        }
+        press("w", keyCode: 13)
+        await settle()
+        check(
+            "Cmd-W with Settings open closes Settings alone, Dashboard stays visible",
+            !viewModel.showingSettings && dashboard?.isVisible == true
+        )
+        press("w", keyCode: 13)
+        await settle()
+        check("Cmd-W without Settings closes Dashboard", dashboard?.isVisible == false)
+    }
+
+    @MainActor
+    private static func editableField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for child in view.subviews {
+            if let field = editableField(in: child) { return field }
+        }
+        return nil
     }
 
     /// One row of the command map: a menu item and its ⌘ key.
@@ -322,6 +369,7 @@ enum ProofRoute {
         MenuCommand(menu: "View", title: "Value", key: "3"),
         MenuCommand(menu: "View", title: "Agents", key: "4"),
         MenuCommand(menu: "View", title: "Sync Now", key: "r"),
+        MenuCommand(menu: "File", title: "Close", key: "w"),
         MenuCommand(menu: "Go", title: "Back", key: "[")
     ]
 
@@ -329,9 +377,14 @@ enum ProofRoute {
     /// the menu is about to show (`menuNeedsUpdate`), not when the model changes.
     @MainActor
     private static func menuItem(_ menu: String, _ title: String) -> NSMenuItem? {
+        menuItems(menu).first { $0.title == title }
+    }
+
+    @MainActor
+    private static func menuItems(_ menu: String) -> [NSMenuItem] {
         let submenu = NSApp.mainMenu?.item(withTitle: menu)?.submenu
         if let submenu { submenu.delegate?.menuNeedsUpdate?(submenu) }
-        return submenu?.item(withTitle: title)
+        return submenu?.items ?? []
     }
 
     /// Posts ⌘<key> (or a bare key) through `NSApp.sendEvent`, the path a real key press

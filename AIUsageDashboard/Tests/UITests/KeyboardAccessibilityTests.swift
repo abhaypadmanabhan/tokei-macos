@@ -1,0 +1,77 @@
+import XCTest
+
+/// A second generic focus target replaces the native Button accessibility role with AXUnknown.
+/// Keep the keyboard modifier attached to the Button's own focus target.
+final class KeyboardAccessibilityTests: XCTestCase {
+    private func source(_ path: String) throws -> String {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AIUsageDashboardApp")
+        return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    private func section(_ source: String, from start: String, to end: String) throws -> String {
+        let startRange = try XCTUnwrap(source.range(of: start))
+        let endRange = try XCTUnwrap(source.range(of: end, range: startRange.upperBound..<source.endIndex))
+        return String(source[startRange.upperBound..<endRange.lowerBound])
+    }
+
+    func testPopoverQuotaRowsKeepNamesOnlyInTheAccessibilityLabel() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let quotaRow = try section(menu, from: "private func quotaRow(", to: "private func rowAccessibilityValue(")
+        XCTAssertFalse(
+            quotaRow.contains("Text(snapshot.displayName)"), "Quota mode is a mark and bar, per the owner decision"
+        )
+        XCTAssertTrue(
+            menu.contains(".accessibilityLabel(snapshot.displayName)"),
+            "The provider name must remain available to VoiceOver"
+        )
+    }
+
+    func testPopoverQuotaValueDoesNotRepeatTheProviderLabel() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let value = try section(
+            menu, from: "private func quotaRowAccessibilityLabel(", to: "private func quotaBarColor("
+        )
+        XCTAssertFalse(value.contains("snapshot.displayName"), "The enclosing row already announces the provider name")
+        XCTAssertTrue(value.contains("tightest quota"))
+        XCTAssertTrue(value.contains("resets in"))
+    }
+
+    func testOverviewLensUsesReadableInkAndExposesSelection() throws {
+        let overview = try source("UI/Overview/OverviewParts.swift")
+        let selector = try section(
+            overview, from: "struct OverviewMetricSelector: View", to: "struct DottedUnderline: View"
+        )
+        XCTAssertTrue(
+            selector.contains("isActive ? PadzyTheme.ink : PadzyTheme.ink3"),
+            "Inactive lens labels need the same readable ink as the other selectors"
+        )
+        XCTAssertTrue(selector.contains(".accessibilityValue(isActive ? \"selected\" : \"not selected\")"))
+    }
+
+    /// App-only state is exercised by the menu self-test; keep its shortcut wiring from disappearing.
+    func testCloseCommandDismissesSettingsBeforeClosingTheDashboard() throws {
+        let commands = try source("App/DashboardNavigator.swift")
+        let close = try section(
+            commands, from: "CommandGroup(replacing: .saveItem)", to: "CommandGroup(replacing: .appSettings)"
+        )
+        XCTAssertTrue(close.contains("Button(\"Close\")"))
+        XCTAssertTrue(close.contains(".keyboardShortcut(\"w\", modifiers: .command)"))
+        XCTAssertTrue(close.contains("window.identifier?.rawValue == DashboardWindow.id"))
+        XCTAssertTrue(close.contains("viewModel.showingSettings"))
+        XCTAssertTrue(close.contains("viewModel.showingSettings = false"))
+        XCTAssertTrue(close.contains("else"))
+        XCTAssertTrue(close.contains("window.performClose(nil)"))
+    }
+
+    func testKeyboardActionKeepsTheNativeButtonFocusTarget() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AIUsageDashboardApp")
+        let source = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/KeyboardActivation.swift"), encoding: .utf8
+        )
+        XCTAssertFalse(source.contains(".focusable("), "a Button already owns its native focus target")
+    }
+}

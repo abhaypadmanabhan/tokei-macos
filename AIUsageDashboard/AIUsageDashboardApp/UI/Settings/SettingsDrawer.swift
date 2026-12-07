@@ -223,6 +223,8 @@ struct SettingsDrawer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(mode.accessibilityTitle)
+                .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 
                 if index < MenuBarDisplayMode.allCases.count - 1 {
@@ -409,7 +411,8 @@ private struct PlanCostDrawerRow: View {
             }
         } label: {
             // A pull-down beside the field, symbol only, so the agent's name keeps the room.
-            Image(systemName: "list.bullet")
+            Label("\(displayName) plan presets", systemImage: "list.bullet")
+                .labelStyle(.iconOnly)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(PadzyTheme.ink3)
         }
