@@ -51,6 +51,10 @@ enum ProofRoute {
             Task { await runMenuSelfTest(navigator: navigator, viewModel: viewModel) }
             return
         }
+        if UserDefaults.standard.string(forKey: "TokeiSelfTest") == "keyboard" {
+            Task { await KeyboardProofTests.run(navigator: navigator, viewModel: viewModel) }
+            return
+        }
         if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "extraUsage" {
             injectExtraUsage(into: viewModel)
         }
