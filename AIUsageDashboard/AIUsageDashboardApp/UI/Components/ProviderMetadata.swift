@@ -368,7 +368,7 @@ enum StatusRows {
     }
 }
 
-/// An original official asset or a plain initial when the published rules do not
+/// An original official asset or a distinct monogram when the published rules do not
 /// permit a usable mark at this size. Pure selection covers all provider cases.
 enum ProviderIconSource: Equatable {
     case asset(String), monogram(String)
@@ -393,8 +393,12 @@ extension ProviderMetadata {
         case .codex: return .asset("provider_openai")
         // At smaller sizes the official 16×20 minimum and clear space cannot fit.
         case .opencode where size >= 40: return .asset("provider_opencode")
-        case nil: return .monogram("?")
-        default: return .monogram(String(iconName(for: provider).prefix(1)))
+        default:
+            let monograms: [ProviderID: String] = [
+                .claudeCode: "Cl", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+                .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
+            ]
+            return .monogram(provider.flatMap { monograms[$0] } ?? "?")
         }
     }
 }

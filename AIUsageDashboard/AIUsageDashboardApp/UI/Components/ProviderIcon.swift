@@ -3,7 +3,7 @@ import SwiftUI
 import AIUsageDashboardCore
 
 /// Provider identity, never a data-series tint. Official vectors retain their
-/// original colours and clear space; a missing or unpermitted mark uses an initial.
+/// original colours and clear space; an unpermitted mark uses a distinct monogram.
 /// Standalone icons speak their provider name. Hide decorative instances when the
 /// parent already names the provider, so VoiceOver does not repeat it.
 struct ProviderIcon: View {
@@ -17,23 +17,32 @@ struct ProviderIcon: View {
 
     var body: some View {
         Group {
-            if case .asset(let name) = ProviderMetadata.iconSource(for: provider, size: size),
-               let image = NSImage(named: name) {
-                Image(nsImage: image)
-                    .resizable()
-                    .renderingMode(.original)
-                    .scaledToFit()
-                    // OpenCode's minimum 16×20 mark plus two strokes of clear space.
-                    .frame(width: provider == .opencode ? 16 : size,
-                           height: provider == .opencode ? 20 : size)
-            } else {
-                Text(provider == nil ? "?" : String(ProviderMetadata.iconName(for: provider).prefix(1)))
-                    .font(.system(size: size * 0.8, weight: .semibold))
-                    .foregroundStyle(PadzyTheme.ink2)
+            switch ProviderMetadata.iconSource(for: provider, size: size) {
+            case .asset(let name):
+                if let image = NSImage(named: name) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .renderingMode(.original)
+                        .scaledToFit()
+                        // OpenCode's minimum 16×20 mark plus two strokes of clear space.
+                        .frame(width: provider == .opencode ? 16 : size,
+                               height: provider == .opencode ? 20 : size)
+                } else {
+                    monogramView("?")
+                }
+            case .monogram(let monogram):
+                monogramView(monogram)
             }
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ProviderMetadata.iconName(for: provider))
+    }
+
+    private func monogramView(_ monogram: String) -> some View {
+        Text(monogram)
+            .font(.system(size: size * 0.8, weight: .semibold))
+            .foregroundStyle(PadzyTheme.ink2)
+            .fixedSize()
     }
 }
