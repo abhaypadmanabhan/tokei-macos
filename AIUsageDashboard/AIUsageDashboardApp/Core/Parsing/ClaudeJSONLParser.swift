@@ -28,18 +28,22 @@ public actor ClaudeJSONLParser {
     private(set) var lastParseStats = ParseStats()
     let cacheURL: URL?
     var loadedPersistentCache = false
+    var cacheDiscardedForUpgrade = false
+    private let upgradeState: ParseCacheUpgradeState?
     var persistedGeneration: UInt64?
     var lastPersistedAt: Date?
 
     public init(
         calendar: Calendar = .current,
         now: @escaping () -> Date = Date.init,
-        cacheURL: URL? = nil
+        cacheURL: URL? = nil,
+        upgradeState: ParseCacheUpgradeState? = nil
     ) {
         self.calendar = calendar
         self.calendarIdentity = CalendarIdentity(calendar)
         self.now = now
         self.cacheURL = cacheURL
+        self.upgradeState = upgradeState
     }
 
     public func parse(logSources: [LogSource]) async -> AggregateUsage {
@@ -66,6 +70,11 @@ public actor ClaudeJSONLParser {
     func parse(accountLogSources: [AccountLogSources]) async -> AccountParseResult {
         invalidateCacheIfEffectiveCalendarChanged()
         loadPersistentCacheIfNeeded()
+        if cacheDiscardedForUpgrade {
+            cacheDiscardedForUpgrade = false
+            let state = upgradeState
+            await MainActor.run { (state ?? .shared).begin() }
+        }
         var stats = ParseStats()
         let prepared = await prepare(accountLogSources, stats: &stats)
 

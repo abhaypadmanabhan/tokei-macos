@@ -5,6 +5,7 @@ public actor SyncEngine {
     public static let shared = SyncEngine()
 
     private let registry: ProviderRegistry
+    private let upgradeState: ParseCacheUpgradeState?
     private let store: UsageStore
     private let quotaSeriesStore: QuotaSeriesStore
     private let agentSnapshotWriter: AgentSnapshotWriter
@@ -44,6 +45,7 @@ public actor SyncEngine {
         evaluateThresholds: @escaping @Sendable ([ProviderSnapshot]) async -> Void = {
             await NotificationEngine.shared.evaluateThresholds(for: $0)
         },
+        upgradeState: ParseCacheUpgradeState? = nil,
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         },
@@ -54,6 +56,7 @@ public actor SyncEngine {
         }
     ) {
         self.registry = registry
+        self.upgradeState = upgradeState
         self.store = store
         self.quotaSeriesStore = quotaSeriesStore
         self.agentSnapshotWriter = agentSnapshotWriter
@@ -142,6 +145,8 @@ public actor SyncEngine {
         // helper does), so it shouldn't gate notification delivery or the UI-facing yield.
         lastProviderSnapshots = snapshots
         await agentSnapshotWriter.write(from: published, burn: lastBurn)
+        let state = upgradeState
+        await MainActor.run { (state ?? .shared).finish() }
         return published
     }
 

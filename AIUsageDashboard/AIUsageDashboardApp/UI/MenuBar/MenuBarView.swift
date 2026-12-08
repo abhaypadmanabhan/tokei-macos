@@ -9,6 +9,7 @@ import AIUsageDashboardCore
 /// (`MenuBarLabel`) and `MaxxerMath` are untouched (Round-2 contract).
 struct MenuBarView: View {
     @EnvironmentObject private var viewModel: DashboardViewModel
+    @ObservedObject private var cacheUpgrade = ParseCacheUpgradeState.shared
     @Environment(BurnBoard.self) private var burnBoard
     /// True only while the panel is open. A celebration plays (and is used up) only where a
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
@@ -254,9 +255,11 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if isStale {
-                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: clock)
-                     + (viewModel.isLoading ? " · updating…" : ""))
+            if isStale || cacheUpgrade.isRefreshing {
+                Text(SavedAgeCopy.refreshLine(
+                    dataAt: dataAt, now: clock, updating: viewModel.isLoading,
+                    refreshingAfterUpdate: cacheUpgrade.isRefreshing
+                ))
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
                     .padding(.top, 4)

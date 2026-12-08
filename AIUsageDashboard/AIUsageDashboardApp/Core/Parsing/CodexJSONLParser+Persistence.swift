@@ -9,7 +9,8 @@ extension CodexJSONLParser {
         guard !loadedPersistentCache else { return }
         loadedPersistentCache = true
         guard let entries = ParseCacheStore.load([String: FileCacheEntry].self, from: cacheURL,
-                                                 calendar: ParseCacheCalendarIdentity(calendar)),
+                                                 calendar: ParseCacheCalendarIdentity(calendar),
+                                                 onUpgrade: { cacheDiscardedForUpgrade = true }),
               entries.values.allSatisfy({ $0.cacheable && $0.failureWarning == nil && $0.malformedCount >= 0 })
         else { return }
         fileCache = entries
