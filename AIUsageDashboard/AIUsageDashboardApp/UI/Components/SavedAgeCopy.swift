@@ -111,21 +111,16 @@ enum SavedAgeCopy {
     }
 }
 
-/// Presentation state belongs to one open popover, not the shared sync clock. Keep
-/// its age stable across silent updates, and acknowledge only progress shown here.
+/// Completion feedback belongs to one open popover: acknowledge only progress shown here.
 struct PopoverRefreshFeedback {
-    private(set) var dataAt: Date?
     private(set) var completedAt: Date?
     private var showedProgress = false
 
-    init(dataAt: Date? = nil) { self.dataAt = dataAt }
-
-    mutating func observe(updating: Bool, refreshingAfterUpdate: Bool, dataAt: Date?, now: Date) {
+    mutating func observe(updating: Bool, refreshingAfterUpdate: Bool, now: Date) {
         if updating || refreshingAfterUpdate {
             showedProgress = true
             completedAt = nil
         } else if showedProgress {
-            self.dataAt = dataAt
             completedAt = now
             showedProgress = false
         }

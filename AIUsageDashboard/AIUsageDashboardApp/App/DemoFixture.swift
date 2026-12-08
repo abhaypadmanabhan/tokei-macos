@@ -2,6 +2,14 @@
 import Foundation
 import AIUsageDashboardCore
 
+private let demoProofStartedAt = Date()
+
+private func demoReadingTime() -> Date {
+    let now = Date()
+    let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
+    return staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor ? now.addingTimeInterval(-720) : now
+}
+
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
@@ -95,7 +103,7 @@ enum DemoFixture {
         static let demo: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
     }
 
-    /// One demo agent, fresh at every fetch so countdowns and "today" stay right.
+    /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
         var displayName: String { id.rawValue }
@@ -109,7 +117,8 @@ enum DemoFixture {
             if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
                 throw URLError(.notConnectedToInternet)
             }
-            guard let snapshot = DemoFixture.snapshots(now: Date()).first(where: { $0.providerID == id }) else {
+            let now = demoReadingTime()
+            guard let snapshot = DemoFixture.snapshots(now: now).first(where: { $0.providerID == id }) else {
                 throw CocoaError(.featureUnsupported)
             }
             return snapshot

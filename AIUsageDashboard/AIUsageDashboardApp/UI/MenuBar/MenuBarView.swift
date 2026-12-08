@@ -229,7 +229,7 @@ struct MenuBarView: View {
         .onExitCommand { dismissPopover() }
         .onAppear {
             onScreen = true
-            refreshFeedback = PopoverRefreshFeedback(dataAt: dataAt)
+            refreshFeedback = PopoverRefreshFeedback()
             observeRefreshProgress()
             #if DEBUG
             if ProofRoute.wantsPopoverQuota { agentMetric = .quota }
@@ -267,7 +267,7 @@ struct MenuBarView: View {
         guard onScreen else { return }
         clock = Date()
         refreshFeedback.observe(updating: viewModel.isLoading,
-            refreshingAfterUpdate: cacheUpgrade.isRefreshing, dataAt: dataAt, now: clock)
+            refreshingAfterUpdate: cacheUpgrade.isRefreshing, now: clock)
     }
 
     private var hero: some View {
@@ -283,7 +283,7 @@ struct MenuBarView: View {
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
             if let refreshLine = SavedAgeCopy.refreshLine(
-                dataAt: refreshFeedback.dataAt, now: clock, updating: viewModel.isLoading,
+                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
                 refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt
             ) {
                 Text(refreshLine)
