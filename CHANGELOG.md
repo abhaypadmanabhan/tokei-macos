@@ -25,6 +25,8 @@ disk cost (#132). Design passes A and B improve contrast, provider identity, cha
   states remain unproven. The widget is not included in the standard release artifact.
 
 ### Changed
+- **Claude plan quota** (#93): Users updating from 0.14 with Claude live quota enabled will see no Claude
+  plan quota until they choose Settings › Live quota › Claude Code › Turn on plan usage.
 - **Saved parser state** (#128, #130, #132): unchanged Claude and Codex logs can reuse per-file results
   after relaunch. Schema, calendar and integrity checks reject incompatible caches. Retained records keep
   usage fields rather than whole decoded messages; disk payloads use compression. No conversation text
