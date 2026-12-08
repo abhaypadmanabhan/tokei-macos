@@ -342,12 +342,20 @@ struct MenuBarView: View {
                                     .foregroundColor(PadzyTheme.ink3)
                                     .accessibilityHidden(true)
                             }
-                            if let caption = providerCaption(snapshot) {
-                                Text(caption)
-                                    .font(.sans(size: 12))
-                                    .foregroundColor(PadzyTheme.ink3)
-                                    .padding(.leading, providerContentInset)
+                            Group {
+                                if let caption = providerCaption(snapshot) {
+                                    Text(caption)
+                                        .font(.sans(size: 12))
+                                        .foregroundColor(PadzyTheme.ink3)
+                                }
+                                if let warning = providerRunOutWarning(snapshot) {
+                                    Text("\(snapshot.displayName): \(warning)")
+                                        .font(.sans(size: 12))
+                                        .foregroundColor(PadzyTheme.ink2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
+                            .padding(.leading, providerContentInset)
                         }
                         .contentShape(Rectangle())
                     }
@@ -469,6 +477,16 @@ struct MenuBarView: View {
         .frame(minHeight: ProviderRowLayout.minHeight)
     }
 
+    /// Restore only a usable projection that runs out before this window resets.
+    /// The shared formatter owns the time, lead and five-minute rounding.
+    private func providerRunOutWarning(_ snapshot: ProviderSnapshot) -> String? {
+        guard let util = tightestUtil(snapshot.providerID),
+              let pace = viewModel.pace(for: util), pace.state == .ahead,
+              case .runsOut(let runsOutAt) = pace.forecast,
+              let resetAt = util.resetAt, runsOutAt < resetAt else { return nil }
+        return PaceCopy.forecast(pace, resetAt: resetAt, now: clock)
+    }
+
     private func quotaCaption(_ snapshot: ProviderSnapshot) -> String? {
         guard let util = tightestUtil(snapshot.providerID) else { return nil }
         return ConfidenceSource.quotaCaption(
@@ -478,18 +496,21 @@ struct MenuBarView: View {
     }
 
     private func rowAccessibilityValue(_ snapshot: ProviderSnapshot) -> String {
+        let base: String
         switch agentMetric {
         case .tokens:
-            if viewModel.todayIsUnknown { return "today's tokens not known yet" }
-            return snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
-                ?? "no token count today"
+            base = viewModel.todayIsUnknown ? "today's tokens not known yet"
+                : snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
+                    ?? "no token count today"
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
             let caption = quotaCaption(snapshot)
-            return quotaRowAccessibilityLabel(
+            base = quotaRowAccessibilityLabel(
                 util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
             ) + (caption.map { ". \($0)" } ?? "")
         }
+        let warning = providerRunOutWarning(snapshot)
+        return base + (warning.map { ". \($0)" } ?? "")
     }
 
     private func quotaRowAccessibilityLabel(

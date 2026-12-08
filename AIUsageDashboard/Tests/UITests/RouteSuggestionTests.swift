@@ -48,8 +48,8 @@ final class RouteSuggestionTests: XCTestCase {
     }
 
     /// Codex's weekly window is its tightest, but the 5-hour one is about to reset unused,
-    /// which is the reason given: the row must name the 5-hour window, not the weekly one.
-    func testTheRowNamesTheWindowItsReasonIsAbout() {
+    /// which is the reason given: keep the percentage beside its own weekly window.
+    func testTheRowNamesTheWindowItsPercentageBelongsTo() {
         var codex = snapshot(.codex, .fiveHour, used: 20, resetIn: 41 * 60)
         codex = ProviderSnapshot(
             providerID: .codex, displayName: "Codex", authStatus: .authenticated,
@@ -60,9 +60,15 @@ final class RouteSuggestionTests: XCTestCase {
         let plan = RoutePlan.make(snapshots: snapshots, now: now)
         XCTAssertEqual(plan.recommendation?.windowType, .weekly, "precondition: the row carries the tightest window")
         let route = RouteSuggestion.make(plan, snapshots: snapshots, now: now)
-        XCTAssertEqual(route.window, "5-hour")
+        XCTAssertEqual(route.window, "Weekly")
         XCTAssertEqual(route.detail,
-                       "64% left in its tightest window. Use this plan before unused capacity resets in 41m.")
+                       "64% left in its weekly window. Use its 5-hour window before unused capacity resets in 41m.")
+        XCTAssertEqual(route.spoken, "Send work here next: Codex, Weekly window. "
+                       + "64% left in its weekly window. Use its 5-hour window before unused capacity resets in 41m.")
+        for text in [route.detail, route.spoken] {
+            XCTAssertFalse(text.contains("64% left in its 5-hour window"), text)
+        }
+        XCTAssertFalse("\(route.title) \(route.window ?? "") · 64% left".contains("5-hour · 64%"))
     }
 
     func testPopoverLinesFitTheirShortForm() {
