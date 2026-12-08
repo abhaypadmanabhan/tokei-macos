@@ -77,7 +77,7 @@ enum ParseCacheStore {
             guard let source = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
             stream.src_ptr = source
             stream.src_size = bytes.count
-            var result = Data()
+            var result = Data(capacity: rawSize)
             while true {
                 stream.dst_ptr = buffer
                 stream.dst_size = capacity
