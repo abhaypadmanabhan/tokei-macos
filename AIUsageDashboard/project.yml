@@ -13,8 +13,8 @@ packages:
     majorVersion: 2.6.0
 settings:
   base:
-    MARKETING_VERSION: "0.14.0"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "0.15.0"
+    CURRENT_PROJECT_VERSION: "15"
     DEVELOPMENT_TEAM: ""
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.9"
@@ -111,6 +111,7 @@ targets:
       - path: AIUsageDashboardApp/UI/MenuBar/MaxxerMath.swift
       # Pure provider settings facts are tested without launching the app.
       - path: AIUsageDashboardApp/UI/Components/ProviderMetadata.swift
+      - path: AIUsageDashboardApp/UI/ProviderDetail/ProviderDetailQuota.swift
       # Pace and forecast words ("Runs out ~3:40 PM, 6 h before reset") are pure
       # Foundation; tested here with a fixed clock and 12/24-hour locales.
       - path: AIUsageDashboardApp/UI/Components/PaceCopy.swift

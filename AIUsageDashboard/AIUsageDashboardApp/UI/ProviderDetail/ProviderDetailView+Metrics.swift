@@ -161,13 +161,11 @@ extension ProviderDetailView {
 
     private var todaySplitSegments: [(name: String, value: Int, shade: Color)] {
         let today = snapshot.todayUsage
-        // Every category `TokenUsage.totalTokens` counts, in one monotonic ink ramp. Reasoning
-        // was missing: it counts toward the total but had no segment, so on a provider that
-        // reports it (Codex) the bar hid that share and inflated the other four — they still
-        // summed to 100%, of a number that was not today's total.
+        // Every category `TokenUsage.totalTokens` counts, in one monotonic ink ramp, so the
+        // bar sums to today's headline. Cache reads are not in the headline (issue #80); they
+        // get their own line under the bar.
         let defs: [(String, Int?, Color)] = [
             ("Input", today.inputTokens, PadzyTheme.ink2),
-            ("Cache read", today.cacheReadTokens, PadzyTheme.ink3),
             ("Cache write", today.cacheCreationTokens, PadzyTheme.ink4),
             ("Reasoning", today.reasoningTokens, PadzyTheme.ink5),
             ("Output", today.outputTokens, Color(hex: "37373E"))
@@ -207,6 +205,10 @@ extension ProviderDetailView {
                         splitLegendItem(segment, total: total)
                     }
                 }
+                cacheReadLine
+            } else if (snapshot.todayUsage.cacheReadTokens ?? 0) > 0 {
+                // A cache-read-only day has no new-work split, but its reads still show.
+                cacheReadLine
             } else {
                 HStack(spacing: 12) {
                     Text("\u{2014}")
@@ -218,6 +220,15 @@ extension ProviderDetailView {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var cacheReadLine: some View {
+        if let cacheReads = snapshot.todayUsage.cacheReadTokens, cacheReads > 0 {
+            Text("Plus \(TokenFormatter.format(cacheReads)) cache reads, not counted above")
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink4)
+                .rollingNumber(Double(cacheReads), reduceMotion: reduceMotion)
         }
     }
 

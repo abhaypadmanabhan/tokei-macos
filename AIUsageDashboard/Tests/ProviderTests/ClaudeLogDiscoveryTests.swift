@@ -8,14 +8,12 @@ import XCTest
 /// empty array — indistinguishable from a healthy machine that simply has no sessions yet.
 final class ClaudeLogDiscoveryTests: XCTestCase {
     private var home: URL!
-    private var userDefaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
         home = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        userDefaults = UserDefaults(suiteName: "com.AIUsageDashboard.ClaudeLogDiscoveryTests")!
     }
 
     override func tearDown() {
@@ -141,18 +139,8 @@ final class ClaudeLogDiscoveryTests: XCTestCase {
 
     private func provider(_ accounts: [ClaudeAccount]) -> ClaudeCodeProvider {
         ClaudeCodeProvider(
-            accounts: accounts,
-            usageClientFactory: { _ in UnusedClaudeUsageClient() },
-            userDefaults: userDefaults
+            accounts: accounts, discoveryHome: home
         )
-    }
-}
-
-/// Log discovery never touches the network; a call here is a bug in the test.
-private struct UnusedClaudeUsageClient: ClaudeUsageClient {
-    func fetchQuotaWindows() async throws -> [QuotaWindow] {
-        XCTFail("discoverLogSources() must not fetch quota")
-        return []
     }
 }
 
@@ -172,11 +160,7 @@ final class ClaudeModelSnapshotTests: XCTestCase {
             try row.write(to: projects.appendingPathComponent("session.jsonl"), atomically: true, encoding: .utf8)
             return ClaudeAccount(configDirectory: root, home: home)
         }
-        let suite = "wp1-claude-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(false, forKey: "claudeNetworkUsageEnabled")
-        let result = try await ClaudeCodeProvider(accounts: accounts, userDefaults: defaults).fetchSnapshot()
+        let result = try await ClaudeCodeProvider(accounts: accounts, discoveryHome: home).fetchSnapshot()
         let models = try XCTUnwrap(result.dailyModelUsage?.values.first)
         XCTAssertEqual(models["claude-opus-5"]?.inputTokens, 2)
         XCTAssertEqual(models["claude-opus-5"]?.outputTokens, 30)

@@ -66,6 +66,9 @@ struct ShareCardView: View {
                     if card.weekValueUSD != nil {
                         Text(card.tokensLine).font(.mono(size: 24))
                     }
+                    if let cacheReads = card.cacheReadLine {
+                        Text(cacheReads).font(.mono(size: 24))
+                    }
                     Spacer()
                 }
                 .font(.sans(size: 24))

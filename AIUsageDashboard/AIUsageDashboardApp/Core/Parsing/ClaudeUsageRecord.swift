@@ -62,6 +62,12 @@ public struct ClaudeUsageRecord: Codable, Sendable, Equatable {
         ])
     }
 
+    /// `totalTokens` without cache reads: what the hour buckets count (issue #80).
+    /// `totalTokens` stays all-in because duplicate resolution compares whole records.
+    public var headlineTokens: Int {
+        TokenArithmetic.sum([inputTokens, outputTokens, cacheCreationInputTokens])
+    }
+
     public func toTokenUsage() -> TokenUsage {
         TokenUsage(
             inputTokens: inputTokens,

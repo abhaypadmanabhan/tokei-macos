@@ -70,8 +70,8 @@ public enum MaxxerValueEngine {
             day >= month.start && day <= now ? models : nil
         })
         return models.compactMap { model, tokens in
-            guard let total = tokens.totalTokens, total > 0 else { return nil }
-            return MaxxerModelValue(model: model, totalTokens: total,
+            guard let all = tokens.allTokensIncludingCacheReads, all > 0 else { return nil }
+            return MaxxerModelValue(model: model, totalTokens: tokens.totalTokens ?? 0,
                                     apiEquivalentUSD: pricing.cost(model: model, tokens: tokens))
         }.sorted { lhs, rhs in
             switch (lhs.apiEquivalentUSD, rhs.apiEquivalentUSD) {
@@ -99,7 +99,7 @@ public enum MaxxerValueEngine {
     ) -> APIEquivalentCost {
         guard let tokens = snapshot.monthUsage,
               tokens.confidence != .unavailable,
-              let totalTokens = tokens.totalTokens else {
+              let totalTokens = tokens.allTokensIncludingCacheReads else {
             return APIEquivalentCost(confidence: .unavailable, hasUnpricedTokens: false)
         }
 
@@ -136,15 +136,14 @@ public enum MaxxerValueEngine {
         // Snapshots retain token-field detail for the rolling month but only a
         // scalar per calendar day. Scale the detailed price by the MTD token
         // fraction so prior-month days cannot inflate the scorecard.
-        guard let dailyTotals = snapshot.dailyTotals,
+        guard snapshot.dailyTotals != nil,
               let month = calendar.dateInterval(of: .month, for: now) else {
             return (1, true, false)
         }
 
-        let monthToDateTokens = dailyTotals.reduce(into: 0) { total, entry in
-            guard entry.key >= month.start, entry.key <= now else { return }
-            total += max(entry.value, 0)
-        }
+        // Scale on every token kind, as the price does: `dailyTotals` excludes cache reads
+        // (issue #80), so add the per-day cache reads back.
+        let monthToDateTokens = UsageAnalytics.monthToDateAllTokens(snapshot, month: month, now: now)
         guard rollingTokenTotal > 0 else {
             return monthToDateTokens == 0 ? (1, true, false) : (0, false, true)
         }

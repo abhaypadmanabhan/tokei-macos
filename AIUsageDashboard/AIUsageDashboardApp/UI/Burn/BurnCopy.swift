@@ -90,10 +90,10 @@ enum BurnCopy {
         return MaxxerMath.formatMultiple(progress)
     }
 
-    /// Today's burn in the goal's unit: "$14.62", or "8.07M tokens" when unpriced.
+    /// Today’s priced burn, or its new-token headline when the hero shows token usage.
     static func todayAmount(_ day: BurnDay) -> String {
         if day.goal?.unit == .tokens || day.valueUSD == nil {
-            return "\(TokenFormatter.format(day.tokens)) tokens"
+            return "\(TokenFormatter.format(day.tokens)) new tokens"
         }
         return MaxxerMath.formatUSD(day.valueUSD)
     }
@@ -102,21 +102,27 @@ enum BurnCopy {
     /// today and are never labelled as that number.
     static let todayOnPlans = "on your plans today"
 
-    /// "of a $9.68 goal" / "of a 6.20M-token goal"; `nil` without a goal.
+    static func todayCaption(_ day: BurnDay) -> String {
+        guard day.valueUSD != nil, let phrase = goalPhrase(day.goal) else { return todayOnPlans }
+        return "burned \(todayOnPlans), \(phrase)"
+    }
+
+    /// The dollar goal pairs with the dollar amount in the hero.
     static func goalPhrase(_ goal: BurnGoal?) -> String? {
-        guard let goal else { return nil }
-        switch goal.unit {
-        case .usd: return "of a \(MaxxerMath.formatUSD(goal.target)) goal"
-        case .tokens: return "of a \(TokenFormatter.format(Int(goal.target.rounded())))-token goal"
-        }
+        guard let goal, goal.unit == .usd else { return nil }
+        return "of a \(MaxxerMath.formatUSD(goal.target)) goal"
     }
 
     /// Where the goal comes from, said once under the hero.
     static func goalSource(_ goal: BurnGoal?) -> String {
-        switch goal?.unit {
-        case .usd?: return "Your goal is break-even pace: your plans' monthly cost spread over this month's days."
-        case .tokens?: return "Your goal is your usual day: the median of your active days in the last 30."
-        case nil: return "Set plan costs in Settings, or keep using your agents: Tokei sets a goal after your first full day."
+        guard let goal else {
+            return "Set plan costs in Settings, or keep using your agents: Tokei sets a goal after your first full day."
+        }
+        switch goal.unit {
+        case .usd: return "Your goal is break-even pace: your plans' monthly cost spread over this month's days."
+        case .tokens:
+            let tokens = TokenFormatter.format(Int(goal.target.rounded()))
+            return "Your \(tokens)-token goal includes cache reads. It uses the median of your active days in the last 30."
         }
     }
 
@@ -237,7 +243,7 @@ enum BurnCopy {
     /// with no tokens and no value is a row of zeros, not a place on the board, and nothing to
     /// share (real data 2026-11-14 01:53: Cursor at 0).
     static func burnedThisWeek(_ leaderboard: [BurnLeaderboardEntry]) -> [BurnLeaderboardEntry] {
-        leaderboard.filter { $0.tokens > 0 || ($0.valueUSD ?? 0) > 0 }
+        leaderboard.filter { $0.tokens > 0 || $0.cacheReadTokens > 0 || ($0.valueUSD ?? 0) > 0 }
     }
 
     /// "$71.20", or "—" when the agent's tokens have no public rate.

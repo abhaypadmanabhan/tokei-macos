@@ -115,7 +115,7 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(models["gpt-6.1-sol"]?.reasoningTokens, 10)
         // 50 total prompt tokens contain 20 cache reads and 5 writes.
         XCTAssertEqual(models["unpriced-model"]?.inputTokens, 25)
-        XCTAssertEqual(models["unpriced-model"]?.totalTokens, 50)
+        XCTAssertEqual(models["unpriced-model"]?.totalTokens, 30)
     }
 
     func testProviderPricesCLIModelAndPublishesLocalDailyUsage() async throws {
@@ -156,7 +156,7 @@ final class CopilotSessionParserTests: XCTestCase {
         XCTAssertEqual(result.lifetime.cacheCreationTokens, 10)
         XCTAssertEqual(result.lifetime.outputTokens, 15)
         XCTAssertEqual(result.lifetime.reasoningTokens, 15)
-        XCTAssertEqual(result.lifetime.totalTokens, 130)
+        XCTAssertEqual(result.lifetime.totalTokens, 110)
         XCTAssertEqual(result.today.totalTokens, 0)
     }
 
@@ -208,6 +208,10 @@ final class CopilotSessionParserTests: XCTestCase {
                                components: ["cacheReadTokens": 30, "cacheWriteTokens": 10, "reasoningTokens": 20])
         try write([first, corrected, resumed, resumed].joined(separator: "\n"))
         let parsed = await parser().parse()
+        // Asserted before the oracle, which skips without TOKEI_REAL_LOGS, so this always runs.
+        // Today's deltas: +50 uncached input, +15 output, +10 reasoning; +10 cache reads apart.
+        XCTAssertEqual(parsed.today.totalTokens, 70)
+        XCTAssertEqual(parsed.today.cacheReadTokens, 10)
         let reference = Date(timeIntervalSince1970: 1_793_188_800)
         let python = try WP1CopilotOracle.counts(root: directory, cutoff: reference)
         // 160 total prompt minus 30 read/10 written = 120 uncached; total = 160 + 50 = 210.
@@ -215,7 +219,6 @@ final class CopilotSessionParserTests: XCTestCase {
                         "output": 50, "reasoning": 20, "reportedInput": 160, "total": 210]
         XCTAssertEqual(python, expected)
         XCTAssertEqual(WP1CopilotOracle.counts(parsed), expected)
-        XCTAssertEqual(parsed.today.totalTokens, 80)
     }
 
     func testUnterminatedTailWaitsForNewlineBeforeUsageOrMalformedWarning() async throws {
@@ -266,6 +269,33 @@ final class CopilotSessionParserTests: XCTestCase {
         // Completed fixtures end with a newline; tail tests append their unfinished bytes directly.
         try (text + "\n").write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    /// Issue #80: yesterday's input reclassified today as cache reads must not make
+    /// "tokens today" (or today's day total) negative.
+    func testLateCacheReclassificationNeverGoesNegative() async throws {
+        let yesterday = shutdown("2026-10-27T12:00:00Z", input: 100, output: 0)
+        let reclassified = shutdown("2026-10-28T10:00:00Z", input: 100, output: 0,
+                                    components: ["cacheReadTokens": 20])
+        try write([yesterday, reclassified].joined(separator: "\n"))
+        let parsed = await parser().parse()
+        XCTAssertEqual(parsed.today.totalTokens, 0)
+        XCTAssertEqual(parsed.today.cacheReadTokens, 20)
+        XCTAssertTrue(parsed.dailyTotals.values.allSatisfy { $0 >= 0 }, "\(parsed.dailyTotals)")
+        XCTAssertEqual(parsed.lifetime.totalTokens, 80)
+        XCTAssertEqual(parsed.dailyTotals.values.reduce(0, +), 80)
+    }
+
+    /// Review round 1 (#80): a same-day reclassification must lower that day's history to
+    /// the headline, not leave the pre-correction count behind.
+    func testSameDayCacheReclassificationMatchesHeadlineInHistory() async throws {
+        let first = shutdown("2026-10-28T08:00:00Z", input: 100, output: 0)
+        let reclassified = shutdown("2026-10-28T10:00:00Z", input: 100, output: 0,
+                                    components: ["cacheReadTokens": 20])
+        try write([first, reclassified].joined(separator: "\n"))
+        let parsed = await parser().parse()
+        XCTAssertEqual(parsed.today.totalTokens, 80)
+        XCTAssertEqual(parsed.dailyTotals.values.reduce(0, +), 80, "\(parsed.dailyTotals)")
     }
 
     private func shutdown(_ timestamp: String, input: Int, output: Int,

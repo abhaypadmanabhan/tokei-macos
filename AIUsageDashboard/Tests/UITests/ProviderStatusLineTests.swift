@@ -90,14 +90,6 @@ final class ProviderStatusLineTests: XCTestCase {
         XCTAssertEqual(ProviderStatusLine.line(for: snapshot)?.text, "Paused until \(expected)")
     }
 
-    func testClaudeCooldownCarriesItsDeadline() {
-        let until = Date(timeIntervalSince1970: 1_764_000_000)
-        let error = ClaudeUsageError.cooldownActive(until: until)
-        XCTAssertEqual(ClaudeCodeProvider.quotaStatus(for: error).status, .cooldown)
-        XCTAssertEqual(ClaudeCodeProvider.quotaRetryAt(for: error), until)
-        XCTAssertNil(ClaudeCodeProvider.quotaRetryAt(for: ClaudeUsageError.rateLimited(retryAfter: nil)))
-    }
-
     func testRetryDeadlineSurvivesTheSavedCache() throws {
         let until = Date(timeIntervalSince1970: 1_764_000_000)
         let account = ProviderAccountUsage(

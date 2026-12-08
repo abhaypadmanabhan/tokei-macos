@@ -206,7 +206,9 @@ struct OverviewView: View {
 
     /// Agents that used tokens in the range get a tile; the rest share one quiet line.
     private func agentsSection(_ models: [AgentCellModel], linksToValue: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: PadzySpace.m) {
+        // A Cost tile can exist for cache-read-only usage; never list that agent as quiet too.
+        let quiet = quietInRange.filter { id in !models.contains { $0.providerID == id } }
+        return VStack(alignment: .leading, spacing: PadzySpace.m) {
             HairlineDivider()
             SectionHeading("Agents \(AnalyticsFormat.rangePhrase(viewModel.range))")
             if models.isEmpty {
@@ -216,9 +218,9 @@ struct OverviewView: View {
             } else {
                 AgentGrid(models: models, onSelect: onSelectProvider)
             }
-            if !quietInRange.isEmpty {
+            if !quiet.isEmpty {
                 QuietAgentsLine(
-                    providers: quietInRange.map { (id: $0, name: displayName($0)) },
+                    providers: quiet.map { (id: $0, name: displayName($0)) },
                     onSelect: onSelectProvider
                 )
             }

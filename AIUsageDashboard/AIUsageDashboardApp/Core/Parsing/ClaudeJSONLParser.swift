@@ -7,6 +7,7 @@ public actor ClaudeJSONLParser {
         public let month: TokenUsage
         public let lifetime: TokenUsage
         /// Tokens per calendar day (start-of-day key) per served model, rolling 92 days.
+        let dailyCacheReadTotals: [Date: Int]
         public let dailyModelUsage: [Date: [String: TokenUsage]]
         /// Total tokens per calendar day (start-of-day key) for records with timestamps.
         public let dailyTotals: [Date: Int]
@@ -226,7 +227,7 @@ public actor ClaudeJSONLParser {
             multiplier: multiplier,
             overflowed: &aggregate.arithmeticOverflowed
         )
-        if adjustedDay.totalTokens == 0 {
+        if adjustedDay.allTokensIncludingCacheReads == 0 {
             aggregate.dailyUsage.removeValue(forKey: day)
         } else {
             aggregate.dailyUsage[day] = adjustedDay
@@ -235,9 +236,9 @@ public actor ClaudeJSONLParser {
         accumulateModelUsage(record, day: day, multiplier: multiplier, into: &aggregate)
 
         guard let hour = record.hour ?? UsageWindows.hourStart(for: timestamp, calendar: calendar),
-              record.totalTokens > 0 else { return }
+              record.headlineTokens > 0 else { return }
         let contribution = TokenArithmetic.multiplied(
-            record.totalTokens,
+            record.headlineTokens,
             by: multiplier,
             overflowed: &aggregate.arithmeticOverflowed
         )
@@ -305,6 +306,7 @@ public actor ClaudeJSONLParser {
             week: snapshot.week,
             month: snapshot.month,
             lifetime: snapshot.lifetime,
+            dailyCacheReadTotals: aggregate.dailyUsage.compactMapValues(\.cacheReadTokens),
             dailyModelUsage: UsageAggregation.recentModelUsage(
                 aggregate.dailyModelUsage, calendar: calendar, now: reference),
             dailyTotals: snapshot.dailyTotals,

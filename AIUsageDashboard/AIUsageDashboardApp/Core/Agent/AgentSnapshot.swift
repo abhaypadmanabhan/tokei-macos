@@ -159,8 +159,11 @@ public struct AgentProvider: Codable, Sendable, Equatable {
     public let id: String
     public let displayName: String
     public let windows: [AgentWindow]
-    /// Total tokens attributed to today, when the provider can derive them.
+    /// Tokens of new work today: input + output + cache writes + reasoning. Cache reads are
+    /// not counted here (issue #80); they are in `cacheReadTokensToday`.
     public let tokensToday: Int?
+    /// Cache-read tokens today, kept apart from `tokensToday`. Absent when unknown.
+    public let cacheReadTokensToday: Int?
     /// When this provider last synced (UTC), if known.
     public let lastUpdated: Date?
     /// Per-account breakdown, for providers where one machine can hold several signed-in
@@ -173,6 +176,7 @@ public struct AgentProvider: Codable, Sendable, Equatable {
     public let accounts: [AgentAccount]?
     /// Stable account identity whose windows are projected into `windows`.
     public let headlineAccountID: String?
+    public let planLabel: String?
 
     public init(
         id: String,
@@ -181,15 +185,19 @@ public struct AgentProvider: Codable, Sendable, Equatable {
         tokensToday: Int?,
         lastUpdated: Date?,
         accounts: [AgentAccount]? = nil,
-        headlineAccountID: String? = nil
+        headlineAccountID: String? = nil,
+        cacheReadTokensToday: Int? = nil,
+        planLabel: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
         self.windows = windows
         self.tokensToday = tokensToday
+        self.cacheReadTokensToday = cacheReadTokensToday
         self.lastUpdated = lastUpdated
         self.accounts = accounts
         self.headlineAccountID = headlineAccountID
+        self.planLabel = planLabel
     }
 }
 
@@ -628,4 +636,17 @@ public struct AgentBurnGoal: Codable, Sendable, Equatable {
     public let unit: String
     public let target: Double
     public init(unit: String, target: Double) { self.unit = unit; self.target = target }
+}
+
+extension AgentSnapshot {
+    /// Quota metadata can contain vendor-provided text. Keep known credential
+    /// shapes and control characters outside the serialized snapshot.
+    static func publicQuotaText(_ value: String?) -> String? {
+        let credential = #"(?i)\b(?:bearer|cookie|authorization|sk[-_]|gh[pousr]_|github_pat_|eyJ[a-z0-9_-]+\.)"#
+            + #"|[a-z0-9_+/=]{40,}"#
+        guard let value, !value.isEmpty, value.utf8.count <= 160,
+              value.range(of: credential, options: .regularExpression) == nil,
+              value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return value
+    }
 }

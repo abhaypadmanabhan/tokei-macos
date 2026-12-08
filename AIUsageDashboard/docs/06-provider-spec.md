@@ -187,9 +187,9 @@ buckets without changing `UsageProvider`.
 
 ## Provider rules
 
-- **Claude Code:** local JSONL, per-profile Keychain credentials, and optional
-  provider-reported session/weekly/model quota. Partial root failures must stay
-  attributable to the affected account.
+- **Claude Code:** local JSONL for all discovered profiles. The default profile can
+  opt in to provider-reported 5-hour and weekly quota from the Claude Code status line.
+  Partial root failures stay attributable to the affected account.
 - **Codex:** local session JSONL and latest applicable rate-limit event per Codex
   home. Session-file ownership must not cross identity transitions.
 - **Cursor:** local database fallback; opt-in network adapter may add official usage.

@@ -8,6 +8,7 @@ public actor CopilotSessionParser {
         public let week: TokenUsage
         public let month: TokenUsage
         public let lifetime: TokenUsage
+        let dailyAllKindTotals: [Date: Int]
         public let dailyTotals: [Date: Int]
         public let dailyModelUsage: [Date: [String: TokenUsage]]
         public let warnings: [ProviderWarning]
@@ -88,8 +89,10 @@ public actor CopilotSessionParser {
         var windows = UsageWindows(calendar: calendar, referenceDate: reference)
         var dailyModels: [Date: [String: TokenUsage]] = [:]
         var count = 0
+        var headlineDays: [Date: Int] = [:]
         for url in files {
             var previous: [String: TokenUsage] = [:]
+            var modelHeadlineDays: [String: [Date: Int]] = [:]
             let shutdowns = (cache[url]?.shutdowns ?? []).sorted { $0.timestamp < $1.timestamp }
             count += shutdowns.count
             for shutdown in shutdowns where shutdown.timestamp <= reference {
@@ -99,10 +102,16 @@ public actor CopilotSessionParser {
                     let updated = Self.highWater(cumulative, old)
                     let delta = Self.delta(updated, after: old)
                     previous[model] = updated
-                    windows.accumulate(delta, timestamp: shutdown.timestamp, dailyTotal: delta.totalTokens ?? 0)
+                    windows.accumulate(delta, timestamp: shutdown.timestamp,
+                                       dailyTotal: delta.allTokensIncludingCacheReads ?? 0)
+                    Self.applyHeadline(delta.signedHeadlineTokens, on: day,
+                                       to: &modelHeadlineDays[model, default: [:]])
                     dailyModels[day, default: [:]][model] = (dailyModels[day]?[model]
                         ?? UsageWindows.emptyUsage(.localParsed)).merging(delta)
                 }
+            }
+            for days in modelHeadlineDays.values {
+                headlineDays.merge(days, uniquingKeysWith: TokenArithmetic.adding)
             }
         }
         let result = windows.snapshot()
@@ -112,10 +121,27 @@ public actor CopilotSessionParser {
                               week: count == 0 ? .unavailable : result.week,
                               month: count == 0 ? .unavailable : result.month,
                               lifetime: count == 0 ? .unavailable : result.lifetime,
-                              dailyTotals: result.dailyTotals,
+                              dailyAllKindTotals: result.dailyTotals,
+                              dailyTotals: headlineDays,
                               dailyModelUsage: UsageAggregation.recentModelUsage(
                                   dailyModels, calendar: calendar, now: reference),
                               warnings: warnings, shutdownCount: count)
+    }
+
+    /// Apply a late correction to the newest counted tokens in this session and model,
+    /// so daily headlines still sum to the lifetime headline across midnight.
+    private static func applyHeadline(_ delta: Int, on day: Date, to days: inout [Date: Int]) {
+        days[day] = days[day, default: 0]
+        guard delta < 0 else {
+            days[day] = TokenArithmetic.adding(days[day, default: 0], delta)
+            return
+        }
+        var remaining = delta.magnitude
+        for priorDay in days.keys.sorted(by: >) where remaining > 0 {
+            let deduction = min(UInt(days[priorDay, default: 0]), remaining)
+            days[priorDay, default: 0] -= Int(deduction)
+            remaining -= deduction
+        }
     }
 
     /// Reclassification can subtract from uncached/visible buckets while adding to their subsets.
@@ -228,7 +254,7 @@ extension CopilotSessionParser {
             let tokens = TokenUsage(inputTokens: max(0, input - cacheTotal), outputTokens: output - thinking,
                                     cacheReadTokens: cached, cacheCreationTokens: creation,
                                     reasoningTokens: thinking, confidence: .localParsed)
-            _ = tokens.totalTokens(overflowed: &overflowed)
+            _ = tokens.allTokensIncludingCacheReads(overflowed: &overflowed)
             guard !overflowed else { throw CocoaError(.fileReadCorruptFile) }
             models[model] = tokens
         }

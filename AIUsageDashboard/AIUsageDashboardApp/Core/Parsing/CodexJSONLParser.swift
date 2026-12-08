@@ -9,6 +9,7 @@ public actor CodexJSONLParser {
         let lastEventAt: Date?
         let lifetime: TokenUsage
         let dailyUsage: [Date: TokenUsage]
+        let dailyReportedTotals: [Date: Int]
         let dailyTotals: [Date: Int]
         let hourlyTotals: [Date: Int]
     }
@@ -24,6 +25,7 @@ public actor CodexJSONLParser {
         public let dailyUsage: [Date: TokenUsage]
         public let dailyModelUsage: [Date: [String: TokenUsage]]
         public let lifetimeModelUsage: [String: TokenUsage]
+        let dailyReportedTotals: [Date: Int]
         public let dailyTotals: [Date: Int]
         public let todayStart: Date
         public let hourlyTotals: [Date: Int]?
@@ -156,6 +158,9 @@ public actor CodexJSONLParser {
             dailyUsage: dailyUsage,
             dailyModelUsage: UsageAggregation.recentModelUsage(dailyModelUsage, calendar: calendar, now: referenceDate),
             lifetimeModelUsage: lifetimeModelUsage,
+            dailyReportedTotals: UsageAggregation.merge(
+                files.map { $0.dailyReportedTotals.filter { $0.key < windows.nextDayStartDate } }
+            ) ?? [:],
             dailyTotals: snapshot.dailyTotals,
             todayStart: calendar.startOfDay(for: referenceDate),
             hourlyTotals: hourlyTotals.isEmpty ? nil : hourlyTotals,
@@ -346,23 +351,35 @@ public actor CodexJSONLParser {
             aggregate.dailyUsage[day] ?? UsageWindows.emptyUsage(.localParsed)
         ).merging(deltaUsage, overflowed: &aggregate.arithmeticOverflowed)
         accumulateModelUsage(deltaUsage, day: day, into: &aggregate)
+        let headline = deltaUsage.totalTokens ?? 0
+        accumulateTotals(reported: deltaReportedTotalTokens, headline: headline, timestamp: timestamp, into: &aggregate)
+    }
+
+    /// Retain Codex's all-kind diagnostic for goal and cost coverage. Charts use components.
+    private func accumulateTotals(
+        reported: Int,
+        headline: Int,
+        timestamp: Date,
+        into aggregate: inout FileAggregate
+    ) {
+        let day = calendar.startOfDay(for: timestamp)
         aggregate.dailyReportedTotals[day] = TokenArithmetic.adding(
             aggregate.dailyReportedTotals[day, default: 0],
-            deltaReportedTotalTokens,
+            reported,
             overflowed: &aggregate.arithmeticOverflowed
         )
 
-        guard deltaReportedTotalTokens > 0,
+        guard headline > 0,
               let hour = UsageWindows.hourStart(for: timestamp, calendar: calendar) else { return }
         aggregate.hourlyTotals[hour] = TokenArithmetic.adding(
             aggregate.hourlyTotals[hour, default: 0],
-            deltaReportedTotalTokens,
+            headline,
             overflowed: &aggregate.arithmeticOverflowed
         )
     }
 
     private func accumulateLifetimeModelUsage(_ usage: TokenUsage, into aggregate: inout FileAggregate) {
-        guard (usage.totalTokens ?? 0) > 0 else { return }
+        guard (usage.allTokensIncludingCacheReads ?? 0) > 0 else { return }
         let model = aggregate.currentModel + aggregate.currentTier
         aggregate.lifetimeModelUsage[model] = (
             aggregate.lifetimeModelUsage[model] ?? UsageWindows.emptyUsage(.localParsed)
@@ -370,7 +387,7 @@ public actor CodexJSONLParser {
     }
 
     private func accumulateModelUsage(_ usage: TokenUsage, day: Date, into aggregate: inout FileAggregate) {
-        guard (usage.totalTokens ?? 0) > 0 else { return }
+        guard (usage.allTokensIncludingCacheReads ?? 0) > 0 else { return }
         let model = aggregate.currentModel + aggregate.currentTier
         let previous = aggregate.dailyModelUsage[day]?[model] ?? UsageWindows.emptyUsage(.localParsed)
         aggregate.dailyModelUsage[day, default: [:]][model] = previous.merging(
@@ -504,7 +521,8 @@ public actor CodexJSONLParser {
             lastEventAt: aggregate.lastEventAt,
             lifetime: aggregate.lifetime,
             dailyUsage: aggregate.dailyUsage,
-            dailyTotals: aggregate.dailyReportedTotals,
+            dailyReportedTotals: aggregate.dailyReportedTotals,
+            dailyTotals: aggregate.dailyUsage.mapValues { $0.totalTokens ?? 0 },
             hourlyTotals: aggregate.hourlyTotals
         )
     }
@@ -528,7 +546,7 @@ public actor CodexJSONLParser {
             windows.accumulate(
                 usage,
                 timestamp: day,
-                dailyTotal: aggregate.dailyReportedTotals[day] ?? 0,
+                dailyTotal: usage.totalTokens ?? 0,
                 includeInLifetime: false
             )
         }
@@ -755,7 +773,8 @@ extension CodexJSONLParser {
         guard let deltaUsage = tokenUsage(from: lastUsage) else { return .malformed }
         let deltaReportedValue = CheckedNumericConversion.optionalTokenCount(lastUsage["total_tokens"])
         guard deltaReportedValue.isValid else { return .malformed }
-        let deltaReportedTotal = deltaReportedValue.value ?? deltaUsage.totalTokens ?? 0
+        // The reported total is raw (cached input included) and separate from the headline.
+        let deltaReportedTotal = deltaReportedValue.value ?? deltaUsage.allTokensIncludingCacheReads ?? 0
         let cumulative = cumulativeUsageSignature(from: info)
         guard cumulative.isValid else { return .malformed }
         let cumulativeSignature = cumulative.value

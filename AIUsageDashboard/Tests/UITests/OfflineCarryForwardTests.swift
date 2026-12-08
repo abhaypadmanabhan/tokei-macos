@@ -92,26 +92,18 @@ final class OfflineCarryForwardTests: XCTestCase {
 
     // MARK: Sign-in
 
-    func testARejectedClaudeCredentialAsksForASignIn() {
-        let status = ClaudeCodeProvider.quotaStatus(for: ClaudeUsageError.unauthorized).status
-        XCTAssertEqual(status, .expiredCredentials)
-        let line = ProviderStatusLine.line(statuses: [.expiredCredentials], provider: "Claude Code", retryAt: nil)
-        XCTAssertEqual(line, ProviderStatusLine(text: "Sign in again", action: .openSetup))
-    }
-
     func testTheSignInStepNamesTheFailingProfile() {
         let home = "/Users/someone"
-        XCTAssertEqual(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/.claude-work", home: home),
-                       "Sign in again: run CLAUDE_CONFIG_DIR=~/.claude-work claude in Terminal "
-                       + "and type /login, then Retry.")
-        XCTAssertEqual(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/.claude", home: home),
-                       "Sign in again: run claude in Terminal and type /login, then Retry.")
+        XCTAssertEqual(SignInSteps.text(for: .codex, configDirectory: "/Users/someone/.codex-work", home: home),
+                       "Sign in again: run CODEX_HOME=~/.codex-work codex login in Terminal, then Retry.")
+        XCTAssertEqual(SignInSteps.text(for: .codex, configDirectory: "/Users/someone/.codex", home: home),
+                       "Sign in again: run codex login in Terminal, then Retry.")
         let account = ProviderAccountUsage(id: "w", label: "Work", quotaWindows: [], todayUsage: .unavailable,
-                                           configDirectories: ["/Users/someone/.claude-work"],
+                                           configDirectories: ["/Users/someone/.codex-work"],
                                            quotaStatus: .expiredCredentials)
-        let snapshot = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+        let snapshot = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         todayUsage: .unavailable, weekUsage: .unavailable, accounts: [account])
-        XCTAssertEqual(SignInSteps.failingDirectory(in: snapshot), "/Users/someone/.claude-work")
+        XCTAssertEqual(SignInSteps.failingDirectory(in: snapshot), "/Users/someone/.codex-work")
     }
 
     // MARK: Saved caches from before the retry deadline existed
@@ -147,9 +139,8 @@ private actor GoesOffline: UsageProvider {
 extension OfflineCarryForwardTests {
     func testAProfilePathIsOneQuotedShellWord() {
         let home = "/Users/someone"
-        XCTAssertEqual(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/My Claude", home: home),
-                       "Sign in again: run CLAUDE_CONFIG_DIR=~/'My Claude' claude in Terminal "
-                       + "and type /login, then Retry.")
+        XCTAssertEqual(SignInSteps.text(for: .codex, configDirectory: "/Users/someone/My Codex", home: home),
+                       "Sign in again: run CODEX_HOME=~/'My Codex' codex login in Terminal, then Retry.")
         XCTAssertEqual(SignInSteps.text(for: .codex, configDirectory: "/tmp/x$(rm -rf ~)'y", home: home),
                        "Sign in again: run CODEX_HOME='/tmp/x$(rm -rf ~)'\\''y' codex login in Terminal, then Retry.")
     }
@@ -193,31 +184,20 @@ extension OfflineCarryForwardTests {
         XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [fresh]), Self.now)
     }
 
-    func testClaudesNamedCooldownHoldsRetriesOnlyUntilItsDeadline() {
-        let attempted = Self.now
-        let until = attempted.addingTimeInterval(120)
-        let failed: (date: Date, error: Error) = (attempted, ClaudeUsageError.cooldownActive(until: until))
-        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(60)))
-        XCTAssertFalse(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(180)),
-                       "the pause on screen ended, so the next sync asks again")
-        let unnamed: (date: Date, error: Error) = (attempted, ClaudeUsageError.httpStatus(500))
-        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(unnamed, now: attempted.addingTimeInterval(180)))
-    }
-
     func testTheFocusedSetupSaysSignedInOnceARetryReadsAgain() {
-        let expired = ProviderAccountUsage(id: "a", label: "Claude", quotaWindows: [], todayUsage: .unavailable,
+        let expired = ProviderAccountUsage(id: "a", label: "Codex", quotaWindows: [], todayUsage: .unavailable,
                                            quotaStatus: .expiredCredentials)
-        let eligible = ProviderAccountUsage(id: "a", label: "Claude", quotaWindows: [], todayUsage: .unavailable,
+        let eligible = ProviderAccountUsage(id: "a", label: "Codex", quotaWindows: [], todayUsage: .unavailable,
                                             quotaStatus: .eligible)
         func snapshot(_ account: ProviderAccountUsage) -> ProviderSnapshot {
-            ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+            ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                              todayUsage: .unavailable, weekUsage: .unavailable, accounts: [account])
         }
-        let before = SignInSteps.focusedLine(for: .claudeCode, name: "Claude Code", snapshot: snapshot(expired))
+        let before = SignInSteps.focusedLine(for: .codex, name: "Codex", snapshot: snapshot(expired))
         XCTAssertEqual(before?.needsRetry, true)
         XCTAssertEqual(before?.text.hasPrefix("Sign in again"), true)
-        let after = SignInSteps.focusedLine(for: .claudeCode, name: "Claude Code", snapshot: snapshot(eligible))
-        XCTAssertEqual(after?.text, "Signed in. Claude Code is reading quota again.")
+        let after = SignInSteps.focusedLine(for: .codex, name: "Codex", snapshot: snapshot(eligible))
+        XCTAssertEqual(after?.text, "Signed in. Codex is reading quota again.")
         XCTAssertEqual(after?.needsRetry, false)
     }
 

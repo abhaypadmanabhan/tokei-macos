@@ -130,6 +130,7 @@ struct SettingsDrawer: View {
                 accountID: viewModel.settingsAccountID,
                 snapshot: { viewModel.snapshot(for: $0) },
                 onRetry: { Task { await viewModel.refresh() } },
+                claudeSyncedAt: viewModel.snapshot(for: .claudeCode)?.lastSyncedAt,
                 onChange: { Task { await viewModel.refresh(afterSettingsChange: true) } }
             )
             QuotaAlertsSection(
@@ -143,8 +144,7 @@ struct SettingsDrawer: View {
         }
     }
 
-    /// Agents on the canvas that can read live quota: the ones with a network switch and
-    /// a quota to alert on.
+    /// Agents on the canvas with a plan usage source.
     private var quotaProviders: [ProviderID] {
         activeProviders.filter { ProviderMetadata.liveQuotaProviders.contains($0) }
     }
@@ -188,7 +188,7 @@ struct SettingsDrawer: View {
     private func detectedPlan(for id: ProviderID) -> DetectedPlan? {
         switch id {
         case .cursor:
-            let planLabel = viewModel.snapshot(for: .cursor)?.quotaWindows.first?.label
+            let planLabel = viewModel.snapshot(for: .cursor).flatMap { ProviderMetadata.planText(from: $0.warnings) }
             return PlanDetector.detectCursorPlan(planLabel: planLabel)
         default:
             return nil

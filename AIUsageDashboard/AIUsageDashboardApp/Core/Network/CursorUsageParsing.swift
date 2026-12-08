@@ -19,7 +19,8 @@ public struct CursorUsageEvent: Sendable, Equatable {
     public let outputTokens: Int
     public let cost: Double
 
-    public var totalTokens: Int { inputTokens + cacheWriteTokens + cacheReadTokens + outputTokens }
+    /// Headline count: cache reads excluded, as `TokenUsage.totalTokens` (issue #80).
+    public var totalTokens: Int { inputTokens + cacheWriteTokens + outputTokens }
 
     public init(
         date: Date,

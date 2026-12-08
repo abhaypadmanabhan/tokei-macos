@@ -54,7 +54,9 @@ enum SavedSnapshotAging {
                     quotaRetryAt: account.quotaRetryAt
                 )
             },
-            headlineAccountID: snapshot.headlineAccountID
+            headlineAccountID: snapshot.headlineAccountID,
+            dailyCacheReadTotals: snapshot.dailyCacheReadTotals,
+            dailyAllKindTotals: snapshot.dailyAllKindTotals
         )
     }
 

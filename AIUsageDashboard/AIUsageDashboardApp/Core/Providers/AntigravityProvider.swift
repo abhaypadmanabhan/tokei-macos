@@ -121,8 +121,8 @@ public actor AntigravityProvider: UsageProvider {
         }
         if !hasLiveQuota {
             warnings.append(ProviderWarning(
-                message: "Model quota (weekly / 5-hour limits) is only shown in the Antigravity app; it is not stored locally, so Tokei can't read it offline.",
-                level: .info
+                message: "Antigravity model limits are unavailable. Open Antigravity and enable Live quota in Tokei.",
+                level: .warning
             ))
         }
 

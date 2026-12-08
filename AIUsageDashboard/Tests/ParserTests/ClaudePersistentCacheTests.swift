@@ -60,7 +60,9 @@ final class ClaudePersistentCacheTests: XCTestCase {
         let relaunched = parser()
         let second = await relaunched.parse(logSources: try sources(urls))
         assertAggregate(second, first)
-        XCTAssertEqual(second.lifetime.totalTokens, 80)
+        XCTAssertEqual(second.lifetime.allTokensIncludingCacheReads, 80)
+        XCTAssertEqual(second.lifetime.totalTokens, 70)
+        XCTAssertEqual(second.lifetime.cacheReadTokens, 10)
         let stats = await relaunched.lastParseStats
         XCTAssertEqual(stats.hits, 2)
         XCTAssertEqual(stats.fullParses, 0)
@@ -91,8 +93,12 @@ final class ClaudePersistentCacheTests: XCTestCase {
         let result = await relaunched.parse(logSources: current)
         let cold = await parser(persist: false).parse(logSources: current)
         assertAggregate(result, cold)
-        XCTAssertEqual(result.lifetime.totalTokens, 350)
-        XCTAssertEqual(result.today.totalTokens, 270)
+        XCTAssertEqual(result.lifetime.allTokensIncludingCacheReads, 350)
+        XCTAssertEqual(result.lifetime.totalTokens, 330)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 20)
+        XCTAssertEqual(result.today.allTokensIncludingCacheReads, 270)
+        XCTAssertEqual(result.today.totalTokens, 260)
+        XCTAssertEqual(result.today.cacheReadTokens, 10)
         let stats = await relaunched.lastParseStats
         XCTAssertEqual(stats.hits, 1)
         XCTAssertEqual(stats.appends, 1)
@@ -208,7 +214,9 @@ final class ClaudePersistentCacheTests: XCTestCase {
         try handle.write(contentsOf: Data(line("b", 20).utf8))
         try handle.close()
         let updated = await instance.parse(logSources: try sources([url]))
-        XCTAssertEqual(updated.lifetime.totalTokens, 60)
+        XCTAssertEqual(updated.lifetime.allTokensIncludingCacheReads, 60)
+        XCTAssertEqual(updated.lifetime.totalTokens, 50)
+        XCTAssertEqual(updated.lifetime.cacheReadTokens, 10)
         XCTAssertEqual(try Data(contentsOf: cacheURL), checkpoint,
                        "a watcher refresh must not rewrite the entire cache every few seconds")
         let relaunched = parser()
@@ -235,7 +243,9 @@ final class ClaudePersistentCacheTests: XCTestCase {
                                          cacheURL: blocked.appendingPathComponent("cache.plist"))
         let url = try write("a", line("a", 10))
         let result = await instance.parse(logSources: try sources([url]))
-        XCTAssertEqual(result.lifetime.totalTokens, 25)
+        XCTAssertEqual(result.lifetime.allTokensIncludingCacheReads, 25)
+        XCTAssertEqual(result.lifetime.totalTokens, 20)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 5)
         XCTAssertTrue(result.warnings.isEmpty)
     }
 
@@ -266,7 +276,9 @@ final class ClaudePersistentCacheTests: XCTestCase {
         try handle.close()
         let relaunched = parser()
         let result = await relaunched.parse(logSources: try sources([url]))
-        XCTAssertEqual(result.lifetime.totalTokens, 60)
+        XCTAssertEqual(result.lifetime.allTokensIncludingCacheReads, 60)
+        XCTAssertEqual(result.lifetime.totalTokens, 50)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 10)
         assertAggregate(result, await parser(persist: false).parse(logSources: try sources([url])))
         let stats = await relaunched.lastParseStats
         XCTAssertEqual(stats.appends, 1)
@@ -298,7 +310,9 @@ private extension ClaudePersistentCacheTests {
 
         let relaunched = parser()
         let result = await relaunched.parse(logSources: logs)
-        XCTAssertEqual(result.lifetime.totalTokens, 25)
+        XCTAssertEqual(result.lifetime.allTokensIncludingCacheReads, 25)
+        XCTAssertEqual(result.lifetime.totalTokens, 20)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 5)
         assertAggregate(result, await parser(persist: false).parse(logSources: logs))
         let stats = await relaunched.lastParseStats
         XCTAssertEqual(stats.fullParses, 1)
