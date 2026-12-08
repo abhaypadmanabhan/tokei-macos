@@ -14,6 +14,7 @@ struct MenuBarView: View {
     /// True only while the panel is open. A celebration plays (and is used up) only where a
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
     @State private var onScreen = false
+    @State private var refreshFeedback = PopoverRefreshFeedback()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -228,11 +229,16 @@ struct MenuBarView: View {
         .onExitCommand { dismissPopover() }
         .onAppear {
             onScreen = true
+            refreshFeedback = PopoverRefreshFeedback(dataAt: dataAt)
+            observeRefreshProgress()
             #if DEBUG
             if ProofRoute.wantsPopoverQuota { agentMetric = .quota }
             #endif
         }
         .onDisappear { onScreen = false }
+        .onChange(of: viewModel.isLoading || cacheUpgrade.isRefreshing) {
+            observeRefreshProgress()
+        }
         .task {
             while !Task.isCancelled {
                 clock = Date()
@@ -240,9 +246,9 @@ struct MenuBarView: View {
             }
         }
         // Expire the brief completion line on time, without a continuously fast clock.
-        .task(id: viewModel.lastSyncedAt) {
+        .task(id: refreshFeedback.completedAt) {
             clock = Date()
-            guard let completedAt = viewModel.lastSyncedAt else { return }
+            guard let completedAt = refreshFeedback.completedAt else { return }
             let remaining = 5 - Date().timeIntervalSince(completedAt)
             guard remaining > 0 else { return }
             try? await Task.sleep(for: .seconds(remaining))
@@ -257,6 +263,13 @@ struct MenuBarView: View {
 
     // MARK: Hero
 
+    private func observeRefreshProgress() {
+        guard onScreen else { return }
+        clock = Date()
+        refreshFeedback.observe(updating: viewModel.isLoading,
+            refreshingAfterUpdate: cacheUpgrade.isRefreshing, dataAt: dataAt, now: clock)
+    }
+
     private var hero: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(viewModel.todayIsUnknown ? "—" : TokenFormatter.format(viewModel.menuBarTodayTotal))
@@ -270,8 +283,8 @@ struct MenuBarView: View {
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
             if let refreshLine = SavedAgeCopy.refreshLine(
-                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
-                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: viewModel.lastSyncedAt
+                dataAt: refreshFeedback.dataAt, now: clock, updating: viewModel.isLoading,
+                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt
             ) {
                 Text(refreshLine)
                     .font(.sans(size: 13))

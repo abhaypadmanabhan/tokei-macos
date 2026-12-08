@@ -71,11 +71,18 @@ enum DemoFixture {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
+        let proofInterval = UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval")
         let engine = SyncEngine(
             registry: ProviderRegistry(providers: providers), store: UsageStore(directory: folder),
             quotaSeriesStore: series, agentSnapshotWriter: AgentSnapshotWriter(directory: folder),
-            watcher: FileWatcher(paths: [folder], pathsProvider: { [folder] }),
-            evaluateThresholds: { _ in }
+            watcher: FileWatcher(paths: proofInterval > 0 ? [] : [folder],
+                                 pathsProvider: { proofInterval > 0 ? [] : [folder] }),
+            evaluateThresholds: { _ in
+                if proofInterval > 0 {
+                    FileHandle.standardError.write(Data("REFRESH completed \(Date().timeIntervalSince1970)\n".utf8))
+                }
+            },
+            sleep: { try await Task.sleep(for: .seconds(proofInterval > 0 ? max(8, proofInterval) : $0)) }
         )
         return DashboardViewModel(
             syncEngine: engine, store: UsageStore(directory: folder),
@@ -96,6 +103,9 @@ enum DemoFixture {
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }
         func fetchSnapshot() async throws -> ProviderSnapshot {
+            if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
+                try await Task.sleep(for: .seconds(1))
+            }
             if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
                 throw URLError(.notConnectedToInternet)
             }

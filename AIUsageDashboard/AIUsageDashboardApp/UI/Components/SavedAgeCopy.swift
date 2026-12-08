@@ -69,16 +69,18 @@ enum SavedAgeCopy {
     }
 
     /// Refresh work is explicit; fresh idle numbers need no extra line. Keep the
-    /// completion for five seconds, then show age again only after five minutes.
+    /// completion for five seconds only when a visible refresh supplied its completion
+    /// time. A newer reading alone is a silent refresh, not something to announce.
     static func refreshLine(
         dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool, completedAt: Date? = nil
     ) -> String? {
         if refreshingAfterUpdate { return "Refreshing after update…" }
-        if updating { return "updating…" }
+        if updating { return "Updating…" }
         guard let dataAt else { return "Not updated yet" }
         let age = max(0, now.timeIntervalSince(dataAt))
         if age > 300 { return updatedLine(dataAt: dataAt, now: now) }
-        let completionAge = max(0, now.timeIntervalSince(completedAt ?? dataAt))
+        guard let completedAt else { return nil }
+        let completionAge = max(0, now.timeIntervalSince(completedAt))
         return completionAge < 5 ? "Updated just now" : nil
     }
 
@@ -106,5 +108,26 @@ enum SavedAgeCopy {
         guard !todayIsUnknown else { return ("—", "\(name), today's tokens not known yet") }
         let value = TokenFormatter.format(tokens)
         return (value, "\(name), \(value) tokens today")
+    }
+}
+
+/// Presentation state belongs to one open popover, not the shared sync clock. Keep
+/// its age stable across silent updates, and acknowledge only progress shown here.
+struct PopoverRefreshFeedback {
+    private(set) var dataAt: Date?
+    private(set) var completedAt: Date?
+    private var showedProgress = false
+
+    init(dataAt: Date? = nil) { self.dataAt = dataAt }
+
+    mutating func observe(updating: Bool, refreshingAfterUpdate: Bool, dataAt: Date?, now: Date) {
+        if updating || refreshingAfterUpdate {
+            showedProgress = true
+            completedAt = nil
+        } else if showedProgress {
+            self.dataAt = dataAt
+            completedAt = now
+            showedProgress = false
+        }
     }
 }
