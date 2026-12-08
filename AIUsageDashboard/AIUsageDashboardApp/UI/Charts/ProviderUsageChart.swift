@@ -35,6 +35,13 @@ struct ProviderUsageChart: View {
         }
     }
 
+    /// Explicit endpoints ensure the last bar is labelled Today at every range.
+    private var axisDates: [Date] {
+        guard let first = days.first?.date, let last = days.last?.date else { return [] }
+        let indices = [0, (days.count - 1) / 3, (days.count - 1) * 2 / 3, days.count - 1]
+        return Array(Set([first, last] + indices.map { days[$0].date })).sorted()
+    }
+
     private var chart: some View {
         Chart {
             ForEach(days) { day in
@@ -54,16 +61,22 @@ struct ProviderUsageChart: View {
             }
 
             if let detail {
-                RuleMark(x: .value("Day", detail.date, unit: .day))
+                RuleMark(
+                    x: .value("Day", detail.date, unit: .day),
+                    yStart: .value("Tokens", 0),
+                    yEnd: .value("Tokens", days.map(\.tokens).max() ?? 0)
+                )
                     .foregroundStyle(PadzyTheme.ink3)
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
         }
-        .chartForegroundStyleScale(domain: providers.map(\.rawValue), range: providers.map { AgentTint.color($0) })
+        .chartForegroundStyleScale(domain: providers.map(\.rawValue), range: providers.map { seriesColor($0) })
         .chartLegend(.hidden)
-        .chartYScale(domain: .automatic(includesZero: true))
+        .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(
+            endPadding: ProviderCalloutLayout.reservedHeight(providerCount: providers.count)
+        ))
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { value in
+            AxisMarks(values: axisDates) { value in
                 AxisValueLabel {
                     if let date = value.as(Date.self) {
                         Text(ChartDayLabel.relative(date))
@@ -88,32 +101,35 @@ struct ProviderUsageChart: View {
         }
         .chartOverlay { proxy in
             GeometryReader { geometry in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onContinuousHover { phase in
-                        switch phase {
-                        case .active(let location):
-                            hoveredDay = day(at: location, proxy: proxy, geometry: geometry)?.date
-                        case .ended:
-                            hoveredDay = nil
+                let plot = geometry[proxy.plotAreaFrame]
+                ZStack(alignment: .topLeading) {
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                hoveredDay = day(at: location, proxy: proxy, geometry: geometry)?.date
+                            case .ended:
+                                hoveredDay = nil
+                            }
                         }
+                        .onTapGesture { location in
+                            let date = day(at: location, proxy: proxy, geometry: geometry)?.date
+                            selectedDay = selectedDay == date ? nil : date
+                        }
+                    if let detail {
+                        let frame = ProviderCalloutLayout.frame(in: plot, providerCount: providers.count)
+                        callout(detail)
+                            .frame(width: frame.width, height: frame.height, alignment: .topLeading)
+                            .offset(x: frame.minX, y: frame.minY)
+                            .allowsHitTesting(false)
                     }
-                    .onTapGesture { location in
-                        let date = day(at: location, proxy: proxy, geometry: geometry)?.date
-                        selectedDay = selectedDay == date ? nil : date
-                    }
+                }
             }
         }
-        // A Charts annotation on the full-height rule can be clipped out of the plot.
-        // Keep the readout in the chart's own bounds, above its marks and pointer layer.
-        .overlay(alignment: detail?.prefersLeadingCallout(in: days) == true ? .topLeading : .topTrailing) {
-            if let detail {
-                callout(detail)
-                    .padding(PadzySpace.s)
-                    .allowsHitTesting(false)
-            }
-        }
+        // Readout and bars share the plot's coordinate space. A permanent top
+        // shelf keeps every bar visible and prevents selection from moving the chart.
         .accessibilityRepresentation {
             VStack {
                 ForEach(days) { day in
@@ -126,17 +142,30 @@ struct ProviderUsageChart: View {
         }
     }
 
+    /// This chart's data hue must never flow back into legacy template provider marks.
+    private func seriesColor(_ id: ProviderID) -> Color {
+        id == .cursor ? PadzyTheme.cursorSeries : AgentTint.color(id)
+    }
+
     private var legend: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), alignment: .leading)],
                   alignment: .leading, spacing: PadzySpace.s) {
             ForEach(providers, id: \.self) { id in
                 HStack(spacing: PadzySpace.xs) {
-                    Rectangle().fill(AgentTint.color(id)).frame(width: 10, height: 10)
+                    Rectangle().fill(seriesColor(id)).frame(width: 10, height: 10)
                         .accessibilityHidden(true)
                     Text(providerName(id))
-                        .font(.sans(size: 12))
-                        .foregroundStyle(PadzyTheme.ink2)
+                        .lineLimit(1)
+                    if let detail {
+                        Text(TokenFormatter.format(detail.providers.first { $0.provider == id }?.tokens ?? 0))
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
                 }
+                .font(.sans(size: 12))
+                .foregroundStyle(PadzyTheme.ink2)
+                .frame(height: 16)
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -154,34 +183,31 @@ struct ProviderUsageChart: View {
     }
 
     private func callout(_ day: ProviderUsageDay) -> some View {
-        VStack(alignment: .leading, spacing: PadzySpace.xs) {
-            Text(ChartDayLabel.callout(day.date))
-                .font(.sans(size: 12, weight: .semibold))
-                .foregroundStyle(PadzyTheme.ink2)
-            ForEach(day.providers) { contribution in
-                HStack(spacing: PadzySpace.s) {
-                    Rectangle().fill(AgentTint.color(contribution.provider)).frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
-                    Text(providerName(contribution.provider))
-                    Spacer(minLength: PadzySpace.l)
-                    Text(TokenFormatter.format(contribution.tokens)).monospacedDigit()
-                }
-                .foregroundStyle(PadzyTheme.ink2)
-            }
-            Divider()
-            HStack {
-                Text("Total")
-                Spacer(minLength: PadzySpace.l)
-                Text(TokenFormatter.format(day.tokens)).monospacedDigit()
-            }
-            .fontWeight(.semibold)
+        Text("\(ChartDayLabel.callout(day.date)) · Total \(TokenFormatter.format(day.tokens))")
+            .font(.sans(size: 12, weight: .semibold))
+            .monospacedDigit()
             .foregroundStyle(PadzyTheme.ink)
-        }
-        .font(.sans(size: 13))
-        .padding(PadzySpace.s)
-        .background(PadzyTheme.panel, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
-        .overlay(RoundedRectangle(cornerRadius: PadzyRadius.control).stroke(PadzyTheme.border2))
-        .fixedSize()
-        .accessibilityElement(children: .combine)
+            .lineLimit(1)
+            .padding(.horizontal, PadzySpace.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(PadzyTheme.panel, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Geometry shared by the plot's reserved readout shelf and its overlay. No mark
+/// can reach the shelf: endPadding removes it from the quantitative Y range.
+enum ProviderCalloutLayout {
+    static func reservedHeight(providerCount _: Int) -> CGFloat {
+        // Kept independent of provider count: values belong in the existing legend.
+        28
+    }
+
+    static func frame(in plot: CGRect, providerCount: Int) -> CGRect {
+        CGRect(
+            x: plot.minX + 4, y: plot.minY,
+            width: max(0, min(plot.width - 8, 360)),
+            height: max(0, min(plot.height, reservedHeight(providerCount: providerCount)))
+        )
     }
 }

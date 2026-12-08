@@ -40,10 +40,13 @@ final class KeyboardAccessibilityTests: XCTestCase {
 
     func testPopoverQuotaAgeCaptionIsVisibleAndSpokenWithoutAProviderName() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        let rows = try section(menu, from: "private var agents:", to: "private var failingRows:")
-        let quota = try section(rows, from: "case .quota:", to: "Image(systemName:")
-        XCTAssertTrue(quota.contains("if let caption = quotaCaption(snapshot)"))
-        XCTAssertTrue(quota.contains("Text(caption)"), "the carried gauge must visibly name its age")
+        let rows = try section(menu, from: "private var agents:", to: "private func providerRow(")
+        XCTAssertTrue(rows.contains("if let caption = providerCaption(snapshot)"))
+        XCTAssertTrue(rows.contains("Text(caption)"), "the carried gauge must visibly name its age")
+        let selection = try section(menu, from: "private func providerCaption(", to: "private var failingRows:")
+        let quota = try section(selection, from: "case .quota:", to: "}")
+        XCTAssertTrue(quota.contains("quotaCaption(snapshot)"), "Quota must select the same age caption")
+        XCTAssertTrue(quota.contains("tightestUtil(snapshot.providerID) == nil ? nil"))
         let spoken = try section(menu, from: "private func rowAccessibilityValue(",
                                  to: "private func quotaRowAccessibilityLabel(")
         XCTAssertTrue(spoken.contains("quotaCaption(snapshot)"), "VoiceOver must receive the same caption")

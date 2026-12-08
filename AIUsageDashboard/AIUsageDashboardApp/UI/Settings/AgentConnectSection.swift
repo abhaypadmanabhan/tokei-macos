@@ -45,7 +45,9 @@ struct AgentConnectSection: View {
 
     private func clientRow(_ client: AgentClient) -> some View {
         let state = states.first { $0.client == client }
-        return HStack(spacing: 12) {
+        return HStack(spacing: PadzySpace.m) {
+            ProviderIcon(provider: providerID(for: client), size: 16)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(client.name).font(.sans(size: 13)).foregroundColor(PadzyTheme.ink2)
                 Text(busy == client ? "Updating…" : status(state))
@@ -63,6 +65,14 @@ struct AgentConnectSection: View {
             .disabled(working || state == nil || state?.detected == false || state?.message != nil)
             .accessibilityLabel("\(state?.connected == true ? "Disconnect" : "Connect") \(client.name)")
             .help(state?.detected == false ? "Install \(client.name), then reopen Settings." : "Share Tokei's read-only usage snapshot")
+        }
+    }
+
+    private func providerID(for client: AgentClient) -> ProviderID {
+        switch client {
+        case .claude: return .claudeCode
+        case .codex: return .codex
+        case .cursor: return .cursor
         }
     }
 
