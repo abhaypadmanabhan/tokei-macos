@@ -183,6 +183,34 @@ final class CodexPersistentCacheTests: XCTestCase {
         XCTAssertNil(bytes.range(of: Data("last_token_usage".utf8)))
     }
 
+    func testSchemaTwoAllKindHourlyTotalsAreRejectedAndReparsed() async throws {
+        reference = Date(timeIntervalSince1970: 1_783_339_200) // 2026-07-06 12:00 UTC
+        let plain = try write("schema-two.jsonl", Data((CodexFixtures.twoTokenCountEvents() + "\n").utf8))
+        let logs = sources([plain])
+        let first = await parser().parse(logSources: logs)
+        let hourlyTotals = try XCTUnwrap(first.hourlyTotals)
+        XCTAssertEqual(hourlyTotals.values.sorted(), [65, 110])
+        var entries = try XCTUnwrap(ParseCacheStore.load([String: CodexJSONLParser.FileCacheEntry].self,
+            from: cacheURL, calendar: ParseCacheCalendarIdentity(calendar)))
+        let hours = hourlyTotals.keys.sorted()
+        // Pre-#91 dev caches counted the 20 and 5 cache-read tokens in these hours.
+        entries[plain.path]?.aggregate.hourlyTotals = [hours[0]: 130, hours[1]: 70]
+        try ParseCacheStore.save(entries, to: cacheURL, calendar: ParseCacheCalendarIdentity(calendar))
+        var envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        envelope["parserSchemaVersion"] = 2
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+
+        let relaunched = parser()
+        let result = await relaunched.parse(logSources: logs)
+        XCTAssertEqual(result.hourlyTotals, [hours[0]: 110, hours[1]: 65])
+        XCTAssertEqual(result.lifetime.totalTokens, 175)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 25)
+        let reads = await relaunched.fileReadCountForTesting()
+        XCTAssertEqual(reads, 1, "Schema 2 must force a full parse even when the log fingerprint is unchanged.")
+    }
+
     func testDifferentParserSchemaForcesFullParseWithCorrectTotals() async throws {
         try await assertRejectedParserSchema(-1)
     }

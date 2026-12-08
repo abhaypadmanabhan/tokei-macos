@@ -30,7 +30,10 @@ final class ParseCacheSchemaTests: XCTestCase {
         ]
         let hash = SHA256.hash(data: try canonicalData(snapshot)).map { String(format: "%02x", $0) }.joined()
         // Pair the output with its schema; a parser change must invalidate installed caches.
-        let goldenBySchema = [2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16"]
+        let goldenBySchema = [
+            2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16",
+            3: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16"
+        ]
         XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
                        "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "
                            + "in ParseCacheSchemaTests.testPersistedParserOutputMatchesSchemaGolden.")
@@ -64,7 +67,7 @@ final class ParseCacheSchemaTests: XCTestCase {
             claudeTTLLine("2026-07-05T23:59:00Z", output: 11),
             claudeTTLLine("2026-07-06T00:01:00Z", output: 19),
             #"{"type":"assistant","timestamp":"2026-07-06T10:00:00Z","message":{"model":"claude-sonnet-4-5","usage":"#
-                + #"{"input_tokens":13,"output_tokens":17}}}"#
+                + #"{"input_tokens":13,"output_tokens":17,"cache_read_input_tokens":23}}}"#
         ].joined(separator: "\n") + "\n")
         let now = reference
         let url = root.appendingPathComponent("claude.plist")
@@ -87,18 +90,19 @@ final class ParseCacheSchemaTests: XCTestCase {
             CodexFixtures.creditsAndResetBank(), CodexFixtures.purchasableCreditsBalanceOnly(),
             CodexFixtures.a3QuotaEvent(timestamp: "2026-07-06T13:00:00Z")
         ].joined(separator: "\n") + "\n")
+        let cached = try write("codex-cached.jsonl", CodexFixtures.twoTokenCountEvents() + "\n")
         let compressed = root.appendingPathComponent("codex-c.jsonl.zst")
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "usage.jsonl", withExtension: "zst"))
         try Data(contentsOf: fixture).write(to: compressed)
         let now = reference
         let url = root.appendingPathComponent("codex.plist")
         let parser = CodexJSONLParser(calendar: calendar, now: { now }, cacheURL: url)
-        _ = await parser.parse(logSources: [first, second, compressed].map {
+        _ = await parser.parse(logSources: [first, second, cached, compressed].map {
             LogSource(providerID: .codex, url: $0, sessionID: $0.lastPathComponent)
         })
         let entries = try XCTUnwrap(ParseCacheStore.load([String: CodexJSONLParser.FileCacheEntry].self,
             from: url, calendar: ParseCacheCalendarIdentity(calendar)))
-        XCTAssertEqual(entries.count, 3, "The golden must cover plain and compressed persisted Codex files.")
+        XCTAssertEqual(entries.count, 4, "The golden must cover plain and compressed persisted Codex files.")
         return entries
     }
 

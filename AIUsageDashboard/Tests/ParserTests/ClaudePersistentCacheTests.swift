@@ -163,6 +163,38 @@ final class ClaudePersistentCacheTests: XCTestCase {
         }
     }
 
+    func testSchemaTwoUnkeyedAllKindHourlyTotalsAreRejectedAndReparsed() async throws {
+        let text = "{\"type\":\"assistant\",\"timestamp\":\"2026-09-07T00:30:00Z\","
+            + "\"message\":{\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":13,"
+            + "\"output_tokens\":17,\"cache_read_input_tokens\":23}}}\n"
+        let url = try write("schema-two-unkeyed", text)
+        let logs = try sources([url])
+        let first = await parser().parse(logSources: logs)
+        let hour = try XCTUnwrap(try XCTUnwrap(first.hourlyTotals).keys.first)
+        XCTAssertEqual(first.hourlyTotals, [hour: 30])
+        var entries = try XCTUnwrap(ParseCacheStore.load([String: ClaudeJSONLParser.FileCacheEntry].self,
+            from: cacheURL, calendar: ParseCacheCalendarIdentity(calendar)))
+        XCTAssertTrue(try XCTUnwrap(entries[url.path]).recordsByID.isEmpty)
+        // Unkeyed records persist their hour bucket, unlike keyed records rebuilt on merge.
+        entries[url.path]?.unkeyedAggregate.hourlyTotals = [hour: 53]
+        try ParseCacheStore.save(entries, to: cacheURL, calendar: ParseCacheCalendarIdentity(calendar))
+        var envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        envelope["parserSchemaVersion"] = 2
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+
+        let relaunched = parser()
+        let result = await relaunched.parse(logSources: logs)
+        XCTAssertEqual(result.hourlyTotals, [hour: 30])
+        XCTAssertEqual(result.lifetime.totalTokens, 30)
+        XCTAssertEqual(result.lifetime.cacheReadTokens, 23)
+        let stats = await relaunched.lastParseStats
+        XCTAssertEqual(stats.fullParses, 1)
+        XCTAssertEqual(stats.hits, 0)
+        XCTAssertGreaterThan(stats.bytesRead, 0)
+    }
+
     func testDifferentParserSchemaForcesFullParseWithCorrectTotals() async throws {
         try await assertRejectedParserSchema(-1)
     }
