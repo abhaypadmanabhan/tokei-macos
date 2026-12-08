@@ -70,7 +70,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
         let output = try run([executable.path, "-AppleLocale", "en_GB"], folder: folder, timeZone: "UTC")
-        XCTAssertTrue(output.contains("PASS Cursor: Runs out ~Sat 05:45, 6 d before reset"), output)
+        XCTAssertTrue(output.contains("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset"), output)
         XCTAssertTrue(output.contains("missing-duration fixture hide the warning"), output)
         print(output)
     }
@@ -95,9 +95,9 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                     return probe.warning(snapshot)
                 }
                 let ahead = snapshot(used: 88)
-                precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 d before reset",
+                precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 days before reset",
                              warning(ahead) ?? "missing warning")
-                print("PASS Cursor: Runs out ~Sat 05:45, 6 d before reset (shared five-minute rounding)")
+                print("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset (shared five-minute rounding)")
                 // On pace includes a slight overrun inside the five-point tolerance band.
                 for used in [70.0, 74.0, 50.0] {
                     precondition(warning(snapshot(used: used)) == nil, "on/under pace must stay quiet")

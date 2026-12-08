@@ -45,7 +45,7 @@ enum PaceCopy {
     // MARK: - Forecast
 
     /// "Does this window last until it resets?", from `QuotaPace.forecast`:
-    /// "Runs out ~3:40 PM, 6 h before reset" / "Lasts to reset" / "Out until 9:00 PM",
+    /// "Runs out ~3:40 PM, 6 hours before reset" / "Lasts to reset" / "Out until 9:00 PM",
     /// and `nil` while it is too early to project. Times follow the locale's 12/24-hour
     /// choice; a time on another day carries its weekday.
     static func forecast(
@@ -68,7 +68,7 @@ enum PaceCopy {
             let time = clockTime(rounded, now: now, locale: locale, timeZone: timeZone)
             // The lead is measured from the time the label shows, so a reader can check it.
             guard let resetAt, resetAt > rounded else { return "Runs out ~\(time)" }
-            return "Runs out ~\(time), \(lead(resetAt.timeIntervalSince(rounded))) before reset"
+            return "Runs out ~\(time), \(lead(resetAt.timeIntervalSince(rounded), locale: locale)) before reset"
         case .exhausted:
             guard let resetAt else { return "Out until reset" }
             return "Out until \(clockTime(resetAt, now: now, locale: locale, timeZone: timeZone))"
@@ -88,13 +88,18 @@ enum PaceCopy {
         }
     }
 
-    /// "40 min" / "6 h" / "3 d": the gap between running out and the reset.
-    static func lead(_ seconds: TimeInterval) -> String {
-        let minutes = Int((seconds / 60).rounded())
-        if minutes < 60 { return "\(max(1, minutes)) min" }
+    /// The largest rounded unit, written out for both visible text and VoiceOver.
+    static func lead(_ seconds: TimeInterval, locale: Locale = .current) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        if minutes < 60 {
+            return Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .wide).locale(locale))
+        }
         let hours = Int((seconds / 3_600).rounded())
-        if hours < 48 { return "\(hours) h" }
-        return "\(Int((seconds / 86_400).rounded())) d"
+        if hours < 48 {
+            return Duration.seconds(hours * 3_600).formatted(.units(allowed: [.hours], width: .wide).locale(locale))
+        }
+        let days = Int((seconds / 86_400).rounded())
+        return Duration.seconds(days * 86_400).formatted(.units(allowed: [.days], width: .wide).locale(locale))
     }
 
     /// A time of day; on another calendar day it gains the weekday, and beyond a week the date.
