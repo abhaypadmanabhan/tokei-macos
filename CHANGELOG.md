@@ -3,6 +3,59 @@
 All notable changes to Tokei (`ai.padzy.tokei`). Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/). Dates are ISO-8601.
 
+## [0.15.0] — 2026-12-07
+
+Build 15. Faster cached relaunches, a clearer dashboard and more honest plan readings. Parser-schema keys
+protect saved parse results (#130); compact retained state and compressed payloads reduce their memory and
+disk cost (#132). Design passes A and B improve contrast, provider identity, chart readouts and setup (#131,
+#134). This candidate combines the unreleased changes on main (#88–#93) with dev; release record
+`tasks/reports/release-2026-12-07.md`. Signing and publication are pending.
+
+### Added
+- **Plan limits for agents** (#88–#90): `tokei limits --json` exports versioned account quota windows from
+  the local snapshot, with observation times, stale markers and an exit code indicating current availability.
+  Cursor reads monthly Auto, API and Total limits through its CLI sign-in; Antigravity reads local model
+  limits when available. Gemini subscription limits are explicitly unsupported.
+- **Claude plan usage through Claude Code’s status line** (#93): opt-in setup for the default profile,
+  preserving the existing status line. Five-hour and weekly plan windows expire at their own resets. Local
+  token totals still cover detected accounts. This replaces the borrowed OAuth usage client.
+- **An opt-in developer widget** (#105): a separate Debug project, outside the standard release build.
+  The medium widget has been proven with live tokens, estimated cost, seven daily bars and the top model.
+  Small and medium empty states have been captured; live small-widget, live refresh, stale and failure
+  states remain unproven. The widget is not included in the standard release artifact.
+
+### Changed
+- **Saved parser state** (#128, #130, #132): unchanged Claude and Codex logs can reuse per-file results
+  after relaunch. Schema, calendar and integrity checks reject incompatible caches. Retained records keep
+  usage fields rather than whole decoded messages; disk payloads use compression. No conversation text
+  is stored. These changes do not establish the performance budget (#121) or close the memory issue (#127).
+- **Readable provider identity and chart details** (#109, #131, #134): per-provider daily stacks with a
+  legend and an accessible day readout; the selected-day shelf clears the axes and bars, and dates end at
+  Today. Contrast tokens improve legibility, permitted provider artwork or documented monograms identify
+  rows, and Claude Code uses CC. Settings connection rows gain provider icons; pace copy is shown once.
+- **Failure, stale and empty states** (#113): failed refreshes retain prior figures and their original age.
+  Provider rows explain sign-in, retry and cooldown states; failure rows remain reachable, and an unknown
+  today count is not shown as zero. The Updated line appears only when the data is stale.
+- **Settings and accessibility** (#99, #110, #115): the version comes from the bundle; short menu-bar
+  picker labels fit without shrinking, with full spoken names. Quota rows keep native button roles and
+  refresh completion has an announcement. Keyboard support is partial (#97); the full live keyboard and
+  VoiceOver path remains unproven, and the Tab-focus crash (#123) is still open.
+
+### Fixed
+- **Cost follows 7D, 30D and 90D** (#116): the headline, trend, subtitle and provider figures share the
+  selected range. Older cost snapshots without dated charges wait for fresh source data rather than
+  showing an all-time amount in a rolling window.
+- **Cache reads no longer inflate usage headlines** (#91): app and CLI counts exclude cache reads and
+  show them separately. Cost, API-equivalent value, Burn goals and quota calculations keep all token kinds.
+- **SuperGrok detail readings** (#92): linked Grok and Cursor Super details use the available shared-pool
+  reading, including its confidence, while totals and agent exports count the pool once.
+- **Release sign-in storage** (#94): protected Keychain storage on this Mac while unlocked, with explicit
+  store selection when migrating older sign-ins. The service name stays unchanged.
+- **Parser and test reliability** (#95, #103): Cline accepts large configured read limits without trapping;
+  the overlapping-refresh regression checks that one cancellable file deadline survives. MCP negotiation
+  behavior is preserved. The notarization retry helper (#101) handles simulated crash and stall recovery;
+  its release-script hookup remains an owner-reviewed step.
+
 ## [0.14.0] — 2026-11-24
 
 Build 14. "Sign-ins": the SuperGrok pool shows up once, Copilot and OpenCode Go can be read from their official
