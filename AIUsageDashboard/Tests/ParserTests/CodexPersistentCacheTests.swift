@@ -232,9 +232,16 @@ final class CodexPersistentCacheTests: XCTestCase {
                                                       from: (payload as NSData).decompressed(using: .lzfse) as Data)
         // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
         for log in logs { entries[log.url.path]?.aggregate = .empty }
-        let stalePayload = try (PropertyListEncoder().encode(entries) as NSData).compressed(using: .lzfse) as Data
+        let staleRaw = try PropertyListEncoder().encode(entries)
+        let stalePayload = try (staleRaw as NSData).compressed(using: .lzfse) as Data
+        envelope["rawSize"] = staleRaw.count
         envelope["payload"] = stalePayload
         envelope["digest"] = Data(SHA256.hash(data: stalePayload))
+        // Every other envelope check must pass, so this test isolates the schema guard.
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+        XCTAssertNotNil(ParseCacheStore.load([String: CodexJSONLParser.FileCacheEntry].self,
+            from: cacheURL, calendar: ParseCacheCalendarIdentity(calendar)))
         envelope["parserSchemaVersion"] = schema
         try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
             .write(to: cacheURL, options: .atomic)
@@ -247,4 +254,44 @@ final class CodexPersistentCacheTests: XCTestCase {
         let reads = await relaunched.fileReadCountForTesting()
         XCTAssertEqual(reads, 2)
     }
+}
+
+extension CodexPersistentCacheTests {
+    func testStreamedCompressedAggregatesMatchPlainFixturesAcrossCalendarsAndSessions() async throws {
+        let contexts = #"{"type":"turn_context","payload":{"model":"gpt-5.5","service_tier":"fast"}}"#
+        let synthetic = Data(([contexts] + CodexFixtures.d5CumulativeSequence()
+            + [CodexFixtures.twoTokenCountEvents(), CodexFixtures.creditsAndResetBank()])
+            .joined(separator: "\n").appending("\n").utf8)
+        for (index, data) in [try fixture(), rawZstd(synthetic)].enumerated() {
+            let compressed = try write("aggregate-\(index).jsonl.zst", data)
+            let plain = try write("reference-\(index).jsonl", ZstdDecoder.decode(data))
+            for zone in ["UTC", "Asia/Kathmandu", "America/Los_Angeles"] {
+                var calendar = self.calendar!
+                calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+                for session in ["first-session", "other-account-session"] {
+                    let now = reference!
+                    let expected = await CodexJSONLParser(calendar: calendar, now: { now }).parse(logSources: [
+                        LogSource(providerID: .codex, url: plain, sessionID: session)
+                    ])
+                    let actual = await CodexJSONLParser(calendar: calendar, now: { now }).parse(logSources: [
+                        LogSource(providerID: .codex, url: compressed, sessionID: session)
+                    ])
+                    try assertAggregate(actual, expected)
+                    XCTAssertEqual(actual.dailyReportedTotals, expected.dailyReportedTotals)
+                }
+            }
+        }
+    }
+
+    /// A single raw Zstandard block keeps the comparison fixture independent of
+    /// any encoder dependency and exercises the real streaming decoder.
+    private func rawZstd(_ bytes: Data) -> Data {
+        precondition(bytes.count < 128 * 1024)
+        var frame = Data([0x28, 0xb5, 0x2f, 0xfd, 0xa0])
+        for shift in 0..<4 { frame.append(UInt8(truncatingIfNeeded: bytes.count >> (shift * 8))) }
+        let block = (bytes.count << 3) | 1
+        for shift in 0..<3 { frame.append(UInt8(truncatingIfNeeded: block >> (shift * 8))) }
+        return frame + bytes
+    }
+
 }

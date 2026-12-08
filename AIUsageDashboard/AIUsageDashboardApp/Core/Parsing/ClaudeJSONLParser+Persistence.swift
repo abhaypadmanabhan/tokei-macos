@@ -28,13 +28,15 @@ extension ClaudeJSONLParser {
         // Watchers can refresh every few seconds. Checkpoint at launch, then at most
         // once per five minutes; the ordinary append path safely catches up on relaunch.
         if let lastPersistedAt, now.timeIntervalSince(lastPersistedAt) < 300 { return }
+        // Throttle failed encodes too: an oversized cache is still dirty, but
+        // repeatedly encoding it on every watcher event cannot make it fit.
+        lastPersistedAt = now
         do {
             try ParseCacheStore.save(fileCache, to: cacheURL, calendar: calendarIdentity)
             persistedGeneration = generation
-            lastPersistedAt = now
         } catch {
             // A cache is disposable. The successful parse remains usable; retry saving
-            // on the next refresh without ever replacing the last good file partially.
+            // after the checkpoint interval, preserving the last good file.
         }
     }
 }
