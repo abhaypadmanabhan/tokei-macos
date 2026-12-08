@@ -58,7 +58,9 @@ final class DesignPassTests: XCTestCase {
     func testEmptyActionUsesTokeiAccentToken() throws {
         let view = try source("UI/Overview/OverviewView.swift")
         let start = try XCTUnwrap(view.range(of: "Button(\"Add a provider\""))
-        XCTAssertTrue(view[start.lowerBound...].contains(".background(PadzyTheme.accent, in:"))
+        XCTAssertTrue(view[start.lowerBound...].contains(".buttonStyle(PrimaryButton())"))
+        let style = try source("UI/Components/PrimaryButton.swift")
+        XCTAssertTrue(style.contains("PadzyTheme.accentPressed : PadzyTheme.accent"))
     }
 
     func testCursorSeriesUsesChromaticThemeTokenWithoutTintingMarks() throws {
@@ -66,7 +68,7 @@ final class DesignPassTests: XCTestCase {
         XCTAssertTrue(theme.contains("static let cursorSeries = Color(hex: \"61B8C4\")"))
         let chart = try source("UI/Charts/ProviderUsageChart.swift")
         XCTAssertTrue(chart.contains("id == .cursor ? PadzyTheme.cursorSeries : AgentTint.color(id)"))
-        XCTAssertEqual(chart.components(separatedBy: ".fill(seriesColor(").count - 1, 2)
+        XCTAssertEqual(chart.components(separatedBy: ".fill(seriesColor(").count - 1, 1)
         XCTAssertTrue(chart.contains("range: providers.map { seriesColor($0) }"))
         let legacy = try source("UI/Components/AgentTint.swift")
         XCTAssertTrue(legacy.contains("case .cursor:      return Color(hex: \"9AA0AA\")"))

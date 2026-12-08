@@ -288,12 +288,7 @@ extension OverviewView {
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Add a provider", action: onAddAgent)
-                .buttonStyle(.plain)
-                .font(.sans(size: 13, weight: .semibold))
-                .foregroundColor(PadzyTheme.onAccent)
-                .padding(.horizontal, PadzySpace.m)
-                .frame(minHeight: 28)
-                .background(PadzyTheme.accent, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
+                .buttonStyle(PrimaryButton())
                 .padding(.top, PadzySpace.xs)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

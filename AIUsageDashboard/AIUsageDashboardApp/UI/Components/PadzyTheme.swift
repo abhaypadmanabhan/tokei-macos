@@ -34,6 +34,7 @@ public struct PadzyTheme {
     public static let muted = ink4
 
     public static let accent = Color(hex: "FF3B70")
+    public static let accentPressed = Color(hex: "FF608B")
     public static let onAccent = Color(hex: "202027")
 
     /// Cursor data series; separate from original provider artwork and action tint.

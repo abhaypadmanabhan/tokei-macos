@@ -61,7 +61,11 @@ struct ProviderUsageChart: View {
             }
 
             if let detail {
-                RuleMark(x: .value("Day", detail.date, unit: .day))
+                RuleMark(
+                    x: .value("Day", detail.date, unit: .day),
+                    yStart: .value("Tokens", 0),
+                    yEnd: .value("Tokens", days.map(\.tokens).max() ?? 0)
+                )
                     .foregroundStyle(PadzyTheme.ink3)
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
@@ -144,16 +148,24 @@ struct ProviderUsageChart: View {
     }
 
     private var legend: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), alignment: .leading)],
                   alignment: .leading, spacing: PadzySpace.s) {
             ForEach(providers, id: \.self) { id in
                 HStack(spacing: PadzySpace.xs) {
                     Rectangle().fill(seriesColor(id)).frame(width: 10, height: 10)
                         .accessibilityHidden(true)
                     Text(providerName(id))
-                        .font(.sans(size: 12))
-                        .foregroundStyle(PadzyTheme.ink2)
+                        .lineLimit(1)
+                    if let detail {
+                        Text(TokenFormatter.format(detail.providers.first { $0.provider == id }?.tokens ?? 0))
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
                 }
+                .font(.sans(size: 12))
+                .foregroundStyle(PadzyTheme.ink2)
+                .frame(height: 16)
+                .accessibilityElement(children: .combine)
             }
         }
     }
@@ -171,48 +183,31 @@ struct ProviderUsageChart: View {
     }
 
     private func callout(_ day: ProviderUsageDay) -> some View {
-        VStack(alignment: .leading, spacing: PadzySpace.xs) {
-            HStack {
-                Text(ChartDayLabel.callout(day.date))
-                Spacer(minLength: PadzySpace.s)
-                Text("Total \(TokenFormatter.format(day.tokens))").monospacedDigit()
-            }
+        Text("\(ChartDayLabel.callout(day.date)) · Total \(TokenFormatter.format(day.tokens))")
             .font(.sans(size: 12, weight: .semibold))
+            .monospacedDigit()
             .foregroundStyle(PadzyTheme.ink)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())],
-                      alignment: .leading, spacing: PadzySpace.xs) {
-                ForEach(day.providers) { contribution in
-                    HStack(spacing: PadzySpace.s) {
-                        Rectangle().fill(seriesColor(contribution.provider)).frame(width: 8, height: 8)
-                            .accessibilityHidden(true)
-                        Text(providerName(contribution.provider)).lineLimit(1)
-                        Spacer(minLength: PadzySpace.xs)
-                        Text(TokenFormatter.format(contribution.tokens)).monospacedDigit()
-                    }
-                    .foregroundStyle(PadzyTheme.ink2)
-                }
-            }
-            .font(.sans(size: 12))
-        }
-        .padding(PadzySpace.s)
-        .background(PadzyTheme.panel, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
-        .overlay(RoundedRectangle(cornerRadius: PadzyRadius.control).stroke(PadzyTheme.border2))
-        .accessibilityElement(children: .combine)
+            .lineLimit(1)
+            .padding(.horizontal, PadzySpace.s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(PadzyTheme.panel, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
+            .accessibilityElement(children: .combine)
     }
 }
 
 /// Geometry shared by the plot's reserved readout shelf and its overlay. No mark
 /// can reach the shelf: endPadding removes it from the quantitative Y range.
 enum ProviderCalloutLayout {
-    static func reservedHeight(providerCount: Int) -> CGFloat {
-        48 + CGFloat((max(0, providerCount) + 1) / 2) * 20
+    static func reservedHeight(providerCount _: Int) -> CGFloat {
+        // Kept independent of provider count: values belong in the existing legend.
+        28
     }
 
     static func frame(in plot: CGRect, providerCount: Int) -> CGRect {
         CGRect(
-            x: plot.minX + 8, y: plot.minY + 8,
-            width: max(0, plot.width - 16),
-            height: max(0, min(plot.height - 16, reservedHeight(providerCount: providerCount) - 16))
+            x: plot.minX + 4, y: plot.minY,
+            width: max(0, min(plot.width - 8, 360)),
+            height: max(0, min(plot.height, reservedHeight(providerCount: providerCount)))
         )
     }
 }
