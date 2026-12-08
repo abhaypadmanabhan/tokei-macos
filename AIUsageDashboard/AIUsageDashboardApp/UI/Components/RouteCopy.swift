@@ -111,16 +111,25 @@ struct RouteSuggestion: Equatable {
         let differentWindow = expiringWindow.map { $0 != window } ?? false
         let quotaWindow = differentWindow ? window.lowercased() : "tightest"
         let quota = "\(percent(pick.remainingPercent)) left in its \(quotaWindow) window."
+        let resetReason = reasonSpellingOutDuration(pick, now: now)
         let reason = expiringWindow.map {
-            $0 == window ? pick.reason : pick.reason.replacingOccurrences(
+            $0 == window ? resetReason : resetReason.replacingOccurrences(
                 of: "Use this plan", with: "Use its \($0.lowercased()) window"
             )
-        } ?? pick.reason
+        } ?? resetReason
         let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(reason)" : reason
         return RouteSuggestion(
             state: .recommend, title: name(pick), window: window,
             detail: detail + staleNote,
             target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line)
+        )
+    }
+
+    private static func reasonSpellingOutDuration(_ row: RoutePlan.Row, now: Date) -> String {
+        guard let reset = row.expiringAt else { return row.reason }
+        return row.reason.replacingOccurrences(
+            of: AgentSnapshot.compactDuration(reset.timeIntervalSince(now)),
+            with: PaceCopy.lead(reset.timeIntervalSince(now))
         )
     }
 

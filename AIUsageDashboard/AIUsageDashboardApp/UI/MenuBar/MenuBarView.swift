@@ -9,10 +9,12 @@ import AIUsageDashboardCore
 /// (`MenuBarLabel`) and `MaxxerMath` are untouched (Round-2 contract).
 struct MenuBarView: View {
     @EnvironmentObject private var viewModel: DashboardViewModel
+    @ObservedObject private var cacheUpgrade = ParseCacheUpgradeState.shared
     @Environment(BurnBoard.self) private var burnBoard
     /// True only while the panel is open. A celebration plays (and is used up) only where a
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
     @State private var onScreen = false
+    @State private var refreshFeedback = PopoverRefreshFeedback()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -111,6 +113,12 @@ struct MenuBarView: View {
             ranked = rowSnapshots
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
+        }
+        // Quota keeps its top three, plus every warning or failed reading below them.
+        if agentMetric == .quota {
+            return ranked.enumerated().filter { index, snapshot in
+                index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
+            }.map(\.element)
         }
         // Failures follow the top three healthy rows, keeping every status line reachable.
         return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
@@ -221,16 +229,31 @@ struct MenuBarView: View {
         .onExitCommand { dismissPopover() }
         .onAppear {
             onScreen = true
+            refreshFeedback = PopoverRefreshFeedback()
+            observeRefreshProgress()
             #if DEBUG
             if ProofRoute.wantsPopoverQuota { agentMetric = .quota }
             #endif
         }
         .onDisappear { onScreen = false }
+        .onChange(of: viewModel.isLoading || cacheUpgrade.isRefreshing) {
+            observeRefreshProgress()
+        }
         .task {
             while !Task.isCancelled {
                 clock = Date()
                 try? await Task.sleep(for: .seconds(15))
             }
+        }
+        // Expire the brief completion line on time, without a continuously fast clock.
+        .task(id: refreshFeedback.completedAt) {
+            clock = Date()
+            guard let completedAt = refreshFeedback.completedAt else { return }
+            let remaining = 5 - Date().timeIntervalSince(completedAt)
+            guard remaining > 0 else { return }
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled else { return }
+            clock = Date()
         }
         // Reload the previous-period pace baselines after each sync (and on open).
         .task(id: viewModel.lastSyncedAt) {
@@ -239,6 +262,13 @@ struct MenuBarView: View {
     }
 
     // MARK: Hero
+
+    private func observeRefreshProgress() {
+        guard onScreen else { return }
+        clock = Date()
+        refreshFeedback.observe(updating: viewModel.isLoading,
+            refreshingAfterUpdate: cacheUpgrade.isRefreshing, now: clock)
+    }
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -252,9 +282,11 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if isStale {
-                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: clock)
-                     + (viewModel.isLoading ? " · updating…" : ""))
+            if let refreshLine = SavedAgeCopy.refreshLine(
+                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
+                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt
+            ) {
+                Text(refreshLine)
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
                     .padding(.top, 4)
@@ -480,7 +512,8 @@ struct MenuBarView: View {
     /// Restore only a usable projection that runs out before this window resets.
     /// The shared formatter owns the time, lead and five-minute rounding.
     private func providerRunOutWarning(_ snapshot: ProviderSnapshot) -> String? {
-        guard let util = tightestUtil(snapshot.providerID),
+        guard agentMetric == .quota,
+              let util = tightestUtil(snapshot.providerID),
               let pace = viewModel.pace(for: util), pace.state == .ahead,
               case .runsOut(let runsOutAt) = pace.forecast,
               let resetAt = util.resetAt, runsOutAt < resetAt else { return nil }

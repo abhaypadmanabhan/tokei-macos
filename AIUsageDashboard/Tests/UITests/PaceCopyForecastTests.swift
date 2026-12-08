@@ -50,13 +50,42 @@ final class PaceCopyForecastTests: XCTestCase {
         }
     }
 
+    func testLeadSpellsOutExactlyOneRoundedUnit() {
+        let cases: [(TimeInterval, String)] = [
+            (0.0, "1 minute"), (60, "1 minute"), (41 * 60, "41 minutes"),
+            (3600, "1 hour"), (3 * 3600, "3 hours"),
+            (24 * 3600, "24 hours"), (48 * 3600, "2 days"), (6 * 86400, "6 days")
+        ]
+        for (seconds, expected) in cases {
+            XCTAssertEqual(PaceCopy.lead(seconds), expected)
+        }
+    }
+
+    func testAccessibilityReadsForecastDurationsAsWords() throws {
+        let pace = try XCTUnwrap(QuotaPace(
+            usedPercent: 88, windowType: .monthly, windowDuration: 30 * 86400,
+            resetAt: now.addingTimeInterval(9 * 86400), now: now
+        ))
+        let cases: [(TimeInterval, String)] = [(518400, "6 days"), (10800, "3 hours"), (3600, "1 hour")]
+        for (gap, words) in cases {
+            let forecast = try XCTUnwrap(PaceCopy.forecast(
+                .runsOut(at: now.addingTimeInterval(3600)),
+                resetAt: now.addingTimeInterval(3600 + gap), now: now,
+                locale: twentyFourHour, timeZone: utc
+            ))
+            XCTAssertTrue(forecast.hasSuffix("\(words) before reset"), forecast)
+            XCTAssertTrue(PaceCopy.accessibility(pace, forecast: forecast)
+                .hasSuffix("\(words) before reset."))
+        }
+    }
+
     func testRunsOutSameDayNamesTimeAndLeadIn12Hour() {
         let text = PaceCopy.forecast(
             .runsOut(at: at(hour: 15, minute: 40)),
             resetAt: at(hour: 21, minute: 40),
             now: now, locale: twelveHour, timeZone: utc
         )
-        XCTAssertEqual(text, "Runs out ~\(ampm("3:40", "PM")), 6 h before reset")
+        XCTAssertEqual(text, "Runs out ~\(ampm("3:40", "PM")), 6 hours before reset")
     }
 
     func testRunsOutUses24HourClockWhereTheLocaleDoes() {
@@ -65,7 +94,7 @@ final class PaceCopyForecastTests: XCTestCase {
             resetAt: at(hour: 21, minute: 40),
             now: now, locale: twentyFourHour, timeZone: utc
         )
-        XCTAssertEqual(text, "Runs out ~15:40, 6 h before reset")
+        XCTAssertEqual(text, "Runs out ~15:40, 6 hours before reset")
     }
 
     func testRunsOutRoundsTheProjectionToFiveMinutes() {
@@ -75,7 +104,7 @@ final class PaceCopyForecastTests: XCTestCase {
             resetAt: at(hour: 16, minute: 20),
             now: now, locale: twentyFourHour, timeZone: utc
         )
-        XCTAssertEqual(text, "Runs out ~15:40, 40 min before reset")
+        XCTAssertEqual(text, "Runs out ~15:40, 40 minutes before reset")
     }
 
     func testRunsOutOnAnotherDayCarriesTheWeekday() {
@@ -85,7 +114,7 @@ final class PaceCopyForecastTests: XCTestCase {
             resetAt: at(hour: 2, minute: 15, dayOffset: 3),
             now: now, locale: twentyFourHour, timeZone: utc
         )
-        XCTAssertEqual(text, "Runs out ~Thu 02:15, 2 d before reset")
+        XCTAssertEqual(text, "Runs out ~Thu 02:15, 2 days before reset")
     }
 
     func testRunsOutWithoutResetNamesOnlyTheTime() {
@@ -138,7 +167,7 @@ final class PaceCopyForecastTests: XCTestCase {
         let pace = try XCTUnwrap(QuotaPace(window: window, now: now))
         XCTAssertEqual(
             PaceCopy.forecast(pace.forecast, resetAt: reset, now: now, locale: twentyFourHour, timeZone: utc),
-            "Runs out ~Thu 06:00, 3 d before reset"
+            "Runs out ~Thu 06:00, 3 days before reset"
         )
     }
 }

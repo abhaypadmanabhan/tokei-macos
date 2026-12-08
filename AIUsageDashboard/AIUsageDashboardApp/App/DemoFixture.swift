@@ -2,6 +2,14 @@
 import Foundation
 import AIUsageDashboardCore
 
+private let demoProofStartedAt = Date()
+
+private func demoReadingTime() -> Date {
+    let now = Date()
+    let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
+    return staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor ? now.addingTimeInterval(-720) : now
+}
+
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
@@ -71,11 +79,18 @@ enum DemoFixture {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
+        let proofInterval = UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval")
         let engine = SyncEngine(
             registry: ProviderRegistry(providers: providers), store: UsageStore(directory: folder),
             quotaSeriesStore: series, agentSnapshotWriter: AgentSnapshotWriter(directory: folder),
-            watcher: FileWatcher(paths: [folder], pathsProvider: { [folder] }),
-            evaluateThresholds: { _ in }
+            watcher: FileWatcher(paths: proofInterval > 0 ? [] : [folder],
+                                 pathsProvider: { proofInterval > 0 ? [] : [folder] }),
+            evaluateThresholds: { _ in
+                if proofInterval > 0 {
+                    FileHandle.standardError.write(Data("REFRESH completed \(Date().timeIntervalSince1970)\n".utf8))
+                }
+            },
+            sleep: { try await Task.sleep(for: .seconds(proofInterval > 0 ? max(8, proofInterval) : $0)) }
         )
         return DashboardViewModel(
             syncEngine: engine, store: UsageStore(directory: folder),
@@ -88,7 +103,7 @@ enum DemoFixture {
         static let demo: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
     }
 
-    /// One demo agent, fresh at every fetch so countdowns and "today" stay right.
+    /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
         var displayName: String { id.rawValue }
@@ -96,10 +111,14 @@ enum DemoFixture {
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }
         func fetchSnapshot() async throws -> ProviderSnapshot {
+            if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
+                try await Task.sleep(for: .seconds(1))
+            }
             if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
                 throw URLError(.notConnectedToInternet)
             }
-            guard let snapshot = DemoFixture.snapshots(now: Date()).first(where: { $0.providerID == id }) else {
+            let now = demoReadingTime()
+            guard let snapshot = DemoFixture.snapshots(now: now).first(where: { $0.providerID == id }) else {
                 throw CocoaError(.featureUnsupported)
             }
             return snapshot

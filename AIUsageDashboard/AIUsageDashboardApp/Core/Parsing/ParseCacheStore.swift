@@ -29,6 +29,11 @@ enum ParseCacheStore {
     static let formatVersion = 3
     static let maximumRawSize = 64 * 1024 * 1024
 
+    private struct VersionHeader: Decodable {
+        let version: Int
+        let parserSchemaVersion: Int?
+    }
+
     private struct Envelope: Codable {
         let version: Int
         let parserSchemaVersion: Int
@@ -47,10 +52,17 @@ enum ParseCacheStore {
     }
 
     static func load<Entries: Decodable>(
-        _ type: Entries.Type, from url: URL?, calendar: ParseCacheCalendarIdentity
+        _ type: Entries.Type, from url: URL?, calendar: ParseCacheCalendarIdentity,
+        onUpgrade: () -> Void = {}
     ) -> Entries? {
-        guard let url, let data = try? Data(contentsOf: url),
-              let disk = try? PropertyListDecoder().decode(Envelope.self, from: data),
+        guard let url, let data = try? Data(contentsOf: url) else { return nil }
+        // Read the version before the current envelope: older formats may lack rawSize.
+        if let header = try? PropertyListDecoder().decode(VersionHeader.self, from: data),
+           header.version != formatVersion || header.parserSchemaVersion != parserSchemaVersion {
+            onUpgrade()
+            return nil
+        }
+        guard let disk = try? PropertyListDecoder().decode(Envelope.self, from: data),
               disk.version == formatVersion, disk.parserSchemaVersion == parserSchemaVersion,
               (1...maximumRawSize).contains(disk.rawSize),
               disk.calendar == calendar,

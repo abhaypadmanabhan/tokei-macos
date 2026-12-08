@@ -390,13 +390,13 @@ extension ProviderMetadata {
     }
 
     private static let monograms: [ProviderID: String] = [
-        .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+        .codex: "Cx", .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
         .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
     ]
 
     static func iconSource(for provider: ProviderID?, size: CGFloat) -> ProviderIconSource {
         switch provider {
-        case .codex: return .asset("provider_openai")
+        case .codex where size >= 40: return .asset("provider_openai")
         // At smaller sizes the official 16×20 minimum and clear space cannot fit.
         case .opencode where size >= 40: return .asset("provider_opencode")
         default:

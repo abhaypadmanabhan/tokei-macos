@@ -68,6 +68,22 @@ enum SavedAgeCopy {
         dataAt.map { "Updated \(ago($0, now: now))" } ?? "Not updated yet"
     }
 
+    /// Refresh work is explicit; fresh idle numbers need no extra line. Keep the
+    /// completion for five seconds only when a visible refresh supplied its completion
+    /// time. A newer reading alone is a silent refresh, not something to announce.
+    static func refreshLine(
+        dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool, completedAt: Date? = nil
+    ) -> String? {
+        if refreshingAfterUpdate { return "Refreshing after update…" }
+        if updating { return "Updating…" }
+        guard let dataAt else { return "Not updated yet" }
+        let age = max(0, now.timeIntervalSince(dataAt))
+        if age > 300 { return updatedLine(dataAt: dataAt, now: now) }
+        guard let completedAt else { return nil }
+        let completionAge = max(0, now.timeIntervalSince(completedAt))
+        return completionAge < 5 ? "Updated just now" : nil
+    }
+
     /// The status-strip line while saved numbers are on screen.
     static func statusLine(savedAt: Date?, updating: Bool, now: Date) -> String {
         let saved = savedAt.map { "Saved \(ago($0, now: now))" } ?? "Saved earlier"
@@ -92,5 +108,21 @@ enum SavedAgeCopy {
         guard !todayIsUnknown else { return ("—", "\(name), today's tokens not known yet") }
         let value = TokenFormatter.format(tokens)
         return (value, "\(name), \(value) tokens today")
+    }
+}
+
+/// Completion feedback belongs to one open popover: acknowledge only progress shown here.
+struct PopoverRefreshFeedback {
+    private(set) var completedAt: Date?
+    private var showedProgress = false
+
+    mutating func observe(updating: Bool, refreshingAfterUpdate: Bool, now: Date) {
+        if updating || refreshingAfterUpdate {
+            showedProgress = true
+            completedAt = nil
+        } else if showedProgress {
+            completedAt = now
+            showedProgress = false
+        }
     }
 }
