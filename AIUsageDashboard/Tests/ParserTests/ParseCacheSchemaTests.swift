@@ -222,7 +222,7 @@ extension ParseCacheSchemaTests {
         let (url, original) = try cacheEnvelope()
         let payload = try XCTUnwrap(original["payload"] as? Data)
         for (index, malformed) in [Data(), Data("not-lzfse".utf8), Data(payload.dropLast()),
-                                   payload + Data([0xff])].enumerated() {
+                                   Data("invalid-stream-bvx$".utf8), payload + Data([0xff])].enumerated() {
             var envelope = original
             envelope["payload"] = malformed
             envelope["digest"] = Data(SHA256.hash(data: malformed))
@@ -244,10 +244,12 @@ extension ParseCacheSchemaTests {
         let payload = try (raw as NSData).compressed(using: .lzfse) as Data
         envelope["payload"] = payload
         envelope["digest"] = Data(SHA256.hash(data: payload))
-        envelope["rawSize"] = raw.count
-        try writeEnvelope(envelope, to: url)
-        XCTAssertNil(ParseCacheStore.load([String: Data].self, from: url,
-            calendar: ParseCacheCalendarIdentity(calendar)))
+        for declaredSize in [raw.count, 64 * 1024 * 1024, 1] {
+            envelope["rawSize"] = declaredSize
+            try writeEnvelope(envelope, to: url)
+            XCTAssertNil(ParseCacheStore.load([String: Data].self, from: url,
+                calendar: ParseCacheCalendarIdentity(calendar)), "Accepted oversized output with size \(declaredSize)")
+        }
         try good.write(to: url)
         XCTAssertThrowsError(try ParseCacheStore.save(entries, to: url,
             calendar: ParseCacheCalendarIdentity(calendar)))

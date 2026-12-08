@@ -101,7 +101,7 @@ actor CodexCompressedLogCache {
     }
 
     private enum StoredOutcome {
-        case decoded(Data, first: Date?, last: Date?, malformed: Int, decoderSeconds: TimeInterval)
+        case decoded(Data, rawSize: Int, first: Date?, last: Date?, malformed: Int, decoderSeconds: TimeInterval)
         case failed(String)
 
         init(_ outcome: Outcome) throws {
@@ -109,8 +109,10 @@ actor CodexCompressedLogCache {
             case .decoded(let decoded):
                 let encoder = PropertyListEncoder()
                 encoder.outputFormat = .binary
-                let bytes = try (encoder.encode(decoded.summary) as NSData).compressed(using: .lzfse) as Data
-                self = .decoded(bytes, first: decoded.firstEventAt,
+                let raw = try encoder.encode(decoded.summary)
+                guard raw.count <= ParseCacheStore.maximumRawSize else { throw CocoaError(.coderInvalidValue) }
+                let bytes = try (raw as NSData).compressed(using: .lzfse) as Data
+                self = .decoded(bytes, rawSize: raw.count, first: decoded.firstEventAt,
                                 last: decoded.lastEventAt, malformed: decoded.malformedCount,
                                 decoderSeconds: decoded.decoderSeconds)
             case .failed(let reason): self = .failed(reason)
@@ -119,8 +121,10 @@ actor CodexCompressedLogCache {
 
         func load() throws -> Outcome {
             switch self {
-            case let .decoded(data, first, last, malformed, seconds):
-                let bytes = try (data as NSData).decompressed(using: .lzfse) as Data
+            case let .decoded(data, rawSize, first, last, malformed, seconds):
+                guard let bytes = ParseCacheStore.decompress(data, rawSize: rawSize) else {
+                    throw CocoaError(.coderInvalidValue)
+                }
                 return .decoded(Decoded(summary: try PropertyListDecoder().decode(Summary.self, from: bytes),
                                         firstEventAt: first, lastEventAt: last,
                                         malformedCount: malformed, decoderSeconds: seconds))

@@ -60,10 +60,11 @@ enum ParseCacheStore {
 
     /// Foundation's convenience decoder has no output bound. Stream into a fixed
     /// scratch buffer and reject an overrun before appending it to the raw plist.
-    private static func decompress(_ payload: Data, rawSize: Int) -> Data? {
+    static func decompress(_ payload: Data, rawSize: Int) -> Data? {
         // The stream API may buffer trailing bytes after its end marker. Require the
         // LZFSE end-of-stream block at the envelope boundary as well.
-        guard payload.suffix(4) == Data([0x62, 0x76, 0x78, 0x24]) else { return nil }
+        guard (1...maximumRawSize).contains(rawSize),
+              payload.suffix(4) == Data([0x62, 0x76, 0x78, 0x24]) else { return nil }
         let capacity = 64 * 1024
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
         defer { buffer.deallocate() }

@@ -314,3 +314,21 @@ extension CodexCompressedRolloutTests {
                        "Retain per-file aggregates, not a serialized copy of every decoded record.")
     }
 }
+
+extension CodexCompressedRolloutTests {
+    func testSharedAggregateCacheRetainsBoundedRawSizeForRehydration() async throws {
+        let url = try write("bounded-aggregate.jsonl.zst", fixture())
+        _ = await parser().parse(logSources: [source(url)])
+        func retainedSizes(in value: Any) -> [Int] {
+            if value is Data { return [] }
+            let children = Array(Mirror(reflecting: value).children)
+            if let size = children.first(where: { $0.label == "rawSize" })?.value as? Int {
+                return [size]
+            }
+            return children.flatMap { retainedSizes(in: $0.value) }
+        }
+        let sizes = retainedSizes(in: CodexCompressedLogCache.shared)
+        XCTAssertFalse(sizes.isEmpty, "Every compressed aggregate must carry its bounded raw size.")
+        XCTAssertTrue(sizes.allSatisfy { (1...(64 * 1024 * 1024)).contains($0) })
+    }
+}
