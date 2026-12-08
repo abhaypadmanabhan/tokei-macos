@@ -112,6 +112,8 @@ struct MenuBarView: View {
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
+        // Quota keeps every row and its warning; only Tokens ranks a top-three list.
+        if agentMetric == .quota { return ranked }
         // Failures follow the top three healthy rows, keeping every status line reachable.
         return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
     }
@@ -480,7 +482,8 @@ struct MenuBarView: View {
     /// Restore only a usable projection that runs out before this window resets.
     /// The shared formatter owns the time, lead and five-minute rounding.
     private func providerRunOutWarning(_ snapshot: ProviderSnapshot) -> String? {
-        guard let util = tightestUtil(snapshot.providerID),
+        guard agentMetric == .quota,
+              let util = tightestUtil(snapshot.providerID),
               let pace = viewModel.pace(for: util), pace.state == .ahead,
               case .runsOut(let runsOutAt) = pace.forecast,
               let resetAt = util.resetAt, runsOutAt < resetAt else { return nil }
