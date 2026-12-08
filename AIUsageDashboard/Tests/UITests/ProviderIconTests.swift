@@ -67,6 +67,7 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertTrue(row.contains("HStack(spacing: PadzySpace.s)"))
         XCTAssertTrue(row.contains("ProviderIcon(provider: snapshot.providerID, size: 12)"))
         XCTAssertFalse(row.contains("ProviderBrandMark"))
+        XCTAssertTrue(row.contains(".frame(minHeight: 18)"), "Smaller artwork must retain the existing row height")
         XCTAssertFalse(row.contains("Text(snapshot.displayName)"))
         let icon = try String(
             contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8

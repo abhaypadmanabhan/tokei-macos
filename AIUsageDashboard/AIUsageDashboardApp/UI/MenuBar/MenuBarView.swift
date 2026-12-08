@@ -482,6 +482,9 @@ struct MenuBarView: View {
                 .foregroundColor(isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
+        // Retain the old 18pt row when its artwork shrinks to 12pt, so changing
+        // Tokens/Quota does not resize the popover.
+        .frame(minHeight: 18)
     }
 
     private func quotaCaption(_ snapshot: ProviderSnapshot) -> String? {
