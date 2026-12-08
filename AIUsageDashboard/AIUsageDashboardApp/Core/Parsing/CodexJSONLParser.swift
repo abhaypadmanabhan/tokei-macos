@@ -38,7 +38,7 @@ public actor CodexJSONLParser {
 
     var calendar: Calendar
     private var cacheCalendarIdentity: ParseCacheCalendarIdentity
-    private let now: () -> Date
+    let now: () -> Date
 
     /// Caches per-file aggregates so unchanged logs are not re-parsed on every sync.
     /// Each entry retains additive usage plus the per-file latest-wins values needed
@@ -46,6 +46,7 @@ public actor CodexJSONLParser {
     var fileCache: [String: FileCacheEntry] = [:]
     let cacheURL: URL?
     var loadedPersistentCache = false
+    var lastFailedPersistAt: Date?
     private var fileReadCount = 0
     private var compressedDecoderSeconds: TimeInterval = 0
     private var calendarEpoch = UUID()

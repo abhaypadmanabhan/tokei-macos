@@ -1,6 +1,7 @@
 import Compression
 import CryptoKit
 import Foundation
+import os
 
 /// The bucket rules are part of the cache fingerprint, including locale week rules.
 struct ParseCacheCalendarIdentity: Codable, Equatable, Sendable {
@@ -20,6 +21,8 @@ struct ParseCacheCalendarIdentity: Codable, Equatable, Sendable {
 }
 
 enum ParseCacheStore {
+    private static let logger = Logger(subsystem: "ai.padzy.tokei", category: "ParseCacheStore")
+
     /// Bump when Claude or Codex per-file parse semantics change, then update the
     /// golden hash in ParseCacheSchemaTests. Format version only tracks the envelope.
     static let parserSchemaVersion = 4
@@ -109,7 +112,10 @@ enum ParseCacheStore {
         // LZFSE is local to Apple platforms, just like this disposable cache.
         let (payload, rawSize) = try autoreleasepool {
             let raw = try encoder.encode(entries)
-            guard raw.count <= maximumRawSize else { throw CocoaError(.coderInvalidValue) }
+            guard raw.count <= maximumRawSize else {
+                logger.info("Parse cache exceeds the raw-size cap (\(raw.count) bytes); skipping this checkpoint.")
+                throw CocoaError(.coderInvalidValue)
+            }
             return (try (raw as NSData).compressed(using: .lzfse) as Data, raw.count)
         }
         let disk = Envelope(version: formatVersion, parserSchemaVersion: parserSchemaVersion,
@@ -118,7 +124,7 @@ enum ParseCacheStore {
         let data = try encoder.encode(disk)
         try SecureFileWriter.write(data, to: url)
         PerformanceProbe.emit("parse_cache_write", fields: [
-            "cache": url.lastPathComponent, "bytes": String(data.count),
+            "cache": url.lastPathComponent, "bytes": String(data.count), "rawSize": String(rawSize),
             "elapsed_ms": String(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
         ])
     }
