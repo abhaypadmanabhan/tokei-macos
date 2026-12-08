@@ -187,8 +187,10 @@ final class CodexPersistentCacheTests: XCTestCase {
     }
 
     private func assertRejectedParserSchema(_ schema: Int?) async throws {
-        let plain = try write("schema.jsonl", ZstdDecoder.decode(fixture()))
-        let logs = sources([plain])
+        let data = try fixture()
+        let plain = try write("schema.jsonl", ZstdDecoder.decode(data))
+        let compressed = try write("compressed-schema.jsonl.zst", data)
+        let logs = sources([plain, compressed])
         _ = await parser().parse(logSources: logs)
         var envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
             from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
@@ -196,7 +198,7 @@ final class CodexPersistentCacheTests: XCTestCase {
         var entries = try PropertyListDecoder().decode([String: CodexJSONLParser.FileCacheEntry].self,
                                                       from: payload)
         // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
-        entries[plain.path]?.aggregate = .empty
+        for log in logs { entries[log.url.path]?.aggregate = .empty }
         let stalePayload = try PropertyListEncoder().encode(entries)
         envelope["payload"] = stalePayload
         envelope["digest"] = Data(SHA256.hash(data: stalePayload))
@@ -204,11 +206,12 @@ final class CodexPersistentCacheTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
             .write(to: cacheURL, options: .atomic)
 
+        try await forgetCompressedFixture(compressed)
         let relaunched = parser()
         let result = await relaunched.parse(logSources: logs)
-        XCTAssertEqual(result.lifetime.totalTokens, 150)
+        XCTAssertEqual(result.lifetime.totalTokens, 300)
         try assertAggregate(result, await parser(persist: false).parse(logSources: logs))
         let reads = await relaunched.fileReadCountForTesting()
-        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(reads, 2)
     }
 }
