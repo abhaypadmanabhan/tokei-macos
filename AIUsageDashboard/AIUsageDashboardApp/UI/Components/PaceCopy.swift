@@ -1,8 +1,8 @@
 import Foundation
 import AIUsageDashboardCore
 
-/// Words for a `QuotaPace`, in the maxxer voice: behind the clock is room you can still
-/// spend before the reset, ahead is burning faster than the window refills. Shared by the
+/// Words for a `QuotaPace`, using one pace vocabulary: under pace is room you can still
+/// spend before the reset, ahead of pace is burning faster than the window refills. Shared by the
 /// Overview bars, the drill-in rows and the menu-bar popover so they never word it twice.
 ///
 /// Pure (Foundation only) so `AIUsageDashboardCoreTests` compiles it directly; the views
@@ -15,8 +15,8 @@ enum PaceCopy {
     static func phrase(_ pace: QuotaPace) -> String {
         switch pace.state {
         case .behind: return "\(points(pace)) pts under pace"
-        case .onPace: return "On pace with the clock"
-        case .ahead: return "\(points(pace)) pts ahead of the clock"
+        case .onPace: return "On pace"
+        case .ahead: return "\(points(pace)) pts ahead of pace"
         }
     }
 

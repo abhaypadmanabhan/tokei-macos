@@ -112,6 +112,9 @@ enum DemoFixture {
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's day is a little ahead; Cursor's month is nearly spent, so it is the one to avoid.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
+        let cursorPaceDuration: TimeInterval? =
+            UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
         let observed = now.addingTimeInterval(-40)
         let claude = provider(
             .claudeCode, "Claude Code", now: now, calendar: calendar, dailyScale: 21_000_000, seed: 3,
@@ -141,7 +144,7 @@ enum DemoFixture {
             .cursor, "Cursor", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
-                window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: 30 * 86_400,
+                window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
                        observed: observed, now: now, bucket: "cursor_auto", label: "Auto")
             ],
             warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]
@@ -215,7 +218,7 @@ enum DemoFixture {
     }
 
     private static func window(
-        _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval,
+        _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval?,
         observed: Date, now: Date, bucket: String, label: String? = nil
     ) -> QuotaWindow {
         QuotaWindow(

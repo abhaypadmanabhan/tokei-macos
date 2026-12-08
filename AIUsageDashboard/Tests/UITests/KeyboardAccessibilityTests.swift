@@ -34,7 +34,7 @@ final class KeyboardAccessibilityTests: XCTestCase {
             menu, from: "private func quotaRowAccessibilityLabel(", to: "private func quotaBarColor("
         )
         XCTAssertFalse(value.contains("snapshot.displayName"), "The enclosing row already announces the provider name")
-        XCTAssertTrue(value.contains("tightest quota"))
+        XCTAssertTrue(value.contains("percent left"), "Quota values state the remaining direction")
         XCTAssertTrue(value.contains("resets in"))
     }
 
