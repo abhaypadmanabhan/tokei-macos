@@ -313,11 +313,6 @@ enum SignInSteps {
                 : shellQuoted(configDirectory)
         }
         switch providerID {
-        case .claudeCode:
-            guard let dir = profile(".claude") else {
-                return "Sign in again: run claude in Terminal and type /login, then Retry."
-            }
-            return "Sign in again: run CLAUDE_CONFIG_DIR=\(dir) claude in Terminal and type /login, then Retry."
         case .codex:
             guard let dir = profile(".codex") else { return "Sign in again: run codex login in Terminal, then Retry." }
             return "Sign in again: run CODEX_HOME=\(dir) codex login in Terminal, then Retry."

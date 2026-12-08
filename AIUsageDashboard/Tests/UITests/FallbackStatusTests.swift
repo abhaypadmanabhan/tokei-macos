@@ -83,8 +83,10 @@ final class FallbackStatusTests: XCTestCase {
     }
 
     func testSignInStepsNameTheCommand() {
-        XCTAssertEqual(SignInSteps.text(for: .claudeCode),
-                       "Sign in again: run claude in Terminal and type /login, then Retry.")
+        XCTAssertEqual(SignInSteps.text(for: .codex),
+                       "Sign in again: run codex login in Terminal, then Retry.")
+        XCTAssertNil(SignInSteps.text(for: .claudeCode))
+        XCTAssertNil(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/.claude-work"))
         XCTAssertNil(SignInSteps.text(for: .cursor))
     }
 

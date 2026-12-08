@@ -22,7 +22,7 @@ final class StatusRecoveryTests: XCTestCase {
     func testRecoveryRequiresTheAccountBeingRepaired() {
         func snapshot(_ repaired: AccountQuotaStatus) -> ProviderSnapshot {
             ProviderSnapshot(
-                providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                 todayUsage: .unavailable, weekUsage: .unavailable,
                 accounts: [
                     ProviderAccountUsage(id: "healthy", label: "other", quotaWindows: [],
@@ -33,11 +33,11 @@ final class StatusRecoveryTests: XCTestCase {
             )
         }
         let failed = SignInSteps.focusedLine(
-            for: .claudeCode, name: "Claude Code", snapshot: snapshot(.requestFailed), accountID: "repair"
+            for: .codex, name: "Codex", snapshot: snapshot(.requestFailed), accountID: "repair"
         )
         XCTAssertEqual(failed?.needsRetry, true)
         let recovered = SignInSteps.focusedLine(
-            for: .claudeCode, name: "Claude Code", snapshot: snapshot(.eligible), accountID: "repair"
+            for: .codex, name: "Codex", snapshot: snapshot(.eligible), accountID: "repair"
         )
         XCTAssertEqual(recovered?.needsRetry, false)
     }
