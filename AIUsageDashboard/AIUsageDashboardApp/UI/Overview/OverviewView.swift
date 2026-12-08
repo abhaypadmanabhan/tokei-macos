@@ -17,6 +17,7 @@ struct OverviewView: View {
     // `OverviewView` and that file touches either.
     @EnvironmentObject var viewModel: DashboardViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var addProviderFocused: Bool
 
     /// Open a provider's drill-in (wired by `DashboardView` to `openProvider`).
     var onSelectProvider: (ProviderID) -> Void = { _ in }
@@ -288,7 +289,8 @@ extension OverviewView {
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Add a provider", action: onAddAgent)
-                .buttonStyle(PrimaryButton())
+                .buttonStyle(PrimaryButton(isFocused: addProviderFocused))
+                .focused($addProviderFocused)
                 .padding(.top, PadzySpace.xs)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

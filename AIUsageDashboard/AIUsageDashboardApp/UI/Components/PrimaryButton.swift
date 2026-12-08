@@ -3,7 +3,7 @@ import SwiftUI
 /// Keep the entire primary-action shape inside the button label so its padding
 /// receives clicks and keyboard focus follows the same rounded rectangle.
 struct PrimaryButton: ButtonStyle {
-    @Environment(\.isFocused) private var isFocused
+    var isFocused = false
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: PadzyRadius.control)

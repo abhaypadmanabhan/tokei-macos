@@ -59,24 +59,20 @@ final class DesignRefinementTests: XCTestCase {
         XCTAssertTrue(rule.contains("days.map(\\.tokens).max()"))
     }
 
-    func testPrimaryButtonOwnsTheFilledHitAreaAndPressedAndFocusStates() throws {
-        let url = app.appendingPathComponent("UI/Components/PrimaryButton.swift")
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return XCTFail("Missing shared PrimaryButton style; wrapper padding is not clickable")
-        }
-        let style = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(style.contains("struct PrimaryButton: ButtonStyle"))
-        XCTAssertTrue(style.contains("configuration.label"))
-        XCTAssertTrue(style.contains("configuration.isPressed"))
-        XCTAssertTrue(style.contains(".frame(minHeight: 28)"))
-        XCTAssertTrue(style.contains(".contentShape(shape)"))
-        XCTAssertTrue(style.contains("PadzyTheme.accent"))
-        XCTAssertTrue(style.contains("PadzyTheme.onAccent"))
-        XCTAssertTrue(style.contains("isFocused"))
-        XCTAssertTrue(style.contains("shape.stroke"))
-        let view = try source("UI/Overview/OverviewView.swift")
-        let start = try XCTUnwrap(view.range(of: "Button(\"Add a provider\""))
-        XCTAssertTrue(view[start.lowerBound...].contains(".buttonStyle(PrimaryButton())"))
+    func testPrimaryButtonDoesNotInheritTheContainersFocusRing() throws {
+        let theme = try source("UI/Components/PadzyTheme.swift")
+        let style = try source("UI/Components/PrimaryButton.swift")
+        let overview = try source("UI/Overview/OverviewView.swift")
+        let start = try XCTUnwrap(overview.range(of: "// MARK: Quota empty state"))
+        let emptyState = String(overview[start.lowerBound...])
+        let output = try runSwift(theme + "\n" + style + buttonFocusScript + emptyState)
+        let values = output.split(separator: "\n").compactMap { Int($0) }
+        XCTAssertEqual(values.count, 4, output)
+        guard values.count == 4 else { return }
+        XCTAssertEqual(values[0], 1, "The offscreen panel must be key")
+        XCTAssertEqual(values[1], 1, "The container must really have focus")
+        XCTAssertGreaterThan(values[2], 100, "The actual accent-filled button must be rendered")
+        XCTAssertEqual(values[3], 0, "Container focus must not draw accent pixels outside the button fill")
     }
 
     func testRealPrimaryButtonReceivesClicksInItsPaddingAndKeepsTextContrast() throws {
@@ -94,6 +90,66 @@ final class DesignRefinementTests: XCTestCase {
         XCTAssertEqual(Array(values[1...3]), [1, 1, 1], "Left, right and bottom padding must each fire once")
         XCTAssertGreaterThanOrEqual(values[4], 4.7)
         XCTAssertGreaterThan(values[5], values[4], "The distinct pressed fill must preserve text contrast")
+    }
+
+    private var buttonFocusScript: String {
+        """
+
+        final class KeyPanel: NSPanel { override var canBecomeKey: Bool { true } }
+        var containerHasFocus = false
+        struct OverviewView: View {
+            @FocusState private var addProviderFocused: Bool
+            var onAddAgent: () -> Void = {}
+            var body: some View { quotaEmptyState }
+        }
+        struct FocusContainer: View {
+            @FocusState private var focused: Bool
+            var body: some View {
+                OverviewView()
+                    .padding(20)
+                    .frame(width: 600, height: 200, alignment: .topLeading)
+                    .background(PadzyTheme.ground)
+                    .focusable()
+                    .focused($focused)
+                    .onAppear { focused = true }
+                    .onChange(of: focused) { _, value in containerHasFocus = value }
+            }
+        }
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        let button = Button("Add a provider") {}.buttonStyle(PrimaryButton()).fixedSize()
+        let buttonWidth = NSHostingView(rootView: button).fittingSize.width
+        let host = NSHostingView(rootView: FocusContainer())
+        let panel = KeyPanel(contentRect: NSRect(x: -3000, y: -3000, width: 600, height: 200),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.contentView = host
+        panel.makeKeyAndOrderFront(nil)
+        defer { panel.orderOut(nil) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        var accentPixels = 0
+        var outsideFill = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                if color.redComponent > 0.9 && color.greenComponent < 0.35
+                    && color.blueComponent > 0.3 && color.blueComponent < 0.55 {
+                    accentPixels += 1
+                    if CGFloat(x) < 20 * scale || CGFloat(x) >= (20 + buttonWidth) * scale {
+                        outsideFill += 1
+                    }
+                }
+            }
+        }
+        print(panel.isKeyWindow ? 1 : 0)
+        print(containerHasFocus ? 1 : 0)
+        print(accentPixels)
+        print(outsideFill)
+
+        """
     }
 
     private var buttonHitScript: String {

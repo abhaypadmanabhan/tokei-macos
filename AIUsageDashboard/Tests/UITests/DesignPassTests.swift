@@ -58,7 +58,8 @@ final class DesignPassTests: XCTestCase {
     func testEmptyActionUsesTokeiAccentToken() throws {
         let view = try source("UI/Overview/OverviewView.swift")
         let start = try XCTUnwrap(view.range(of: "Button(\"Add a provider\""))
-        XCTAssertTrue(view[start.lowerBound...].contains(".buttonStyle(PrimaryButton())"))
+        XCTAssertTrue(view[start.lowerBound...].contains(".buttonStyle(PrimaryButton(isFocused: addProviderFocused))"))
+        XCTAssertTrue(view[start.lowerBound...].contains(".focused($addProviderFocused)"))
         let style = try source("UI/Components/PrimaryButton.swift")
         XCTAssertTrue(style.contains("PadzyTheme.accentPressed : PadzyTheme.accent"))
     }
