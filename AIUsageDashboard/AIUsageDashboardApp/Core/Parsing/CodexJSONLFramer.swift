@@ -33,9 +33,7 @@ struct CodexJSONLFramer {
             } else {
                 var line = Data(buffer[lineStart..<newline])
                 if line.last == 0x0D { line.removeLast() }
-                if !line.isEmpty {
-                    autoreleasepool { process(parseLine(line), onRecord: onRecord) }
-                }
+                if !line.isEmpty { process(parseLine(line), onRecord: onRecord) }
             }
             lineStart = buffer.index(after: newline)
             searchStart = lineStart
@@ -56,17 +54,15 @@ struct CodexJSONLFramer {
 
     mutating func finish(parseLine: (Data) -> CodexLineParseOutcome,
                          onRecord: (CodexUsageRecord) -> Void) -> JSONLParseResult {
-        autoreleasepool {
-            if !buffer.isEmpty, !discardingOversizedRecord {
-                let outcome = parseLine(buffer)
-                if case .malformed = outcome, Self.isIncompleteJSON(buffer) {
-                    return result
-                }
-                process(outcome, onRecord: onRecord)
-                finalOffset += UInt64(buffer.count)
+        if !buffer.isEmpty, !discardingOversizedRecord {
+            let outcome = parseLine(buffer)
+            if case .malformed = outcome, Self.isIncompleteJSON(buffer) {
+                return result
             }
-            return result
+            process(outcome, onRecord: onRecord)
+            finalOffset += UInt64(buffer.count)
         }
+        return result
     }
 
     private var result: JSONLParseResult {

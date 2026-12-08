@@ -117,19 +117,17 @@ extension ClaudeJSONLParser {
         onRecord: (ClaudeUsageRecord) -> Void
     ) {
         guard !buffer.isEmpty else { return }
-        autoreleasepool {
-            switch parseLine(buffer) {
-            case .usage(let record):
-                onRecord(record)
-                finalOffset += UInt64(buffer.count)
-            case .skipped:
-                finalOffset += UInt64(buffer.count)
-            case .malformed where isIncompleteJSON(buffer):
-                break
-            case .malformed:
-                malformedCount += 1
-                finalOffset += UInt64(buffer.count)
-            }
+        switch parseLine(buffer) {
+        case .usage(let record):
+            onRecord(record)
+            finalOffset += UInt64(buffer.count)
+        case .skipped:
+            finalOffset += UInt64(buffer.count)
+        case .malformed where isIncompleteJSON(buffer):
+            break
+        case .malformed:
+            malformedCount += 1
+            finalOffset += UInt64(buffer.count)
         }
     }
 
@@ -138,15 +136,13 @@ extension ClaudeJSONLParser {
         malformedCount: inout Int,
         onRecord: (ClaudeUsageRecord) -> Void
     ) {
-        autoreleasepool {
-            switch parseLine(data) {
-            case .usage(let record):
-                onRecord(record)
-            case .skipped:
-                break
-            case .malformed:
-                malformedCount += 1
-            }
+        switch parseLine(data) {
+        case .usage(let record):
+            onRecord(record)
+        case .skipped:
+            break
+        case .malformed:
+            malformedCount += 1
         }
     }
 
