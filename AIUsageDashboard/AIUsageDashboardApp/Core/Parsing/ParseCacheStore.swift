@@ -58,17 +58,18 @@ enum ParseCacheStore {
         }
     }
 
-    /// Foundation's convenience decoder has no output bound. Stream into a fixed
-    /// scratch buffer and reject an overrun before appending it to the raw plist.
+    /// Decode directly into one allocation, with one spare byte to detect output
+    /// beyond the declaration and let an exact-size stream consume its end marker.
     static func decompress(_ payload: Data, rawSize: Int) -> Data? {
-        // The stream API may buffer trailing bytes after its end marker. Require the
-        // LZFSE end-of-stream block at the envelope boundary as well.
+        // Require the LZFSE end block at the envelope boundary, then also verify
+        // complete source consumption so concatenated streams cannot be accepted.
         guard (1...maximumRawSize).contains(rawSize),
               payload.suffix(4) == Data([0x62, 0x76, 0x78, 0x24]) else { return nil }
-        let capacity = 64 * 1024
+        let capacity = rawSize + 1
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
-        defer { buffer.deallocate() }
-        var stream = compression_stream(dst_ptr: buffer, dst_size: 0, src_ptr: UnsafePointer(buffer),
+        var transferred = false
+        defer { if !transferred { buffer.deallocate() } }
+        var stream = compression_stream(dst_ptr: buffer, dst_size: capacity, src_ptr: UnsafePointer(buffer),
                                         src_size: 0, state: nil)
         guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_LZFSE)
             == COMPRESSION_STATUS_OK else { return nil }
@@ -76,22 +77,23 @@ enum ParseCacheStore {
         return payload.withUnsafeBytes { bytes -> Data? in
             guard let source = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
             stream.src_ptr = source
-            stream.src_size = bytes.count
-            var result = Data()
-            while true {
-                stream.dst_ptr = buffer
-                stream.dst_size = capacity
-                let remaining = stream.src_size
-                let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
-                let written = capacity - stream.dst_size
-                guard written <= rawSize - result.count else { return nil }
-                result.append(buffer, count: written)
-                if status == COMPRESSION_STATUS_END {
-                    return stream.src_size == 0 && result.count == rawSize ? result : nil
-                }
-                guard status == COMPRESSION_STATUS_OK,
-                      stream.src_size < remaining || written > 0 else { return nil }
-            }
+            stream.src_size = bytes.count - 4
+            stream.dst_ptr = buffer
+            stream.dst_size = capacity
+            // The decoder may read ahead past END. Withhold the final marker so
+            // an earlier END (including a second appended stream) cannot be hidden.
+            guard compression_stream_process(&stream, 0) == COMPRESSION_STATUS_OK,
+                  stream.src_size == 0 else { return nil }
+            stream.src_ptr = source.advanced(by: bytes.count - 4)
+            stream.src_size = 4
+            let status = compression_stream_process(&stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+            guard status == COMPRESSION_STATUS_END, stream.src_size == 0,
+                  capacity - stream.dst_size == rawSize else { return nil }
+            let result = Data(bytesNoCopy: buffer, count: rawSize, deallocator: .custom { pointer, _ in
+                pointer.deallocate()
+            })
+            transferred = true
+            return result
         }
     }
 

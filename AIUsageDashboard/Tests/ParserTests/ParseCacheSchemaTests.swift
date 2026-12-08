@@ -1,4 +1,6 @@
+import Compression
 import CryptoKit
+import Darwin
 import XCTest
 @testable import AIUsageDashboardCore
 
@@ -205,6 +207,82 @@ final class ParseCacheSchemaTests: XCTestCase {
 }
 
 extension ParseCacheSchemaTests {
+    func testLargeDecodeUsesOneOutputAllocation() throws {
+        let rawSize = 48 * 1024 * 1024
+        let payload = try compressedZeros(count: rawSize)
+        let before = try peakPhysicalFootprint()
+        let decoded = try XCTUnwrap(ParseCacheStore.decompress(payload, rawSize: rawSize))
+        let growth = try peakPhysicalFootprint() - before
+        print("large-decode peak growth bytes: \(growth)")
+        XCTAssertEqual(decoded.count, rawSize)
+        XCTAssertTrue(decoded.allSatisfy { $0 == 0 })
+        XCTAssertLessThan(growth, Int64(rawSize + 1024 * 1024),
+                          "Growing and copying the raw plist must not retain multiple output allocations.")
+    }
+
+    func testForgedLargeStreamCannotGrowPeakFootprint() throws {
+        // Encode incrementally so the fixture never raises the process peak by 768 MiB.
+        let payload = try compressedZeros(count: 768 * 1024 * 1024)
+        XCTAssertLessThan(payload.count, 1024 * 1024)
+        let before = try peakPhysicalFootprint()
+        let decoded = ParseCacheStore.decompress(payload, rawSize: 4096)
+        let growth = try peakPhysicalFootprint() - before
+        print("forged-stream peak growth bytes: \(growth); compressed bytes: \(payload.count)")
+        XCTAssertNil(decoded)
+        XCTAssertLessThan(growth, 32 * 1024 * 1024,
+                          "Reject excess output before allocating it, even when the final size check rejects it.")
+    }
+
+    func testRejectsASecondStreamAfterTheEndMarker() throws {
+        let payload = try compressedZeros(count: 4096)
+        XCTAssertEqual(ParseCacheStore.decompress(payload, rawSize: 4096)?.count, 4096)
+        XCTAssertNil(ParseCacheStore.decompress(payload + payload, rawSize: 4096))
+    }
+
+    private func peakPhysicalFootprint() throws -> Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        XCTAssertEqual(status, KERN_SUCCESS)
+        return info.ledger_phys_footprint_peak
+    }
+
+    private func compressedZeros(count: Int) throws -> Data {
+        let chunkSize = 64 * 1024
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { buffer.deallocate() }
+        let zeros = [UInt8](repeating: 0, count: chunkSize)
+        var stream = compression_stream(dst_ptr: buffer, dst_size: 0, src_ptr: UnsafePointer(buffer),
+                                        src_size: 0, state: nil)
+        XCTAssertEqual(compression_stream_init(&stream, COMPRESSION_STREAM_ENCODE, COMPRESSION_LZFSE),
+                       COMPRESSION_STATUS_OK)
+        defer { compression_stream_destroy(&stream) }
+        return try zeros.withUnsafeBufferPointer { source in
+            var remaining = count
+            var payload = Data()
+            repeat {
+                let inputSize = min(remaining, chunkSize)
+                stream.src_ptr = try XCTUnwrap(source.baseAddress)
+                stream.src_size = inputSize
+                remaining -= inputSize
+                repeat {
+                    stream.dst_ptr = buffer
+                    stream.dst_size = chunkSize
+                    let flags = remaining == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+                    let status = compression_stream_process(&stream, flags)
+                    payload.append(buffer, count: chunkSize - stream.dst_size)
+                    if status == COMPRESSION_STATUS_END { return payload }
+                    guard status == COMPRESSION_STATUS_OK else { throw CocoaError(.coderInvalidValue) }
+                } while stream.src_size > 0 || remaining == 0
+            } while remaining > 0
+            throw CocoaError(.coderInvalidValue)
+        }
+    }
+
     func testRejectsUnderstatedOverstatedAndUnboundedRawSizes() throws {
         let (url, original) = try cacheEnvelope()
         let payload = try XCTUnwrap(original["payload"] as? Data)
