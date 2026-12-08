@@ -160,7 +160,7 @@ public actor ClaudeJSONLParser {
                 for (key, record) in entry.recordsByID {
                     guard var claimed = claims[key] else {
                         claims[key] = ClaimedRecord(record: record, ownerID: account.id, ambiguous: false)
-                        accumulate(into: &allocations[account.id, default: .empty], record: record)
+                        accumulate(into: &allocations[account.id, default: .empty], record: record.usageRecord)
                         continue
                     }
 
@@ -170,16 +170,16 @@ public actor ClaudeJSONLParser {
                         ambiguousKeys += 1
                         ambiguousOwnerIDs.insert(claimed.ownerID)
                     }
-                    if shouldReplace(claimed.record, with: record) {
+                    if shouldReplace(claimed.record.usageRecord, with: record.usageRecord) {
                         stats.corrections += 1
                         accumulate(
                             into: &allocations[claimed.ownerID, default: .empty],
-                            record: claimed.record,
+                            record: claimed.record.usageRecord,
                             multiplier: -1
                         )
                         accumulate(
                             into: &allocations[claimed.ownerID, default: .empty],
-                            record: record
+                            record: record.usageRecord
                         )
                         claimed.record = record
                     }

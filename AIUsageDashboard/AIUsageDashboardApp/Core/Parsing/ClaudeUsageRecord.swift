@@ -73,3 +73,39 @@ public struct ClaudeUsageRecord: Codable, Sendable, Equatable {
         )
     }
 }
+
+/// Retained dedupe value. Its dictionary key already owns the selected identity;
+/// the other log identifiers are used only while extracting that key.
+struct ClaudeCachedUsage: Codable, Sendable {
+    let timestamp: Date?
+    let model: String
+    let inputTokens: Int
+    let outputTokens: Int
+    let cacheReadInputTokens: Int
+    let cacheCreation1hTokens: Int?
+    let cacheCreationInputTokens: Int
+    let day: Date?
+    let hour: Date?
+
+    init(_ record: ClaudeUsageRecord) {
+        timestamp = record.timestamp
+        model = record.model
+        inputTokens = record.inputTokens
+        outputTokens = record.outputTokens
+        cacheReadInputTokens = record.cacheReadInputTokens
+        cacheCreation1hTokens = record.cacheCreation1hTokens
+        cacheCreationInputTokens = record.cacheCreationInputTokens
+        day = record.day
+        hour = record.hour
+    }
+
+    var usageRecord: ClaudeUsageRecord {
+        ClaudeUsageRecord(
+            messageID: nil, requestID: nil, sessionID: nil, uuid: nil,
+            timestamp: timestamp, inputTokens: inputTokens, outputTokens: outputTokens,
+            cacheReadInputTokens: cacheReadInputTokens,
+            cacheCreationInputTokens: cacheCreationInputTokens,
+            cacheCreation1hTokens: cacheCreation1hTokens, model: model, day: day, hour: hour
+        )
+    }
+}

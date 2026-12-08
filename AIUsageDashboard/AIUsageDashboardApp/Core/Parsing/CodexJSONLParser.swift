@@ -617,7 +617,7 @@ enum CodexLineParseOutcome: Sendable {
     case malformed
 }
 
-struct CodexUsageRecord: Sendable {
+struct CodexUsageRecord: Codable, Sendable {
     let timestamp: Date?
     let contributesUsage: Bool
     let deltaUsage: TokenUsage

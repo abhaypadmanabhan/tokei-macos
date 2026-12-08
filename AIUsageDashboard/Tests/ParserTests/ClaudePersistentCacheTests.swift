@@ -20,6 +20,39 @@ final class ClaudePersistentCacheTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
+    func testRetainedRecordsKeepOnlyUsageFieldsAcrossAppendAndRelaunch() async throws {
+        let text = "{\"type\":\"assistant\",\"timestamp\":\"2026-09-07T00:30:00Z\","
+            + "\"requestId\":\"redundant-request\",\"sessionId\":\"redundant-session\",\"uuid\":\"redundant-uuid\","
+            + "\"message\":{\"id\":\"chosen-key\",\"model\":\"claude-sonnet-4-5\","
+            + "\"usage\":{\"input_tokens\":10,\"output_tokens\":20}}}\n"
+        let url = try write("compact", text)
+        let instance = parser()
+        let original = await instance.parse(logSources: try sources([url]))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        let correction = text.replacingOccurrences(of: "output_tokens\":20", with: "output_tokens\":40")
+        try handle.write(contentsOf: Data(correction.utf8))
+        try handle.close()
+        let appended = await instance.parse(logSources: try sources([url]))
+        XCTAssertEqual(original.lifetime.totalTokens, 30)
+        XCTAssertEqual(appended.lifetime.totalTokens, 50)
+        for parser in [instance, self.parser()] {
+            _ = await parser.parse(logSources: try sources([url]))
+            let entries = await parser.fileCache
+            let record = try XCTUnwrap(entries[url.path]?.recordsByID["chosen-key"])
+            func stride<Value>(of value: Value) -> Int { MemoryLayout<Value>.stride }
+            XCTAssertLessThanOrEqual(stride(of: record), 120,
+                                     "A retained message needs usage/buckets/model, not four identity strings.")
+            let fields = Set(Mirror(reflecting: record).children.compactMap(\.label))
+            XCTAssertTrue(fields.isDisjoint(with: ["messageID", "requestID", "sessionID", "uuid"]),
+                          "The dictionary already owns the chosen identity; other IDs are never read again.")
+            let bytes = try JSONEncoder().encode(record)
+            for redundant in ["redundant-request", "redundant-session", "redundant-uuid", "chosen-key"] {
+                XCTAssertNil(bytes.range(of: Data(redundant.utf8)))
+            }
+        }
+    }
+
     func testRelaunchReusesEveryUnchangedFileWithoutReadingLogs() async throws {
         let urls = try [write("a", line("shared", 10)),
                         write("b", line("shared", 20) + line("unique", 30))]

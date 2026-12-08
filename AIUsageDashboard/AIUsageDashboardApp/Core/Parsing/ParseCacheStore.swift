@@ -21,7 +21,7 @@ struct ParseCacheCalendarIdentity: Codable, Equatable, Sendable {
 enum ParseCacheStore {
     /// Bump when Claude or Codex per-file parse semantics change, then update the
     /// golden hash in ParseCacheSchemaTests. Format version only tracks the envelope.
-    static let parserSchemaVersion = 1
+    static let parserSchemaVersion = 2
 
     private struct Envelope: Codable {
         let version: Int

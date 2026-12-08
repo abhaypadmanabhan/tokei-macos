@@ -30,7 +30,7 @@ final class ParseCacheSchemaTests: XCTestCase {
         ]
         let hash = SHA256.hash(data: try canonicalData(snapshot)).map { String(format: "%02x", $0) }.joined()
         // Pair the output with its schema; a parser change must invalidate installed caches.
-        let goldenBySchema = [1: "f6d5898eb2194438565f4e54186c30456dff0bd0b8e996309a760f25c20fb229"]
+        let goldenBySchema = [2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16"]
         XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
                        "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "
                            + "in ParseCacheSchemaTests.testPersistedParserOutputMatchesSchemaGolden.")

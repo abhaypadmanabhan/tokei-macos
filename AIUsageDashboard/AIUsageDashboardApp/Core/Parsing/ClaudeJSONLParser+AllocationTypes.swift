@@ -8,7 +8,7 @@ extension ClaudeJSONLParser {
     }
 
     struct ClaimedRecord {
-        var record: ClaudeUsageRecord
+        var record: ClaudeCachedUsage
         let ownerID: String
         var ambiguous: Bool
     }
