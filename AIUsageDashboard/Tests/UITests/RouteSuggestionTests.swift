@@ -38,11 +38,13 @@ final class RouteSuggestionTests: XCTestCase {
         XCTAssertEqual(route.state, .recommend)
         XCTAssertEqual(route.title, "Codex")
         XCTAssertEqual(route.window, "5-hour")
-        XCTAssertEqual(route.detail, plan.recommendation?.reason)
-        XCTAssertEqual(route.detail, "Use this plan before unused capacity resets in 41m.")
+        XCTAssertTrue(route.detail.hasSuffix(plan.recommendation?.reason ?? "missing reason"))
+        XCTAssertEqual(route.detail,
+                       "80% left in its tightest window. Use this plan before unused capacity resets in 41m.")
         XCTAssertEqual(route.others.count, 2, "the next two on demand, not every plan")
         XCTAssertEqual(route.others.map(\.providerID), Array(plan.rows.dropFirst().prefix(2).map(\.providerID)))
-        XCTAssertEqual(route.spoken, "Send work here next: Codex, 5-hour window. Use this plan before unused capacity resets in 41m.")
+        XCTAssertEqual(route.spoken, "Send work here next: Codex, 5-hour window. "
+                       + "80% left in its tightest window. Use this plan before unused capacity resets in 41m.")
     }
 
     /// Codex's weekly window is its tightest, but the 5-hour one is about to reset unused,
@@ -59,7 +61,8 @@ final class RouteSuggestionTests: XCTestCase {
         XCTAssertEqual(plan.recommendation?.windowType, .weekly, "precondition: the row carries the tightest window")
         let route = RouteSuggestion.make(plan, snapshots: snapshots, now: now)
         XCTAssertEqual(route.window, "5-hour")
-        XCTAssertEqual(route.detail, "Use this plan before unused capacity resets in 41m.")
+        XCTAssertEqual(route.detail,
+                       "64% left in its tightest window. Use this plan before unused capacity resets in 41m.")
     }
 
     func testPopoverLinesFitTheirShortForm() {

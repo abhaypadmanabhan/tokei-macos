@@ -105,9 +105,13 @@ struct RouteSuggestion: Equatable {
                 target: nil, others: []
             )
         }
+        // Expiry and pace reasons omit capacity. Add the one quota reading here, in
+        // remaining direction, and name its window because the next reset can be a different one.
+        let quota = "\(percent(pick.remainingPercent)) left in its tightest window."
+        let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(pick.reason)" : pick.reason
         return RouteSuggestion(
             state: .recommend, title: name(pick), window: expiringWindowName(pick, in: snapshots) ?? windowName(pick),
-            detail: pick.reason + staleNote,
+            detail: detail + staleNote,
             target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line)
         )
     }
