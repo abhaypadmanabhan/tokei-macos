@@ -216,7 +216,11 @@ extension ParseCacheSchemaTests {
         print("large-decode peak growth bytes: \(growth); before: \(before); after: \(after.ri_phys_footprint)")
         XCTAssertEqual(decoded.count, rawSize)
         XCTAssertTrue(decoded.allSatisfy { $0 == 0 })
-        XCTAssertLessThan(growth, Int64(rawSize + 1536 * 1024),
+        // M1 Max calibration, 2026-12-08: correct max is raw + 966,704 B
+        // (98,328 B spread over 10 full runs); append is raw + 2,736,152 B.
+        // The raw + 1,835,008 B midpoint leaves 868,304 B headroom and
+        // 901,144 B append overshoot, each about 9x the observed spread.
+        XCTAssertLessThan(growth, Int64(rawSize + 1_835_008),
                           "Growing and copying the raw plist must not retain multiple output allocations.")
     }
 
