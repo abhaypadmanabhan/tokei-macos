@@ -118,6 +118,20 @@ enum BurnDebug {
     static func fixedSnapshot(now: Date) -> BurnSnapshot? {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "TokeiBurnEmpty") { return .empty(now: now) }
+        // Explicit unpriced proof: no model-pricing or plan-cost fallback can turn it into dollars.
+        let tokens = defaults.integer(forKey: "TokeiBurnNoCostTokens")
+        if tokens > 0 {
+            let sample = BurnSnapshot.sample(now: now)
+            let target = Double(tokens) * 0.8
+            let today = BurnDay(day: sample.today.day, valueUSD: nil, tokens: tokens,
+                                goal: BurnGoal(unit: .tokens, target: target), progress: Double(tokens) / target)
+            return BurnSnapshot(
+                generatedAt: now, today: today, streak: sample.streak, expiring: sample.expiring,
+                records: sample.records, leaderboard: sample.leaderboard, badges: sample.badges,
+                recentWindows: sample.recentWindows, tier: sample.tier,
+                monthValueMultiple: sample.monthValueMultiple, moments: []
+            )
+        }
         // Explicit NO keeps live Burn calculations on the isolated demo providers.
         let usesSample = defaults.object(forKey: "TokeiBurnSample") == nil
             ? DemoFixture.isActive : defaults.bool(forKey: "TokeiBurnSample")

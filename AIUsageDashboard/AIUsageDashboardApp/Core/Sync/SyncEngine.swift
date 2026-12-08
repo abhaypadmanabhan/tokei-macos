@@ -116,7 +116,15 @@ public actor SyncEngine {
         return await task.value
     }
 
+    /// The main-actor boundary lets defer clear the observed upgrade flag before
+    /// callers resume, including provider failures or a later early return.
+    @MainActor
     private func performRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
+        defer { (upgradeState ?? .shared).finish() }
+        return await collectRefresh(providers: providers, userInitiated: userInitiated)
+    }
+
+    private func collectRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
         await watcher.refreshWatchPaths()
         var refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
         let refreshedAt = now()
@@ -145,8 +153,6 @@ public actor SyncEngine {
         // helper does), so it shouldn't gate notification delivery or the UI-facing yield.
         lastProviderSnapshots = snapshots
         await agentSnapshotWriter.write(from: published, burn: lastBurn)
-        let state = upgradeState
-        await MainActor.run { (state ?? .shared).finish() }
         return published
     }
 
