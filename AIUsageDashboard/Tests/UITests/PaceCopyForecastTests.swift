@@ -17,6 +17,36 @@ final class PaceCopyForecastTests: XCTestCase {
     /// macOS formats a 12-hour time with a narrow no-break space before the day period.
     private func ampm(_ clock: String, _ period: String) -> String { "\(clock)\u{202F}\(period)" }
 
+    func testPaceVocabularyIsSharedAcrossVisualAndSpokenForms() throws {
+        for (used, expected) in [(44.0, "6 pts under pace"), (50.0, "On pace"), (68.0, "18 pts ahead of pace")] {
+            let pace = try XCTUnwrap(QuotaPace(
+                usedPercent: used, windowType: .weekly, windowDuration: nil,
+                resetAt: now.addingTimeInterval(3.5 * 86_400), now: now
+            ))
+            XCTAssertEqual(PaceCopy.phrase(pace), expected)
+            XCTAssertEqual(PaceCopy.compact(pace), expected)
+            XCTAssertTrue(PaceCopy.accessibility(pace).hasPrefix(expected + "."))
+        }
+    }
+
+    func testNoSurfaceUsesClockAsItsPaceVocabulary() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        for folder in ["AIUsageDashboardApp/UI", "AIUsageDashboardWidgets"] {
+            let files = try XCTUnwrap(FileManager.default.enumerator(
+                at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil
+            ))
+            for case let file as URL in files where file.pathExtension == "swift" {
+                let source = try String(contentsOf: file, encoding: .utf8)
+                for line in source.split(separator: "\n") where line.contains("\"") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                    for retired in ["ahead of the clock", "pace with the clock", "burning faster than the clock"] {
+                        XCTAssertFalse(line.lowercased().contains(retired), "\(file.lastPathComponent): \(line)")
+                    }
+                }
+            }
+        }
+    }
+
     func testRunsOutSameDayNamesTimeAndLeadIn12Hour() {
         let text = PaceCopy.forecast(
             .runsOut(at: at(hour: 15, minute: 40)),
