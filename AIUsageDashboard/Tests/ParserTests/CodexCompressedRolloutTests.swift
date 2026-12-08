@@ -299,3 +299,18 @@ extension CodexCompressedRolloutTests {
         XCTAssertEqual(reads, 0)
     }
 }
+
+extension CodexCompressedRolloutTests {
+    func testSharedCacheRetainsAggregatesInsteadOfEncodedRecordArrays() async throws {
+        let url = try write("aggregate-memory.jsonl.zst", fixture())
+        _ = await parser().parse(logSources: [source(url)])
+        func encodedRecords(in value: Any) -> Int {
+            if let data = value as? Data {
+                return (try? PropertyListDecoder().decode([CodexUsageRecord].self, from: data))?.count ?? 0
+            }
+            return Mirror(reflecting: value).children.reduce(0) { $0 + encodedRecords(in: $1.value) }
+        }
+        XCTAssertEqual(encodedRecords(in: CodexCompressedLogCache.shared), 0,
+                       "Retain per-file aggregates, not a serialized copy of every decoded record.")
+    }
+}

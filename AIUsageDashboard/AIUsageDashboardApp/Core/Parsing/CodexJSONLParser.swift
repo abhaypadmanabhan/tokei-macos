@@ -229,9 +229,22 @@ public actor CodexJSONLParser {
         if lookup.readFromDisk { fileReadCount += 1 }
         switch lookup.outcome {
         case .decoded(let decoded):
-            for record in decoded.records {
-                accumulate(into: &entry.aggregate, record: record, sessionKey: source.sessionID ?? source.url.path)
+            let sessionKey = source.sessionID ?? source.url.path
+            for (key, bucket) in decoded.summary.buckets {
+                let record = CodexUsageRecord(
+                    timestamp: key.timestamp, contributesUsage: true, deltaUsage: bucket.usage,
+                    deltaReportedTotalTokens: bucket.reportedTotal, cumulativeReportedTotalTokens: nil,
+                    cumulativeUsageSignature: nil, rateLimits: nil, model: key.model, tier: key.tier
+                )
+                accumulate(into: &entry.aggregate, record: record, sessionKey: sessionKey)
             }
+            entry.aggregate.currentModel = decoded.summary.currentModel
+            entry.aggregate.currentTier = decoded.summary.currentTier
+            entry.aggregate.lastCumulativeUsageBySession[sessionKey] = decoded.summary.lastCumulativeUsage
+            entry.aggregate.finalTotalsBySession[sessionKey] = decoded.summary.finalTotal
+            entry.aggregate.latestRateLimits = decoded.summary.latestRateLimits
+            entry.aggregate.arithmeticOverflowed = entry.aggregate.arithmeticOverflowed
+                || decoded.summary.arithmeticOverflowed
             entry.aggregate.firstEventAt = decoded.firstEventAt
             entry.aggregate.lastEventAt = decoded.lastEventAt
             entry.malformedCount = decoded.malformedCount
