@@ -68,11 +68,18 @@ enum SavedAgeCopy {
         dataAt.map { "Updated \(ago($0, now: now))" } ?? "Not updated yet"
     }
 
-    /// A full reparse caused by an update has its own wording; an ordinary refresh
-    /// keeps the actual age of the numbers already on screen.
-    static func refreshLine(dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool) -> String {
+    /// Refresh work is explicit; fresh idle numbers need no extra line. Keep the
+    /// completion for five seconds, then show age again only after five minutes.
+    static func refreshLine(
+        dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool, completedAt: Date? = nil
+    ) -> String? {
         if refreshingAfterUpdate { return "Refreshing after update…" }
-        return updatedLine(dataAt: dataAt, now: now) + (updating ? " · updating…" : "")
+        if updating { return "updating…" }
+        guard let dataAt else { return "Not updated yet" }
+        let age = max(0, now.timeIntervalSince(dataAt))
+        if age > 300 { return updatedLine(dataAt: dataAt, now: now) }
+        let completionAge = max(0, now.timeIntervalSince(completedAt ?? dataAt))
+        return completionAge < 5 ? "Updated just now" : nil
     }
 
     /// The status-strip line while saved numbers are on screen.

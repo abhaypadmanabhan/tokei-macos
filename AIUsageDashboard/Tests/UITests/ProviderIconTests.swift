@@ -11,10 +11,10 @@ final class ProviderIconTests: XCTestCase {
     func testEveryProviderHasADistinctOfficialMarkOrMonogram() {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let monograms: [ProviderID: String] = [
-            .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+            .codex: "Cx", .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
             .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
         ]
-        XCTAssertEqual(Set(monograms.values).count, 8)
+        XCTAssertEqual(Set(monograms.values).count, 9)
         var identifiers = Set<String>()
         for provider in ProviderID.allCases {
             let name = ProviderMetadata.iconName(for: provider)
@@ -28,7 +28,7 @@ final class ProviderIconTests: XCTestCase {
                 XCTAssertTrue(identifiers.insert(monogram).inserted, "Duplicate identity for \(provider)")
             }
         }
-        XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .asset("provider_openai"))
+        XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .monogram("Cx"))
         XCTAssertEqual(identifiers.count, 9)
     }
 

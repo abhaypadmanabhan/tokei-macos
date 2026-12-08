@@ -12,18 +12,56 @@ final class PopoverHeaderTests: XCTestCase {
         guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
             return XCTFail("The popover must show the real cache-upgrade state")
         }
-        XCTAssertFalse(menu.contains("if isStale || cacheUpgrade.isRefreshing"),
-                       "A completed upgrade must retain the real update time even when fresh")
+        XCTAssertTrue(menu.contains("if let refreshLine"), "Idle freshness must not reserve a line")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
         let theme = try String(
             contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"), encoding: .utf8
         )
+        let sync = try String(contentsOf: app.appendingPathComponent("Core/Sync/SyncEngine.swift"), encoding: .utf8)
+        XCTAssertTrue(sync.contains("defer { (upgradeState ?? .shared).finish() }"),
+                      "The refresh boundary must guarantee cleanup on every return")
         let output = try probe(theme + "\n" + copy + "\n" + upgradeProbe)
         XCTAssertTrue(output.contains(
             "PASS upgrade, ordinary, missing, corrupt and calendar caches; completion"
         ), output)
+    }
+
+    func testFailedRefreshAfterCacheDiscardClearsTheUpgradeState() throws {
+        let files = ["UI/Components/PadzyTheme.swift", "UI/Components/SavedAgeCopy.swift"]
+        let production = try files.map { try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
+        let output = try probe(production + "\n" + upgradeProbe, arguments: ["--failure-only"])
+        XCTAssertTrue(output.contains("PASS provider failed after cache discard; upgrade state cleared"), output)
+    }
+
+    func testIdleAgeLineHidesAfterFiveSecondsUntilOlderThanFiveMinutes() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        func line(age: TimeInterval, updating: Bool = false, upgrade: Bool = false) -> String? {
+            SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-age), now: now,
+                                     updating: updating, refreshingAfterUpdate: upgrade)
+        }
+        XCTAssertEqual(line(age: 0), "Updated just now")
+        XCTAssertEqual(line(age: 4.9), "Updated just now")
+        for age in [5.0, 60, 299, 300] { XCTAssertNil(line(age: age), "Idle age \(age)") }
+        XCTAssertEqual(line(age: 301), "Updated 5 min ago")
+        XCTAssertEqual(line(age: 720), "Updated 12 min ago")
+        XCTAssertEqual(line(age: 20, updating: true), "updating…")
+        XCTAssertEqual(line(age: 720, updating: true), "updating…")
+        XCTAssertEqual(line(age: 20, updating: true, upgrade: true), "Refreshing after update…")
+        XCTAssertEqual(line(age: 20, upgrade: true), "Refreshing after update…")
+    }
+
+    func testCompletionUsesTheRefreshClockWithoutHidingOldData() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        let dataAt = now.addingTimeInterval(-20)
+        XCTAssertEqual(SavedAgeCopy.refreshLine(dataAt: dataAt, now: now, updating: false,
+            refreshingAfterUpdate: false, completedAt: now), "Updated just now")
+        XCTAssertNil(SavedAgeCopy.refreshLine(dataAt: dataAt, now: now.addingTimeInterval(5), updating: false,
+            refreshingAfterUpdate: false, completedAt: now))
+        XCTAssertEqual(SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-720), now: now,
+            updating: false, refreshingAfterUpdate: false, completedAt: now), "Updated 12 min ago")
     }
 
     func testBurnHeaderFitsAtPopoverWidthWithAndWithoutCost() throws {
@@ -106,10 +144,12 @@ final class PopoverHeaderTests: XCTestCase {
             _ = await ClaudeJSONLParser(calendar: calendar, cacheURL: cache).parse(logSources: [log])
             let original = try Data(contentsOf: cache)
             let now = Date(timeIntervalSince1970: 1_793_178_000)
-            for kind in ["format", "schema", "missing-schema", "ordinary", "missing", "corrupt", "calendar"] {
+            let kinds = CommandLine.arguments.contains("--failure-only") ? ["failure"]
+                : ["format", "schema", "missing-schema", "ordinary", "missing", "corrupt", "calendar"]
+            for kind in kinds {
                 var envelope = try PropertyListSerialization.propertyList(from: original, format: nil) as! [String: Any]
                 if kind == "format" { envelope["version"] = 2; envelope["rawSize"] = nil }
-                if kind == "schema" { envelope["parserSchemaVersion"] = 1 }
+                if kind == "schema" || kind == "failure" { envelope["parserSchemaVersion"] = 1 }
                 if kind == "missing-schema" { envelope["parserSchemaVersion"] = nil }
                 if kind == "calendar" { envelope["calendar"] = ["identifier": "different"] }
                 if kind == "missing" {
@@ -122,8 +162,8 @@ final class PopoverHeaderTests: XCTestCase {
                 }
                 let state = ParseCacheUpgradeState()
                 let parser = ClaudeJSONLParser(calendar: calendar, cacheURL: cache, upgradeState: state)
-                let provider = FixtureProvider(parser: parser, source: log)
-                let upgraded = ["format", "schema", "missing-schema"].contains(kind)
+                let provider = FixtureProvider(parser: parser, source: log, fails: kind == "failure")
+                let upgraded = ["format", "schema", "missing-schema", "failure"].contains(kind)
                 let engine = SyncEngine(
                     registry: ProviderRegistry(providers: [provider]), store: UsageStore(directory: root),
                     quotaSeriesStore: QuotaSeriesStore(directory: root),
@@ -133,13 +173,19 @@ final class PopoverHeaderTests: XCTestCase {
                             precondition(state.isRefreshing == upgraded, "wrong upgrade state for \(kind)")
                             let line = SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-720), now: now,
                                 updating: true, refreshingAfterUpdate: state.isRefreshing)
-                            let expected = upgraded ? "Refreshing after update…" : "Updated 12 min ago · updating…"
-                            precondition(line == expected, line)
+                            let expected = upgraded ? "Refreshing after update…" : "updating…"
+                            precondition(line == expected, line ?? "missing refresh line")
                         }
                     }, upgradeState: state
                 )
-                _ = await engine.refreshAll()
+                let result = await engine.refreshAll()
+                if kind == "failure" {
+                    precondition(result.first?.authStatus == .error, "provider must really fail after discarding cache")
+                }
                 precondition(!state.isRefreshing, "completion must clear the upgrade state")
+                if kind == "failure" {
+                    print("PASS provider failed after cache discard; upgrade state cleared")
+                }
                 precondition(SavedAgeCopy.refreshLine(dataAt: now, now: now, updating: false,
                     refreshingAfterUpdate: state.isRefreshing) == "Updated just now")
             }
@@ -151,7 +197,12 @@ final class PopoverHeaderTests: XCTestCase {
             let codexState = ParseCacheUpgradeState()
             _ = await CodexJSONLParser(cacheURL: codexCache, upgradeState: codexState).parse(logSources: [])
             precondition(codexState.isRefreshing, "Codex must report its discarded upgrade cache")
-            codexState.finish()
+            let empty = SyncEngine(registry: ProviderRegistry(providers: []), store: UsageStore(directory: root),
+                quotaSeriesStore: QuotaSeriesStore(directory: root),
+                agentSnapshotWriter: AgentSnapshotWriter(directory: root),
+                watcher: FileWatcher(paths: []), evaluateThresholds: { _ in }, upgradeState: codexState)
+            _ = await empty.refreshAll()
+            precondition(!codexState.isRefreshing, "empty refresh must clear the upgrade state")
             print("PASS upgrade, ordinary, missing, corrupt and calendar caches; completion")
         }
     }
@@ -161,18 +212,22 @@ final class PopoverHeaderTests: XCTestCase {
         nonisolated let capabilities: ProviderCapabilities = []
         let parser: ClaudeJSONLParser
         let source: LogSource
-        init(parser: ClaudeJSONLParser, source: LogSource) { self.parser = parser; self.source = source }
+        let fails: Bool
+        init(parser: ClaudeJSONLParser, source: LogSource, fails: Bool) {
+            self.parser = parser; self.source = source; self.fails = fails
+        }
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }
         func fetchSnapshot() async throws -> ProviderSnapshot {
             _ = await parser.parse(logSources: [source])
+            if fails { throw URLError(.cannotParseResponse) }
             return ProviderSnapshot(providerID: id, displayName: displayName, authStatus: .authenticated,
                 todayUsage: .unavailable, weekUsage: .unavailable)
         }
     }
     """#
 
-    private func probe(_ program: String) throws -> String {
+    private func probe(_ program: String, arguments: [String] = []) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokei-header-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -183,7 +238,7 @@ final class PopoverHeaderTests: XCTestCase {
         try run(["/usr/bin/swiftc", "-parse-as-library", "-F", products.path,
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
-        return try run([executable.path], folder: folder)
+        return try run([executable.path] + arguments, folder: folder)
     }
 
     @discardableResult

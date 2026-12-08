@@ -113,8 +113,12 @@ struct MenuBarView: View {
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
-        // Quota keeps every row and its warning; only Tokens ranks a top-three list.
-        if agentMetric == .quota { return ranked }
+        // Quota keeps its top three, plus every warning or failed reading below them.
+        if agentMetric == .quota {
+            return ranked.enumerated().filter { index, snapshot in
+                index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
+            }.map(\.element)
+        }
         // Failures follow the top three healthy rows, keeping every status line reachable.
         return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
     }
@@ -235,6 +239,16 @@ struct MenuBarView: View {
                 try? await Task.sleep(for: .seconds(15))
             }
         }
+        // Expire the brief completion line on time, without a continuously fast clock.
+        .task(id: viewModel.lastSyncedAt) {
+            clock = Date()
+            guard let completedAt = viewModel.lastSyncedAt else { return }
+            let remaining = 5 - Date().timeIntervalSince(completedAt)
+            guard remaining > 0 else { return }
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled else { return }
+            clock = Date()
+        }
         // Reload the previous-period pace baselines after each sync (and on open).
         .task(id: viewModel.lastSyncedAt) {
             await loadPaceBaselines()
@@ -255,13 +269,15 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            Text(SavedAgeCopy.refreshLine(
+            if let refreshLine = SavedAgeCopy.refreshLine(
                 dataAt: dataAt, now: clock, updating: viewModel.isLoading,
-                refreshingAfterUpdate: cacheUpgrade.isRefreshing
-            ))
-                .font(.sans(size: 13))
-                .foregroundColor(PadzyTheme.ink3)
-                .padding(.top, 4)
+                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: viewModel.lastSyncedAt
+            ) {
+                Text(refreshLine)
+                    .font(.sans(size: 13))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

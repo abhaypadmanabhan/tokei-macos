@@ -61,7 +61,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
             \(metric.replacingOccurrences(of: "private enum", with: "enum"))
             var agentMetric: AgentMetric = .quota
             var rowSnapshots: [ProviderSnapshot] { viewModel.snapshots }
-            func statusLine(for snapshot: ProviderSnapshot) -> String? { nil }
+            func statusLine(for row: ProviderSnapshot) -> String? { row.authStatus == .error ? "Failed" : nil }
             func shown() -> [ProviderSnapshot] { displayedAgents }
             \(displayed)
             \(percent)
@@ -128,12 +128,37 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                             resetAt: now.addingTimeInterval(3.5 * 86400), confidence: .providerReported,
                             source: "test", observedAt: now)], todayUsage: .unavailable, weekUsage: .unavailable)
                 }
-                precondition(probe.shown().count == 4, "Quota must not cap its rows")
+                precondition(probe.shown().count == 4, "Warnings beyond the cap must remain visible")
                 for row in probe.shown() {
                     precondition(probe.warning(row) != nil, "Every projected Quota row keeps its warning")
                     precondition(tokens.warning(row) == nil, "Tokens must stay warning-free")
                 }
                 print("PASS Tokens has no warnings; all four Quota run-outs retain one warning each")
+                // Quiet lower-ranked rows disappear; warning and failure rows remain in rank order.
+                let quiet: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini, .grok]
+                model.snapshots = quiet.enumerated().map { index, id in
+                    ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
+                        quotaWindows: [QuotaWindow(providerID: id, type: .monthly, used: Double(50 - index), limit: 100,
+                            resetAt: now.addingTimeInterval(15 * 86400),
+                            confidence: .providerReported, source: "test",
+                            observedAt: now, windowDuration: 30 * 86400)],
+                        todayUsage: .unavailable, weekUsage: .unavailable)
+                }
+                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(3)),
+                    "Quota must cap quiet rows at three")
+                model.snapshots.append(ProviderSnapshot(providerID: .cline, displayName: "Cline", authStatus: .error,
+                    todayUsage: .unavailable, weekUsage: .unavailable))
+                // Small used percentage but very early in a monthly window: still a projected run-out.
+                model.snapshots.append(ProviderSnapshot(providerID: .antigravity, displayName: "Antigravity",
+                    authStatus: .authenticated,
+                    quotaWindows: [QuotaWindow(providerID: .antigravity, type: .monthly, used: 30, limit: 100,
+                        resetAt: now.addingTimeInterval(25 * 86400),
+                        confidence: .providerReported, source: "test",
+                            observedAt: now, windowDuration: 30 * 86400)],
+                    todayUsage: .unavailable, weekUsage: .unavailable))
+                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(3)) + [.antigravity, .cline],
+                    "Warning and failure rows must survive below top three, without quiet extra rows")
+                print("PASS Quota caps quiet rows and retains lower-ranked warning and failure")
                 precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 days before reset",
                              warning(ahead) ?? "missing warning")
                 print("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset (shared five-minute rounding)")
