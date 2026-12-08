@@ -38,7 +38,10 @@ final class PaceCopyForecastTests: XCTestCase {
             ))
             for case let file as URL in files where file.pathExtension == "swift" {
                 let source = try String(contentsOf: file, encoding: .utf8)
-                for line in source.split(separator: "\n") where line.contains("\"") && !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                let copyLines = source.split(separator: "\n").filter {
+                    $0.contains("\"") && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
+                }
+                for line in copyLines {
                     for retired in ["ahead of the clock", "pace with the clock", "burning faster than the clock"] {
                         XCTAssertFalse(line.lowercased().contains(retired), "\(file.lastPathComponent): \(line)")
                     }

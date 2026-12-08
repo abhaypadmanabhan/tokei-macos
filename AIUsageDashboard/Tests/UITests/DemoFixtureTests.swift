@@ -37,6 +37,26 @@ final class DemoFixtureTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testMissingDurationFixtureKeepsCursorQuotaButHasNoPace() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoCursorPace"] = "missing-duration"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        let cursor = try XCTUnwrap(snapshots.first { $0.providerID == .cursor })
+        let window = try XCTUnwrap(cursor.quotaWindows.first)
+        XCTAssertEqual(window.used, 88)
+        XCTAssertNil(window.windowDuration)
+        let model = DashboardViewModel(now: { self.now })
+        model.snapshots = snapshots
+        let utilization = try XCTUnwrap(model.gaugeUtilizations.first { $0.providerID == .cursor })
+        XCTAssertEqual(utilization.usedPercent, 88)
+        XCTAssertNil(model.pace(for: utilization), "Unknown duration means no mark, never a neutral mark")
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])
