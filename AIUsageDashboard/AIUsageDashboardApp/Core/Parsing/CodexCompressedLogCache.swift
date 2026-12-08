@@ -1,7 +1,7 @@
 import Foundation
 
 /// One decode result per live fingerprint across parser instances and calendar invalidations.
-/// Only compact usage/model/tier records survive; conversation text and decoded bytes do not.
+/// Only encoded usage/model/tier state survives; decoded record arrays are per-read temporaries.
 actor CodexCompressedLogCache {
     static let shared = CodexCompressedLogCache()
 
@@ -48,8 +48,35 @@ actor CodexCompressedLogCache {
         let cacheable: Bool
     }
 
+    private enum StoredOutcome {
+        case decoded(Data, first: Date?, last: Date?, malformed: Int, decoderSeconds: TimeInterval)
+        case failed(String)
+
+        init(_ outcome: Outcome) throws {
+            switch outcome {
+            case .decoded(let decoded):
+                let encoder = PropertyListEncoder()
+                encoder.outputFormat = .binary
+                self = .decoded(try encoder.encode(decoded.records), first: decoded.firstEventAt,
+                                last: decoded.lastEventAt, malformed: decoded.malformedCount,
+                                decoderSeconds: decoded.decoderSeconds)
+            case .failed(let reason): self = .failed(reason)
+            }
+        }
+
+        func load() throws -> Outcome {
+            switch self {
+            case let .decoded(data, first, last, malformed, seconds):
+                return .decoded(Decoded(records: try PropertyListDecoder().decode([CodexUsageRecord].self, from: data),
+                                        firstEventAt: first, lastEventAt: last,
+                                        malformedCount: malformed, decoderSeconds: seconds))
+            case .failed(let reason): return .failed(reason)
+            }
+        }
+    }
+
     private struct Entry {
-        let outcome: Outcome
+        let outcome: StoredOutcome
         var paths: Set<URL>
     }
 
@@ -66,10 +93,11 @@ actor CodexCompressedLogCache {
 
     func read(_ url: URL, fingerprint: Fingerprint,
               parseLine: @Sendable (Data) -> CodexLineParseOutcome) -> Lookup {
-        if var entry = entries[fingerprint] {
+        if var entry = entries[fingerprint],
+           let outcome = try? autoreleasepool(invoking: { try entry.outcome.load() }) {
             entry.paths.insert(url)
             entries[fingerprint] = entry
-            return Lookup(outcome: entry.outcome, readFromDisk: false, cacheable: true)
+            return Lookup(outcome: outcome, readFromDisk: false, cacheable: true)
         }
         let outcome: Outcome
         do {
@@ -83,7 +111,11 @@ actor CodexCompressedLogCache {
         } catch {
             return Lookup(outcome: .failed("File could not be read"), readFromDisk: true, cacheable: false)
         }
-        entries[fingerprint] = Entry(outcome: outcome, paths: [url])
+        // Keep the binary representation, not every large optional-rich record struct.
+        // A different parser/calendar can rehydrate one file without another zstd decode.
+        if let stored = try? autoreleasepool(invoking: { try StoredOutcome(outcome) }) {
+            entries[fingerprint] = Entry(outcome: stored, paths: [url])
+        }
         return Lookup(outcome: outcome, readFromDisk: true, cacheable: true)
     }
 

@@ -41,7 +41,7 @@ extension ClaudeJSONLParser {
         var continuityTail: Data
         /// Latest/highest complete record for each message in this file. Retaining the
         /// record, rather than only its key, lets a later copy reconcile output updates.
-        var recordsByID: [String: ClaudeUsageRecord]
+        var recordsByID: [String: ClaudeCachedUsage]
         var unkeyedAggregate: FileAggregate
         var malformedCount: Int
         var discardingOversizedRecord: Bool
@@ -122,7 +122,7 @@ extension ClaudeJSONLParser {
         observedSize: UInt64,
         fileIdentifier: Data?
     ) async throws -> FileCacheEntry {
-        var recordsByID: [String: ClaudeUsageRecord] = [:]
+        var recordsByID: [String: ClaudeCachedUsage] = [:]
         var unkeyedAggregate = FileAggregate.empty
         let result = try await parseFile(at: url, startingAtByte: 0) { [self] record in
             if let key = record.dedupeKey {
@@ -176,13 +176,14 @@ extension ClaudeJSONLParser {
     private func reconcile(
         _ record: ClaudeUsageRecord,
         for key: String,
-        into recordsByID: inout [String: ClaudeUsageRecord]
+        into recordsByID: inout [String: ClaudeCachedUsage]
     ) {
+        let compact = ClaudeCachedUsage(record)
         guard let existing = recordsByID[key] else {
-            recordsByID[key] = record
+            recordsByID[key] = compact
             return
         }
-        if shouldReplace(existing, with: record) { recordsByID[key] = record }
+        if shouldReplace(existing.usageRecord, with: record) { recordsByID[key] = compact }
     }
 
     func shouldReplace(_ existing: ClaudeUsageRecord, with candidate: ClaudeUsageRecord) -> Bool {

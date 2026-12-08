@@ -30,10 +30,29 @@ final class ParseCacheSchemaTests: XCTestCase {
         ]
         let hash = SHA256.hash(data: try canonicalData(snapshot)).map { String(format: "%02x", $0) }.joined()
         // Pair the output with its schema; a parser change must invalidate installed caches.
-        let goldenBySchema = [1: "f6d5898eb2194438565f4e54186c30456dff0bd0b8e996309a760f25c20fb229"]
+        let goldenBySchema = [2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16"]
         XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
                        "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "
                            + "in ParseCacheSchemaTests.testPersistedParserOutputMatchesSchemaGolden.")
+    }
+
+    func testEnvelopeKeepsOnlyCompressedPayloadBytes() throws {
+        let entries = Dictionary(uniqueKeysWithValues: (0..<1024).map {
+            ("message-\($0)", String(repeating: "usage-model-timestamp-", count: 8) + "\($0)")
+        })
+        let url = root.appendingPathComponent("compressed.plist")
+        try ParseCacheStore.save(entries, to: url, calendar: ParseCacheCalendarIdentity(calendar))
+        let disk = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let payload = try XCTUnwrap(disk["payload"] as? Data)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let uncompressedSize = try encoder.encode(entries).count
+        XCTAssertEqual(disk["version"] as? Int, 2)
+        XCTAssertLessThan(payload.count, uncompressedSize / 2,
+                          "Do not copy the full encoded usage into a second large envelope.")
+        XCTAssertEqual(ParseCacheStore.load([String: String].self, from: url,
+                                            calendar: ParseCacheCalendarIdentity(calendar)), entries)
     }
 
     private func claudeEntries() async throws -> [String: ClaudeJSONLParser.FileCacheEntry] {

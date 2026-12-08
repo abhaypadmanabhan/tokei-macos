@@ -20,6 +20,39 @@ final class ClaudePersistentCacheTests: XCTestCase {
         try FileManager.default.removeItem(at: root)
     }
 
+    func testRetainedRecordsKeepOnlyUsageFieldsAcrossAppendAndRelaunch() async throws {
+        let text = "{\"type\":\"assistant\",\"timestamp\":\"2026-09-07T00:30:00Z\","
+            + "\"requestId\":\"redundant-request\",\"sessionId\":\"redundant-session\",\"uuid\":\"redundant-uuid\","
+            + "\"message\":{\"id\":\"chosen-key\",\"model\":\"claude-sonnet-4-5\","
+            + "\"usage\":{\"input_tokens\":10,\"output_tokens\":20}}}\n"
+        let url = try write("compact", text)
+        let instance = parser()
+        let original = await instance.parse(logSources: try sources([url]))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        let correction = text.replacingOccurrences(of: "output_tokens\":20", with: "output_tokens\":40")
+        try handle.write(contentsOf: Data(correction.utf8))
+        try handle.close()
+        let appended = await instance.parse(logSources: try sources([url]))
+        XCTAssertEqual(original.lifetime.totalTokens, 30)
+        XCTAssertEqual(appended.lifetime.totalTokens, 50)
+        for parser in [instance, self.parser()] {
+            _ = await parser.parse(logSources: try sources([url]))
+            let entries = await parser.fileCache
+            let record = try XCTUnwrap(entries[url.path]?.recordsByID["chosen-key"])
+            func stride<Value>(of value: Value) -> Int { MemoryLayout<Value>.stride }
+            XCTAssertLessThanOrEqual(stride(of: record), 120,
+                                     "A retained message needs usage/buckets/model, not four identity strings.")
+            let fields = Set(Mirror(reflecting: record).children.compactMap(\.label))
+            XCTAssertTrue(fields.isDisjoint(with: ["messageID", "requestID", "sessionID", "uuid"]),
+                          "The dictionary already owns the chosen identity; other IDs are never read again.")
+            let bytes = try JSONEncoder().encode(record)
+            for redundant in ["redundant-request", "redundant-session", "redundant-uuid", "chosen-key"] {
+                XCTAssertNil(bytes.range(of: Data(redundant.utf8)))
+            }
+        }
+    }
+
     func testRelaunchReusesEveryUnchangedFileWithoutReadingLogs() async throws {
         let urls = try [write("a", line("shared", 10)),
                         write("b", line("shared", 20) + line("unique", 30))]
@@ -82,11 +115,13 @@ final class ClaudePersistentCacheTests: XCTestCase {
         plist["version"] = 999
         let wrongVersion = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
         plist["version"] = 1
+        let legacy = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        plist["version"] = 2
         var payload = try XCTUnwrap(plist["payload"] as? Data)
         payload[payload.count / 2] ^= 1
         plist["payload"] = payload
         let corruptPayload = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
-        for data in [Data("corrupt".utf8), Data(good.prefix(good.count / 2)), wrongVersion, corruptPayload] {
+        for data in [Data("corrupt".utf8), Data(good.prefix(good.count / 2)), wrongVersion, legacy, corruptPayload] {
             try data.write(to: cacheURL, options: .atomic)
             let relaunched = parser()
             assertAggregate(await relaunched.parse(logSources: logs), expected)
@@ -135,7 +170,10 @@ final class ClaudePersistentCacheTests: XCTestCase {
         let url = try write("a", line("a", 10) + "{\"type\":\"user\",\"message\":\"\(marker)\"}\n")
         let instance = parser()
         _ = await instance.parse(logSources: try sources([url]))
-        let bytes = try Data(contentsOf: cacheURL)
+        let envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        let compressed = try XCTUnwrap(envelope["payload"] as? Data)
+        let bytes = try (compressed as NSData).decompressed(using: .lzfse) as Data
         XCTAssertNil(bytes.range(of: Data(marker.utf8)))
         XCTAssertNil(bytes.range(of: Data("\"type\":\"assistant\"".utf8)))
         let entries = await instance.fileCache
@@ -211,7 +249,8 @@ final class ClaudePersistentCacheTests: XCTestCase {
         let envelope = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil)
             as? [String: Any])
         let payload = try XCTUnwrap(envelope["payload"] as? Data)
-        let entries = try XCTUnwrap(PropertyListSerialization.propertyList(from: payload, format: nil)
+        let entries = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: (payload as NSData).decompressed(using: .lzfse) as Data, format: nil)
             as? [String: Any])
         XCTAssertTrue(entries.isEmpty)
     }
@@ -246,11 +285,11 @@ private extension ClaudePersistentCacheTests {
             from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
         let payload = try XCTUnwrap(envelope["payload"] as? Data)
         var entries = try PropertyListDecoder().decode([String: ClaudeJSONLParser.FileCacheEntry].self,
-                                                      from: payload)
+                                                      from: (payload as NSData).decompressed(using: .lzfse) as Data)
         // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
         entries[url.path]?.recordsByID = [:]
         entries[url.path]?.unkeyedAggregate = .empty
-        let stalePayload = try PropertyListEncoder().encode(entries)
+        let stalePayload = try (PropertyListEncoder().encode(entries) as NSData).compressed(using: .lzfse) as Data
         envelope["payload"] = stalePayload
         envelope["digest"] = Data(SHA256.hash(data: stalePayload))
         envelope["parserSchemaVersion"] = schema

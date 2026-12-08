@@ -151,7 +151,9 @@ final class CodexPersistentCacheTests: XCTestCase {
         var plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: good, format: nil) as? [String: Any])
         plist["version"] = 999
         let wrongVersion = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
-        for data in [Data("bad".utf8), Data(good.prefix(20)), wrongVersion] {
+        plist["version"] = 1
+        let legacy = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        for data in [Data("bad".utf8), Data(good.prefix(20)), wrongVersion, legacy] {
             try data.write(to: cacheURL, options: .atomic)
             let relaunched = parser()
             try assertAggregate(await relaunched.parse(logSources: logs), expected)
@@ -173,7 +175,10 @@ final class CodexPersistentCacheTests: XCTestCase {
         let data = try ZstdDecoder.decode(fixture()) + Data("\n{\"prompt\":\"\(marker)\"}\n".utf8)
         let plain = try write("plain.jsonl", data)
         _ = await parser().parse(logSources: sources([plain]))
-        let bytes = try Data(contentsOf: cacheURL)
+        let envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        let compressed = try XCTUnwrap(envelope["payload"] as? Data)
+        let bytes = try (compressed as NSData).decompressed(using: .lzfse) as Data
         XCTAssertNil(bytes.range(of: Data(marker.utf8)))
         XCTAssertNil(bytes.range(of: Data("last_token_usage".utf8)))
     }
@@ -196,10 +201,10 @@ final class CodexPersistentCacheTests: XCTestCase {
             from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
         let payload = try XCTUnwrap(envelope["payload"] as? Data)
         var entries = try PropertyListDecoder().decode([String: CodexJSONLParser.FileCacheEntry].self,
-                                                      from: payload)
+                                                      from: (payload as NSData).decompressed(using: .lzfse) as Data)
         // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
         for log in logs { entries[log.url.path]?.aggregate = .empty }
-        let stalePayload = try PropertyListEncoder().encode(entries)
+        let stalePayload = try (PropertyListEncoder().encode(entries) as NSData).compressed(using: .lzfse) as Data
         envelope["payload"] = stalePayload
         envelope["digest"] = Data(SHA256.hash(data: stalePayload))
         envelope["parserSchemaVersion"] = schema
