@@ -210,9 +210,10 @@ extension ParseCacheSchemaTests {
     func testLargeDecodeUsesOneOutputAllocation() throws {
         let rawSize = 48 * 1024 * 1024
         let payload = try compressedZeros(count: rawSize)
-        let before = try peakPhysicalFootprint()
+        let before = try footprintInfo().ri_phys_footprint
+        try resetFootprintInterval()
         let decoded = try XCTUnwrap(ParseCacheStore.decompress(payload, rawSize: rawSize))
-        let growth = try peakPhysicalFootprint() - before
+        let growth = Int64(try footprintInfo().ri_interval_max_phys_footprint) - Int64(before)
         print("large-decode peak growth bytes: \(growth)")
         XCTAssertEqual(decoded.count, rawSize)
         XCTAssertTrue(decoded.allSatisfy { $0 == 0 })
@@ -224,9 +225,10 @@ extension ParseCacheSchemaTests {
         // Encode incrementally so the fixture never raises the process peak by 768 MiB.
         let payload = try compressedZeros(count: 768 * 1024 * 1024)
         XCTAssertLessThan(payload.count, 1024 * 1024)
-        let before = try peakPhysicalFootprint()
+        let before = try footprintInfo().ri_phys_footprint
+        try resetFootprintInterval()
         let decoded = ParseCacheStore.decompress(payload, rawSize: 4096)
-        let growth = try peakPhysicalFootprint() - before
+        let growth = Int64(try footprintInfo().ri_interval_max_phys_footprint) - Int64(before)
         print("forged-stream peak growth bytes: \(growth); compressed bytes: \(payload.count)")
         XCTAssertNil(decoded)
         XCTAssertLessThan(growth, 32 * 1024 * 1024,
@@ -239,16 +241,25 @@ extension ParseCacheSchemaTests {
         XCTAssertNil(ParseCacheStore.decompress(payload + payload, rawSize: 4096))
     }
 
-    private func peakPhysicalFootprint() throws -> Int64 {
-        var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    private func resetFootprintInterval() throws {
+        // Exported by libSystem since macOS 10.14, but declared only in Apple's
+        // internal libproc header. Keep this test-only lookup out of app code.
+        let handle = try XCTUnwrap(dlopen(nil, RTLD_LAZY))
+        defer { dlclose(handle) }
+        let symbol = try XCTUnwrap(dlsym(handle, "proc_reset_footprint_interval"))
+        let reset = unsafeBitCast(symbol, to: (@convention(c) (pid_t) -> Int32).self)
+        let status = reset(getpid())
+        _ = try XCTUnwrap(status == 0 ? status : nil, "Could not reset footprint interval: \(errno)")
+    }
+
+    private func footprintInfo() throws -> rusage_info_v4 {
+        var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
             }
         }
-        XCTAssertEqual(status, KERN_SUCCESS)
-        return info.ledger_phys_footprint_peak
+        return try XCTUnwrap(status == 0 ? info : nil, "Could not read footprint interval: \(errno)")
     }
 
     private func compressedZeros(count: Int) throws -> Data {
