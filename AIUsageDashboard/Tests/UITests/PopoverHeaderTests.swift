@@ -24,6 +24,69 @@ final class PopoverHeaderTests: XCTestCase {
         ), output)
     }
 
+    func testBurnHeaderFitsAtPopoverWidthWithAndWithoutCost() throws {
+        let strip = try String(contentsOf: app.appendingPathComponent("UI/Burn/BurnStrip.swift"), encoding: .utf8)
+        guard strip.contains("BurnCopy.stripCaption(snapshot.today)") else {
+            return XCTFail("The popover must use its short token caption")
+        }
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        XCTAssertTrue(menu.contains(".frame(width: 300)"))
+        for metric in ["HStack(spacing: 12)", "diameter: 44", ".padding(.horizontal, 16)",
+                       ".mono(size: 12.5)", ".sans(size: 12.5)"] {
+            XCTAssertTrue(strip.contains(metric), "Update the measurement for changed header geometry: \(metric)")
+        }
+        let files = ["UI/Components/PadzyTheme.swift", "UI/Components/TierCopy.swift",
+                     "UI/MenuBar/MaxxerMath.swift", "UI/Burn/BurnCopy.swift"]
+        let production = try files.map { try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
+        let output = try probe(production + "\n" + widthProbe)
+        XCTAssertTrue(output.contains("PASS measured no-cost and cost headers at 212pt"), output)
+        print(output)
+    }
+
+    private let widthProbe = #"""
+    @main private enum Probe {
+        static func main() {
+            // Same fonts as Font.mono / Font.sans and the unchanged production geometry.
+            let mono = NSFont(name: "DM Mono", size: 12.5)
+                ?? NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+            let sans = NSFont.systemFont(ofSize: 12.5)
+            let available: CGFloat = 300 - 2 * 16 - 44 - 12
+            func width(_ amount: String, _ caption: String) -> CGFloat {
+                let text = NSMutableAttributedString(string: amount, attributes: [.font: mono])
+                text.append(NSAttributedString(string: " " + caption, attributes: [.font: sans]))
+                return text.size().width
+            }
+            let now = Date(timeIntervalSince1970: 1_793_178_000)
+            for tokens in [325_000, 999_900_000] {
+                let costs: [Double?] = [nil, 9.68, 999_999.99]
+                for cost in costs {
+                    let goal = BurnGoal(unit: cost == nil ? .tokens : .usd, target: 100)
+                    let day = BurnDay(day: now, valueUSD: cost, tokens: tokens, goal: goal, progress: 0.5)
+                    let amount = BurnCopy.todayAmount(day)
+                    let caption = BurnCopy.stripCaption(day)
+                    let measured = width(amount, caption)
+                    precondition(measured <= available, "Header would truncate: \(amount) \(caption): \(measured)")
+                    if tokens == 325_000 && cost == nil {
+                        precondition(amount + " " + caption == "325K new tokens today")
+                    }
+                    if cost == nil {
+                        precondition(caption == "today")
+                    } else {
+                        precondition(caption == "on your plans today", "priced burn keeps its plan context")
+                    }
+                    print("MEASURE \(amount) \(caption): \(measured) <= \(available)")
+                }
+            }
+            let long = BurnDay(day: now, valueUSD: nil, tokens: 999_900_000,
+                goal: BurnGoal(unit: .tokens, target: 100), progress: 0.5)
+            precondition(width(BurnCopy.todayAmount(long), BurnCopy.todayOnPlans) > available,
+                "The old long caption must reproduce the clipped header")
+            print("PASS measured no-cost and cost headers at 212pt")
+        }
+    }
+    """#
+
     private let upgradeProbe = #"""
     @main private enum Probe {
         @MainActor static func main() async throws {

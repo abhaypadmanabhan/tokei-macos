@@ -102,6 +102,12 @@ enum BurnCopy {
     /// today and are never labelled as that number.
     static let todayOnPlans = "on your plans today"
 
+    /// The popover's token headline fits beside its ring without clipping. Priced
+    /// burn keeps the plan context; larger surfaces retain the full caption.
+    static func stripCaption(_ day: BurnDay) -> String {
+        day.goal?.unit == .tokens || day.valueUSD == nil ? "today" : todayOnPlans
+    }
+
     static func todayCaption(_ day: BurnDay) -> String {
         guard day.valueUSD != nil, let phrase = goalPhrase(day.goal) else { return todayOnPlans }
         return "burned \(todayOnPlans), \(phrase)"

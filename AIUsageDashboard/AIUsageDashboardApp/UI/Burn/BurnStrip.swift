@@ -74,7 +74,7 @@ struct BurnStrip: View {
                     .font(.mono(size: 12.5))
                     .monospacedDigit()
                     .foregroundColor(PadzyTheme.ink2)
-                + Text(" " + BurnCopy.todayOnPlans)
+                + Text(" " + BurnCopy.stripCaption(snapshot.today))
                     .font(.sans(size: 12.5))
                     .foregroundColor(BurnTone.caption)
             } else {
