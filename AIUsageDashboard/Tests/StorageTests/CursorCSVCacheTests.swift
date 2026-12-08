@@ -34,12 +34,12 @@ final class CursorCSVCacheTests: XCTestCase {
         )
         for _ in 0..<3 {
             let snapshot = try await provider.fetchSnapshot()
-            XCTAssertEqual(snapshot.todayUsage.totalTokens, 35)
+            XCTAssertEqual(snapshot.todayUsage.totalTokens, 15)
         }
         XCTAssertEqual(counter.count, 3)
         await client.set(csv.replacingOccurrences(of: ",10,10,20,5,", with: ",11,11,20,5,"))
         let changed = try await provider.fetchSnapshot()
-        XCTAssertEqual(changed.todayUsage.totalTokens, 36)
+        XCTAssertEqual(changed.todayUsage.totalTokens, 16)
         XCTAssertEqual(counter.count, 4)
         clock.nextDay()
         let tomorrow = try await provider.fetchSnapshot()

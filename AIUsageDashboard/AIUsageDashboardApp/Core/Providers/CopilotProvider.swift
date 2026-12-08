@@ -151,7 +151,8 @@ public actor CopilotProvider: UsageProvider {
             lastSyncedAt: hasLocalUsage || billing.authenticated ? fetchedAt : nil,
             dailyTotals: history.dailyTotals,
             dailyModelUsage: history.lifetime.totalTokens == nil ? nil : history.dailyModelUsage,
-            accounts: [billing.state.account(provider: id, windows: billing.windows, today: history.today)]
+            accounts: [billing.state.account(provider: id, windows: billing.windows, today: history.today)],
+            dailyAllKindTotals: history.dailyAllKindTotals
         )
     }
 

@@ -118,7 +118,11 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
             hourlyTotals: UsageAggregation.merge(collected.aggregates.compactMap(\.hourlyTotals)),
             dailyModelUsage: dailyModels,
             accounts: attributedUsages.isEmpty ? nil : attributedUsages,
-            headlineAccountID: headline?.account.id
+            headlineAccountID: headline?.account.id,
+            dailyCacheReadTotals: UsageAggregation.merge(collected.aggregates.map { aggregate in
+                aggregate.dailyUsage.compactMapValues(\.cacheReadTokens)
+            }),
+            dailyAllKindTotals: UsageAggregation.merge(collected.aggregates.map(\.dailyReportedTotals))
         )
     }
 
@@ -204,7 +208,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         Task { [pricing] in await pricing.refreshIfStale() }
         var amounts: [Double] = []
         var hasUnpricedTokens = false
-        for (model, tokens) in models where (tokens.totalTokens ?? 0) > 0 {
+        for (model, tokens) in models where (tokens.allTokensIncludingCacheReads ?? 0) > 0 {
             if let amount = await pricing.cost(model: model, tokens: tokens) {
                 amounts.append(amount)
             } else {

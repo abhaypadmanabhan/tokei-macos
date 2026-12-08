@@ -92,13 +92,6 @@ final class OfflineCarryForwardTests: XCTestCase {
 
     // MARK: Sign-in
 
-    func testARejectedClaudeCredentialAsksForASignIn() {
-        let status = ClaudeCodeProvider.quotaStatus(for: ClaudeUsageError.unauthorized).status
-        XCTAssertEqual(status, .expiredCredentials)
-        let line = ProviderStatusLine.line(statuses: [.expiredCredentials], provider: "Claude Code", retryAt: nil)
-        XCTAssertEqual(line, ProviderStatusLine(text: "Sign in again", action: .openSetup))
-    }
-
     func testTheSignInStepNamesTheFailingProfile() {
         let home = "/Users/someone"
         XCTAssertEqual(SignInSteps.text(for: .claudeCode, configDirectory: "/Users/someone/.claude-work", home: home),
@@ -191,17 +184,6 @@ extension OfflineCarryForwardTests {
                                          todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: old)
         XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [fresh, untouched]), old)
         XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: [fresh]), Self.now)
-    }
-
-    func testClaudesNamedCooldownHoldsRetriesOnlyUntilItsDeadline() {
-        let attempted = Self.now
-        let until = attempted.addingTimeInterval(120)
-        let failed: (date: Date, error: Error) = (attempted, ClaudeUsageError.cooldownActive(until: until))
-        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(60)))
-        XCTAssertFalse(ClaudeCodeProvider.holdsRetry(failed, now: attempted.addingTimeInterval(180)),
-                       "the pause on screen ended, so the next sync asks again")
-        let unnamed: (date: Date, error: Error) = (attempted, ClaudeUsageError.httpStatus(500))
-        XCTAssertTrue(ClaudeCodeProvider.holdsRetry(unnamed, now: attempted.addingTimeInterval(180)))
     }
 
     func testTheFocusedSetupSaysSignedInOnceARetryReadsAgain() {

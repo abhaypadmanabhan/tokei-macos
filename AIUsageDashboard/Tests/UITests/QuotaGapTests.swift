@@ -4,6 +4,10 @@ import XCTest
 /// WP-3 AC3: a quota row without a live reading says why, and never sits on "FETCHING…"
 /// after the sync has finished.
 final class QuotaGapTests: XCTestCase {
+    func testClaudePlanUsageHasNoNetworkPreference() {
+        XCTAssertNil(ProviderMetadata.liveQuotaEnabledKey(for: .claudeCode))
+    }
+
     private func gap(_ id: ProviderID, enabled: Bool, syncing: Bool = false, reason: String? = nil) -> QuotaGap {
         QuotaGap.classify(id, isEnabled: { _ in enabled }, isSyncing: syncing, reason: reason)
     }
@@ -19,7 +23,7 @@ final class QuotaGapTests: XCTestCase {
         XCTAssertEqual(gap(.antigravity, enabled: true, syncing: true), .checking)
         XCTAssertEqual(gap(.antigravity, enabled: true, syncing: false), .noReading(reason: nil))
         XCTAssertEqual(
-            gap(.claudeCode, enabled: true, reason: "sign-in expired"),
+            gap(.cursor, enabled: true, reason: "sign-in expired"),
             .noReading(reason: "sign-in expired")
         )
     }
@@ -32,18 +36,10 @@ final class QuotaGapTests: XCTestCase {
         XCTAssertEqual(gap(.codex, enabled: true, syncing: true), .noSource)
     }
 
-    /// AC7: Gemini's network row comes from ProviderMetadata, on until turned off.
-    func testGeminiHasANetworkToggleThatDefaultsOn() throws {
-        XCTAssertEqual(ProviderMetadata.liveQuotaEnabledKey(for: .gemini), "geminiNetworkUsageEnabled")
-        XCTAssertTrue(ProviderMetadata.liveQuotaProviders.contains(.gemini))
-        XCTAssertEqual(ProviderMetadata.networkDefaultsOn["geminiNetworkUsageEnabled"], true)
-        let suite = "wp3.gemini.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.register(defaults: ProviderMetadata.networkDefaultsOn)
-        XCTAssertTrue(defaults.bool(forKey: "geminiNetworkUsageEnabled"))
-        defaults.set(false, forKey: "geminiNetworkUsageEnabled")
-        XCTAssertFalse(defaults.bool(forKey: "geminiNetworkUsageEnabled"))
+    func testGeminiHasNoLiveQuotaToggle() {
+        XCTAssertNil(ProviderMetadata.liveQuotaEnabledKey(for: .gemini))
+        XCTAssertFalse(ProviderMetadata.liveQuotaProviders.contains(.gemini))
+        XCTAssertEqual(gap(.gemini, enabled: true, syncing: true), .noSource)
     }
 
     func testReasonComesFromAccountStatus() {

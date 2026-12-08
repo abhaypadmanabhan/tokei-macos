@@ -1,29 +1,17 @@
 import XCTest
 @testable import AIUsageDashboardCore
 
-/// `ClaudeCodeProvider` across several `CLAUDE_CONFIG_DIR` accounts.
-///
-/// Aggregation rules under test, and why each is what it is:
-/// - **tokens sum** — "how much work did I do on Claude" spans every account.
-/// - **quota takes the account with the most headroom** — work can be sent to whichever
-///   account you like, so available capacity is the *best* account's, not the worst's
-///   and not an average.
-/// - **per-account detail is preserved** — an orchestrator deciding where to fan out
-///   needs to know *which* account is open, which an aggregate alone can't say.
+/// Claude Code combines local token logs without dropping individual account totals.
 final class ClaudeMultiAccountProviderTests: XCTestCase {
     private var home: URL!
-    private var userDefaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
         home = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        userDefaults = UserDefaults(suiteName: "com.AIUsageDashboard.ClaudeMultiAccountTests")!
-        userDefaults.set(true, forKey: "claudeNetworkUsageEnabled")
     }
 
     override func tearDown() {
-        userDefaults.removeObject(forKey: "claudeNetworkUsageEnabled")
         try? FileManager.default.removeItem(at: home)
         super.tearDown()
     }
@@ -59,20 +47,6 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         try Data(#"{"oauthAccount":{"accountUuid":"\#(uuid)"}}"#.utf8).write(to: url)
     }
 
-    private func weeklyWindow(used: Double, confidence: MetricConfidence = .providerReported) -> QuotaWindow {
-        QuotaWindow(
-            providerID: .claudeCode,
-            type: .weekly,
-            used: used,
-            limit: 100,
-            remaining: 100 - used,
-            resetAt: Date().addingTimeInterval(86_400),
-            confidence: confidence,
-            source: "test",
-            observedAt: Date()
-        )
-    }
-
     // MARK: - Tests
 
     func testEveryConfiguredAccountIsReportedSeparately() async throws {
@@ -81,12 +55,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([self.weeklyWindow(used: account.isDefault ? 90 : 10)])
-                )
-            },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -100,8 +69,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [base, one],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -128,8 +96,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         func provider(_ accounts: [ClaudeAccount]) -> ClaudeCodeProvider {
             ClaudeCodeProvider(
                 accounts: accounts,
-                usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-                userDefaults: userDefaults
+                discoveryHome: home
             )
         }
 
@@ -184,78 +151,11 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         XCTAssertEqual(grownByLabel, reorderedByLabel, "ownership is stable when account order changes")
     }
 
-    /// D7-core: account-local quota failure state survives beside a routable sibling.
-    func testD7_expiredAccountKeepsStructuredStatusWithoutCredentialMaterial() async throws {
-        let defaultAccount = try makeAccountDirectory(".claude", outputTokens: 0)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-        let secretMarker = "credential-secret-must-not-serialize"
-        let oldDefaultRecord = ClaudeFixtures.usageLine(
-            id: "msg_.claude",
-            output: 0,
-            timestamp: "2020-01-01T00:00:00.000Z"
-        )
-        try Data(oldDefaultRecord.utf8).write(
-            to: defaultAccount.projectsDirectories[0].appendingPathComponent("proj/session.jsonl")
-        )
-
-        let provider = ClaudeCodeProvider(
-            accounts: [defaultAccount, one],
-            usageClientFactory: { account in
-                if account.isDefault {
-                    return ExpiredClaudeUsageClient(secretMarker: secretMarker)
-                }
-                return MockClaudeUsageClient(behavior: .success([self.weeklyWindow(used: 42)]))
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-        let encoded = try JSONEncoder().encode(snapshot)
-        let json = try XCTUnwrap(String(data: encoded, encoding: .utf8))
-        let byLabel: [String: ProviderAccountUsage] = Dictionary(
-            uniqueKeysWithValues: try XCTUnwrap(snapshot.accounts).map { ($0.label, $0) }
-        )
-
-        XCTAssertEqual(byLabel["default"]?.todayUsage.totalTokens, 0)
-        XCTAssertEqual(byLabel["default"]?.quotaStatus, .expiredCredentials)
-        XCTAssertTrue(byLabel["default"]?.quotaWindows.allSatisfy {
-            UtilizationEngine.usedPercent(from: $0) == nil
-        } == true)
-        XCTAssertTrue(json.contains(#""quotaStatus":"expiredCredentials""#))
-        XCTAssertFalse(json.contains(secretMarker))
-        XCTAssertEqual(byLabel["account-1"]?.quotaWindows.first?.used, 42)
-    }
-
-    /// The headline quota must describe the capacity actually available. With one account
-    /// at 90% and another at 10%, Claude has room — reporting 90% would wrongly steer work
-    /// away, and averaging would describe neither account.
-    func testHeadlineQuotaComesFromTheAccountWithTheMostHeadroom() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([self.weeklyWindow(used: account.isDefault ? 90 : 10)])
-                )
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.used, 10)
-    }
-
     /// `discover()` lists `~/.claude` whether or not it exists, so a machine that has never
     /// run Claude Code hits this path on every refresh. A directory that is simply absent
     /// is not a failure worth a user-visible warning — and the warning displaced the
     /// accurate "Local logs only; quotas unavailable" that should be there instead.
     func testAbsentLogDirectoryProducesNoDiscoveryWarning() async throws {
-        // Network usage off, which is the shipped default — so the only warning this path
-        // can legitimately produce is the "local logs only" fallback.
-        userDefaults.set(false, forKey: "claudeNetworkUsageEnabled")
         let missing = ClaudeAccount(
             configDirectory: home.appendingPathComponent(".claude-never-used", isDirectory: true),
             home: home
@@ -263,8 +163,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [missing],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -280,86 +179,6 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         XCTAssertEqual(snapshot.accounts?.first?.unreadableDirectories, [])
     }
 
-    /// The snapshot must say *which* account the headline came from. A surface that wants to
-    /// name it (the drill-in's "the gauge is one account — account-1") otherwise has to
-    /// re-derive the rule, and a second implementation of "most headroom" is free to disagree
-    /// with this one without any test noticing.
-    func testHeadlineAccountIDNamesTheAccountTheHeadlineCameFrom() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([self.weeklyWindow(used: account.isDefault ? 90 : 10)])
-                )
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        let named = (snapshot.accounts ?? []).first { $0.id == snapshot.headlineAccountID }
-        XCTAssertEqual(named?.label, "account-1")
-        // ...and it is the account those very windows belong to, not just the lowest number.
-        XCTAssertEqual(named?.quotaWindows.first { $0.type == .weekly }?.used,
-                       snapshot.quotaWindows.first { $0.type == .weekly }?.used)
-    }
-
-    /// Only the headline account's windows reach the snapshot, so picking a stale account
-    /// because its number looks better makes the whole provider unroutable —
-    /// `RouteTargetPolicy` drops an `.estimated` reading, and the confirmed account that was
-    /// sitting right there never gets published. Confidence outranks headroom.
-    func testHeadlineAccountPrefersAConfirmedReadingOverABetterLookingStaleOne() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([
-                        account.isDefault
-                            ? self.weeklyWindow(used: 10, confidence: .estimated)
-                            : self.weeklyWindow(used: 50, confidence: .providerReported)
-                    ])
-                )
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        let named = (snapshot.accounts ?? []).first { $0.id == snapshot.headlineAccountID }
-        XCTAssertEqual(named?.label, "account-1")
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.used, 50)
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.confidence, .providerReported)
-    }
-
-    /// A2: estimates are display-only; they cannot become an executable headline account.
-    func testHeadlineAccountIsNilWhenNothingIsConfirmed() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([
-                        self.weeklyWindow(used: account.isDefault ? 70 : 20, confidence: .estimated)
-                    ])
-                )
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        XCTAssertNil(snapshot.headlineAccountID)
-        XCTAssertTrue(snapshot.quotaWindows.allSatisfy { $0.confidence == .unavailable })
-    }
-
     /// No usable reading anywhere means there is no headline account to name — the field
     /// must stay `nil` rather than pointing at an account whose gauge says nothing.
     func testHeadlineAccountIDIsNilWithoutAnyUsableReading() async throws {
@@ -368,38 +187,12 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [base, one],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
 
         XCTAssertNil(snapshot.headlineAccountID)
-    }
-
-    /// Per-account windows must survive aggregation — this is the field that tells an
-    /// orchestrator *which* account to point `CLAUDE_CONFIG_DIR` at.
-    func testPerAccountQuotaIsPreserved() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                MockClaudeUsageClient(
-                    behavior: .success([self.weeklyWindow(used: account.isDefault ? 90 : 10)])
-                )
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        let byLabel = Dictionary(
-            uniqueKeysWithValues: (snapshot.accounts ?? []).map { ($0.label, $0) }
-        )
-        XCTAssertEqual(byLabel["default"]?.quotaWindows.first?.used, 90)
-        XCTAssertEqual(byLabel["account-1"]?.quotaWindows.first?.used, 10)
     }
 
     // MARK: - One identity, several config directories
@@ -419,8 +212,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [merged],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -452,40 +244,12 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [merged],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
 
         XCTAssertEqual(snapshot.todayUsage.totalTokens, 101, "the shared record counts once, not twice")
-    }
-
-    /// Only the canonical directory's credentials are fetched: the other directories are the
-    /// same Anthropic account, so a second request would ask the same question twice and
-    /// return the same shared quota.
-    func testMergedAccountFetchesQuotaOncePerIdentity() async throws {
-        try makeAccountDirectory(".claude", outputTokens: 10)
-        try makeAccountDirectory(".claude-account-2", outputTokens: 10)
-        let merged = ClaudeAccount(
-            configDirectory: home.appendingPathComponent(".claude", isDirectory: true),
-            additionalDirectories: [home.appendingPathComponent(".claude-account-2", isDirectory: true)],
-            accountUUID: "uuid-a",
-            home: home
-        )
-        let client = MockClaudeUsageClient(behavior: .success([weeklyWindow(used: 50)]))
-
-        let provider = ClaudeCodeProvider(
-            accounts: [merged],
-            usageClientFactory: { _ in client },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        let calls = await client.callCount()
-        XCTAssertEqual(calls, 1, "two directories, one identity, one request")
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.used, 50)
     }
 
     /// The canonical directory of a merged identity is not guaranteed to exist: `discover()`
@@ -503,8 +267,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         let accounts = ClaudeAccount.discover(home: home)
         let provider = ClaudeCodeProvider(
             accounts: accounts,
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         XCTAssertEqual(accounts.count, 1, "one identity, two directories")
@@ -518,40 +281,6 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
         XCTAssertEqual(snapshot.todayUsage.totalTokens, 101, "and the logs really were read")
     }
 
-    /// Live quota used to be fetched from the canonical directory's Keychain item and nowhere
-    /// else. The state above needs no credential expiry to lose the reading: the canonical
-    /// `~/.claude` does not exist, so `keychainService` resolves to the unsuffixed
-    /// `Claude Code-credentials` while the only credentials on the machine belong to the
-    /// sibling's suffixed item. Both directories authenticate to the same Anthropic account,
-    /// so asking the sibling is the same question, not a different one.
-    func testLiveQuotaFallsBackToASiblingWhenTheCanonicalHasNoCredentials() async throws {
-        try makeAccountDirectory(".claude-account-2", outputTokens: 10)
-        try writeIdentity("uuid-x", for: ".claude", inside: false)
-        try writeIdentity("uuid-x", for: ".claude-account-2", inside: true)
-        let canonical = MockClaudeUsageClient(behavior: .failure)
-        let sibling = MockClaudeUsageClient(behavior: .success([weeklyWindow(used: 42)]))
-
-        let provider = ClaudeCodeProvider(
-            accounts: ClaudeAccount.discover(home: home),
-            usageClientFactory: { account in
-                account.configDirectory.lastPathComponent == ".claude-account-2" ? sibling : canonical
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        XCTAssertEqual(snapshot.accounts?.first?.quotaWindows.first?.used, 42)
-        XCTAssertEqual(
-            snapshot.accounts?.first?.selector?.env["CLAUDE_CONFIG_DIR"],
-            home.appendingPathComponent(".claude-account-2").path
-        )
-        let canonicalCalls = await canonical.callCount()
-        let siblingCalls = await sibling.callCount()
-        XCTAssertEqual(canonicalCalls, 1, "the canonical is still tried first")
-        XCTAssertEqual(siblingCalls, 1, "and the sibling only because it failed")
-    }
-
     // MARK: - Per-account history
 
     /// The per-account daily series is the whole basis of "which account is spending more
@@ -563,8 +292,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [base, one],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -592,8 +320,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [merged],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -623,8 +350,7 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [merged],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
@@ -653,41 +379,11 @@ final class ClaudeMultiAccountProviderTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(
             accounts: [merged],
-            usageClientFactory: { _ in MockClaudeUsageClient(behavior: .failure) },
-            userDefaults: userDefaults
+            discoveryHome: home
         )
 
         let snapshot = try await provider.fetchSnapshot()
 
         XCTAssertEqual(snapshot.accounts?.first?.unreadableDirectories, [])
-    }
-
-    /// One account failing must not erase the other's reading.
-    func testOneAccountFailingLeavesTheOtherReported() async throws {
-        let base = try makeAccountDirectory(".claude", outputTokens: 10)
-        let one = try makeAccountDirectory(".claude-account-1", outputTokens: 10)
-
-        let provider = ClaudeCodeProvider(
-            accounts: [base, one],
-            usageClientFactory: { account in
-                account.isDefault
-                    ? MockClaudeUsageClient(behavior: .failure)
-                    : MockClaudeUsageClient(behavior: .success([self.weeklyWindow(used: 42)]))
-            },
-            userDefaults: userDefaults
-        )
-
-        let snapshot = try await provider.fetchSnapshot()
-
-        XCTAssertEqual(snapshot.quotaWindows.first { $0.type == .weekly }?.used, 42)
-    }
-}
-
-private struct ExpiredClaudeUsageClient: ClaudeUsageClient {
-    let secretMarker: String
-
-    func fetchQuotaWindows() async throws -> [QuotaWindow] {
-        _ = secretMarker
-        throw ClaudeUsageError.expiredCredentials
     }
 }

@@ -6,7 +6,7 @@ import AIUsageDashboardCore
 // each is a self-contained block with its own store; `SettingsDrawer.swift` arranges them.
 
 /// One switch per provider that can read live quota over the network (from
-/// `ProviderMetadata`, so Gemini's `geminiNetworkUsageEnabled` lives here too). The switch
+/// `ProviderMetadata`). The switch
 /// is the same key the provider reads at fetch time; a change re-syncs at once.
 struct LiveQuotaSettingsSection: View {
     let providers: [ProviderID]
@@ -20,6 +20,7 @@ struct LiveQuotaSettingsSection: View {
     /// says so once a Retry has signed it back in.
     var snapshot: (ProviderID) -> ProviderSnapshot? = { _ in nil }
     var onRetry: () -> Void = {}
+    var claudeSyncedAt: Date?
     let onChange: () -> Void
 
     /// The scroll id of a provider's rows, for `DrawerScaffold.scrollTarget`.
@@ -28,7 +29,7 @@ struct LiveQuotaSettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Live quota")
-            Text("Off means local logs only for that agent: no request leaves your Mac for it.")
+            Text("Network switches let Tokei request quota from those providers.")
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink5)
                 .fixedSize(horizontal: false, vertical: true)
@@ -36,6 +37,9 @@ struct LiveQuotaSettingsSection: View {
             VStack(spacing: PadzySpace.l) {
                 ForEach(providers, id: \.self) { id in
                     VStack(alignment: .leading, spacing: PadzySpace.s) {
+                        if id == .claudeCode {
+                            ClaudeStatusLineRow(syncedAt: claudeSyncedAt, onChange: onChange)
+                        }
                         if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
                             LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
                         }

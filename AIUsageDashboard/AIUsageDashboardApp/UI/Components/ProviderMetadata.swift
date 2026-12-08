@@ -44,16 +44,14 @@ enum ProviderCapabilityTier {
 /// paths, live-quota settings, and plan/tier display text.
 enum ProviderMetadata {
     static let liveQuotaProviders: Set<ProviderID> = [
-        .claudeCode, .codex, .cursor, .antigravity, .gemini, .grok, .copilot, .opencode
+        .claudeCode, .codex, .cursor, .antigravity, .grok, .copilot, .opencode
     ]
 
     /// Live sources that report counts and dollars, never a percent of a limit (Copilot's
     /// GitHub billing). They get a live switch but no pending gauge and no alert thresholds.
     static let billingOnlyProviders: Set<ProviderID> = [.copilot]
 
-    /// Network toggles that are on until the user turns them off (registered at launch, so
-    /// `UserDefaults.bool(forKey:)` and `@AppStorage` read `true` when the key is unset).
-    static let networkDefaultsOn: [String: Bool] = ["geminiNetworkUsageEnabled": true]
+    static let networkDefaultsOn: [String: Bool] = [:]
 
     static func showsPendingQuota(for providerID: ProviderID) -> Bool {
         // Codex still reads local logs when its optional CLI probe has no window.
@@ -62,11 +60,10 @@ enum ProviderMetadata {
 
     static func liveQuotaEnabledKey(for providerID: ProviderID) -> String? {
         switch providerID {
-        case .claudeCode: return "claudeNetworkUsageEnabled"
         case .codex: return CodexProvider.liveQuotaEnabledKey
         case .cursor: return "cursorNetworkUsageEnabled"
         case .antigravity: return "antigravityOnlineQuotaEnabled"
-        case .gemini: return "geminiNetworkUsageEnabled"
+        case .gemini: return nil
         case .grok: return GrokProvider.networkUsageEnabledKey
         case .copilot: return OfficialSignIn.githubBilling.liveEnabledKey
         case .opencode: return OfficialSignIn.opencodeGo.liveEnabledKey
@@ -93,7 +90,7 @@ enum ProviderMetadata {
         case .opencode:
             return ["~/.local/share/opencode"]
         case .gemini:
-            return ["~/.gemini/oauth_creds.json"]
+            return []
         case .copilot:
             return [
                 "~/.copilot",
@@ -139,8 +136,16 @@ enum QuotaGap: Equatable {
         isEnabled: (String) -> Bool,
         isSyncing: Bool,
         reason: String?,
-        reportsNoSource: Bool = false
+        reportsNoSource: Bool = false,
+        claudeStatus: ClaudeStatusLine.Status? = nil
     ) -> QuotaGap {
+        if providerID == .claudeCode {
+            switch claudeStatus ?? .off {
+            case .off: return .networkOff
+            case .waiting, .received: return .noReading(reason: "send a message in Claude Code to update plan usage")
+            case .reconnect, .unavailable: return .networkOff
+            }
+        }
         guard let key = ProviderMetadata.liveQuotaEnabledKey(for: providerID) else { return .noSource }
         if !isEnabled(key) { return .networkOff }
         if reportsNoSource { return .noSource }

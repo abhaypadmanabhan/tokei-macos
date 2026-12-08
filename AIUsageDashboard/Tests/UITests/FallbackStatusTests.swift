@@ -26,38 +26,6 @@ final class FallbackStatusTests: XCTestCase {
 
     // MARK: Provider status from a cached fallback
 
-    func testAPausedFallbackIsACooldownWithTheProvidersDeadline() {
-        let until = Self.now.addingTimeInterval(120)
-        let (status, retryAt) = ClaudeCodeProvider.status(for: .cooldown(until: until))
-        XCTAssertEqual(status, .cooldown)
-        XCTAssertEqual(retryAt, until)
-        XCTAssertEqual(ClaudeCodeProvider.status(for: .requestFailed).0, .requestFailed)
-        XCTAssertEqual(ClaudeCodeProvider.status(for: nil).0, .eligible)
-    }
-
-    func testProviderKeepsThePauseWhenTheClientServesCachedWindows() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let suite = "tokei.fallback." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(true, forKey: "claudeNetworkUsageEnabled")
-        let until = Self.now.addingTimeInterval(600)
-        let cached = window(observedAt: Self.now.addingTimeInterval(-1800))
-        let reading = ClaudeQuotaReading(windows: [cached], fallback: .cooldown(until: until))
-        let client = CachedClaudeQuota(reading: reading)
-        let provider = ClaudeCodeProvider(
-            accounts: [ClaudeAccount(configDirectory: root.appendingPathComponent(".claude"), home: root)],
-            usageClientFactory: { _ in client }, userDefaults: defaults
-        )
-        let snapshot = try await provider.fetchSnapshot()
-        let account = try XCTUnwrap(snapshot.accounts?.first)
-        XCTAssertEqual(account.quotaStatus, .cooldown, "cached windows during a 429 are not eligible")
-        XCTAssertEqual(account.quotaRetryAt, until)
-        XCTAssertEqual(account.quotaWindows.count, 1, "the cached reading stays on screen")
-        XCTAssertEqual(ProviderStatusLine.line(for: snapshot, now: Self.now)?.text.hasPrefix("Paused until"), true)
-    }
-
     // MARK: Data age
 
     func testCachedReadingMakesTheDataOlderThanTheSync() {
@@ -122,12 +90,14 @@ final class FallbackStatusTests: XCTestCase {
 
     // MARK: Quota empty state
 
-    func testClaudeWithNoQuotaSourceJoinsTheNoSourceLine() {
+    func testClaudeWithNoQuotaSourceShowsTheStatusLineSetupState() {
         let snapshot = claude(status: .noQuotaSource, windows: [])
         XCTAssertTrue(QuotaGap.reportsNoSource(snapshot))
         XCTAssertEqual(QuotaGap.classify(.claudeCode, isEnabled: { _ in true }, isSyncing: false,
                                          reason: QuotaGap.reason(for: snapshot),
-                                         reportsNoSource: QuotaGap.reportsNoSource(snapshot)), .noSource)
+                                         reportsNoSource: QuotaGap.reportsNoSource(snapshot),
+                                         claudeStatus: .waiting),
+                       .noReading(reason: "send a message in Claude Code to update plan usage"))
         XCTAssertFalse(QuotaGap.reportsNoSource(claude(status: .requestFailed, windows: [])))
         XCTAssertFalse(QuotaGap.reportsNoSource(nil))
     }
@@ -231,13 +201,6 @@ private struct HeldRig {
     let model: DashboardViewModel
     let provider: HeldProvider
     let cleanup: () -> Void
-}
-
-private actor CachedClaudeQuota: ClaudeUsageClient {
-    let reading: ClaudeQuotaReading
-    init(reading: ClaudeQuotaReading) { self.reading = reading }
-    func fetchQuotaWindows() async throws -> [QuotaWindow] { reading.windows }
-    func fetchQuotaReading() async throws -> ClaudeQuotaReading { reading }
 }
 
 /// Returns its snapshots in order, repeating the last.

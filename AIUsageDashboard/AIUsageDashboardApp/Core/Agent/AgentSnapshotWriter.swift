@@ -93,7 +93,7 @@ public actor AgentSnapshotWriter {
                 expiring: ExpiringHeadroomFinder.find(in: snapshots, now: generatedAt).map {
                     AgentBurnWindow(provider: $0.providerID.rawValue, providerName: $0.providerName,
                                     accountID: $0.accountID, type: $0.windowType.rawValue,
-                                    label: $0.windowLabel, usedPercent: $0.usedPercent,
+                                    label: AgentSnapshot.publicQuotaText($0.windowLabel), usedPercent: $0.usedPercent,
                                     unusedPercent: $0.unusedPercent, resetAt: $0.resetAt, observedAt: $0.observedAt)
                 },
                 streak: burn.map { AgentBurnStreak(current: $0.streak.current, todayHit: $0.streak.todayHit) },
@@ -129,7 +129,9 @@ public actor AgentSnapshotWriter {
                     agentAccount(from: $0, providerID: snapshot.providerID, generatedAt: generatedAt)
                 }
             },
-            headlineAccountID: headlineAccountID
+            headlineAccountID: headlineAccountID,
+            cacheReadTokensToday: snapshot.todayUsage.cacheReadTokens,
+            planLabel: AgentSnapshot.publicQuotaText(UtilizationEngine.planLabel(from: snapshot.warnings))
         )
     }
 
@@ -188,10 +190,10 @@ public actor AgentSnapshotWriter {
             usedPercent: percent,
             resetsAt: window.resetAt,
             confidence: publicConfidence(window.confidence),
-            source: window.source,
+            source: AgentSnapshot.publicQuotaText(window.source) ?? "Tokei",
             observedAt: window.observedAt,
-            label: window.label,
-            bucketKey: window.bucketKey,
+            label: AgentSnapshot.publicQuotaText(window.label),
+            bucketKey: AgentSnapshot.publicQuotaText(window.bucketKey),
             windowSeconds: QuotaPace.duration(for: window.type, reported: window.windowDuration),
             pace: pace.map { AgentWindowPace(state: $0.state.rawValue,
                                              elapsedPercent: $0.elapsedPercent, deltaPoints: $0.delta) },
@@ -226,7 +228,7 @@ public actor AgentSnapshotWriter {
             try SecureFileWriter.write(data, to: fileURL)
             return true
         } catch {
-            Self.log.error("agent snapshot write failed: \(error.localizedDescription, privacy: .public)")
+            Self.log.error("agent snapshot write failed")
             return false
         }
     }

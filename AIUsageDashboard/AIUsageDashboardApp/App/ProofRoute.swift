@@ -425,7 +425,7 @@ extension ProofRoute {
             let extra = QuotaWindow(
                 providerID: .claudeCode, type: .credits, used: 21.52, limit: 50, remaining: 28.48,
                 confidence: .providerReported,
-                source: "api.anthropic.com/api/oauth/usage extra_usage disabled out_of_credits (proof fixture)",
+                source: "Claude extra usage disabled out_of_credits (proof fixture)",
                 label: "Extra usage", bucketKey: ExtraUsageCopy.bucketKey
             )
             return replacing(snapshot, quotaWindows: snapshot.quotaWindows + [extra])
@@ -467,7 +467,8 @@ extension ProofRoute {
             costUsage: snapshot.costUsage, warnings: snapshot.warnings,
             lastSyncedAt: snapshot.lastSyncedAt, dailyTotals: snapshot.dailyTotals,
             hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: dailyModelUsage ?? snapshot.dailyModelUsage,
-            accounts: snapshot.accounts, headlineAccountID: snapshot.headlineAccountID
+            accounts: snapshot.accounts, headlineAccountID: snapshot.headlineAccountID,
+            dailyCacheReadTotals: snapshot.dailyCacheReadTotals, dailyAllKindTotals: snapshot.dailyAllKindTotals
         )
     }
 }

@@ -159,8 +159,7 @@ struct BurnStrip: View {
         var parts: [String] = []
         if hasGoal {
             parts.append("Today \(BurnCopy.progressText(snapshot.today.progress)) of goal, "
-                + "\(BurnCopy.todayAmount(snapshot.today)) \(BurnCopy.todayOnPlans), "
-                + "\(BurnCopy.goalPhrase(snapshot.today.goal) ?? "")")
+                + "\(BurnCopy.todayAmount(snapshot.today)) \(BurnCopy.todayCaption(snapshot.today))")
         } else {
             parts.append(BurnCopy.noGoalTitle)
         }

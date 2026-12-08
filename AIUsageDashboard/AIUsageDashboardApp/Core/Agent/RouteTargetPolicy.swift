@@ -60,11 +60,8 @@ public struct RouteTargetPolicy: Sendable, Equatable {
     /// real numbers for. **A stale 0% is absence of data, not free quota.**
     public var routableConfidences: Set<MetricConfidence>
 
-    /// How old a reading may be and still be routed to. Deliberately generous — well past
-    /// `ClaudeUsageClientImpl.freshCacheInterval` (10 min), so normal cache hits stay
-    /// routable — because this is a backstop, not the primary gate. Nothing in the codebase
-    /// *forces* a client to downgrade confidence when it serves cached data (each one does
-    /// it by hand), so this catches an officially-labelled reading that is simply old.
+    /// How old a reading may be and still be routed to. This also catches an officially
+    /// reported reading whose timestamp is old even if it still has high confidence.
     /// A `nil` `observedAt` means "age unknown", which is not the same as "old" and does
     /// not block routing. A *future-dated* `observedAt` is a different case again — see
     /// `maxClockSkew`.

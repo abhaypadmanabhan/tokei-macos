@@ -14,7 +14,8 @@ public actor CursorProvider: UsageProvider {
     private let fileManager: FileManager
     private let stateDatabaseURL: URL
     private let parser: CursorStateDBParser
-    private let usageClient: CursorUsageClient
+    private let usageClient: CursorUsageClient?
+    private let limitsClient: CursorCLILimitsClient
     private let calendar: Calendar
     private let now: @Sendable () -> Date
     private let parseUsageEvents: @Sendable (String) -> [CursorUsageEvent]
@@ -25,6 +26,7 @@ public actor CursorProvider: UsageProvider {
         stateDatabaseURL: URL? = nil,
         parser: CursorStateDBParser = .init(),
         usageClient: CursorUsageClient? = nil,
+        limitsClient: CursorCLILimitsClient = .init(),
         calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
         userDefaults: UserDefaults = .standard,
@@ -34,7 +36,8 @@ public actor CursorProvider: UsageProvider {
         self.stateDatabaseURL = stateDatabaseURL ?? fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
         self.parser = parser
-        self.usageClient = usageClient ?? CursorUsageClientImpl()
+        self.usageClient = usageClient
+        self.limitsClient = limitsClient
         self.calendar = calendar
         self.now = now
         self.parseUsageEvents = parseUsageEvents
@@ -42,16 +45,18 @@ public actor CursorProvider: UsageProvider {
     }
 
     public func detectAvailability() async -> ProviderAvailability {
-        fileManager.fileExists(atPath: stateDatabaseURL.path) ? .installed : .notInstalled
+        if fileManager.fileExists(atPath: stateDatabaseURL.path) { return .installed }
+        return await limitsClient.hasCredentials() ? .installed : .notInstalled
     }
 
     public func authenticate() async throws -> AuthStatus {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL)
-        return state.isAuthenticated ? .authenticated : .unauthenticated
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        if state.isAuthenticated { return .authenticated }
+        return await limitsClient.hasCredentials() ? .unknown : .unauthenticated
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL)
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
         var warnings = state.warnings
 
         // Offline baseline: the state DB carries only accepted code-line counts, never
@@ -64,10 +69,11 @@ public actor CursorProvider: UsageProvider {
         var lifetimeUsage: TokenUsage?
         var costUsage: CostUsage?
         var dailyTotals: [Date: Int]?
+        var dailyCacheReads: [Date: Int]?
         var hourlyTotals: [Date: Int]?
 
-        if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") {
-            switch await fetchOnlineUsage(accessToken: state.accessToken) {
+        if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
+            switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
                 quotaState = QuotaFetchState(status: .eligible)
                 // Real token usage supersedes the offline code-line stats.
@@ -77,6 +83,7 @@ public actor CursorProvider: UsageProvider {
                 lifetimeUsage = nil // the export may not span all history — don't claim lifetime.
                 costUsage = online.cost
                 dailyTotals = online.dailyTotals.isEmpty ? nil : online.dailyTotals
+                dailyCacheReads = online.dailyCacheReads
                 hourlyTotals = online.hourlyTotals
                 if let summary = online.summary {
                     quotaWindows = summary.quotaWindows(
@@ -109,10 +116,17 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
+        let cliLimits = await fetchCLILimits()
+        if let cliLimits {
+            quotaWindows = cliLimits.windows
+            quotaState = cliLimits.state
+            warnings += cliLimits.warnings
+        }
+
         return ProviderSnapshot(
             providerID: id,
             displayName: displayName,
-            authStatus: state.isAuthenticated ? .authenticated : .unauthenticated,
+            authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
             todayUsage: todayUsage,
             weekUsage: weekUsage,
@@ -123,8 +137,37 @@ public actor CursorProvider: UsageProvider {
             lastSyncedAt: Date(),
             dailyTotals: dailyTotals,
             hourlyTotals: hourlyTotals,
-            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)]
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)],
+            dailyCacheReadTotals: dailyCacheReads
         )
+    }
+
+    private struct CLILimitsFetch {
+        let windows: [QuotaWindow]
+        let warnings: [ProviderWarning]
+        let state: QuotaFetchState
+    }
+
+    private func fetchCLILimits() async -> CLILimitsFetch? {
+        guard usageClient == nil, userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
+        let message: String
+        let status: AccountQuotaStatus
+        switch await limitsClient.fetch() {
+        case .available(let windows):
+            return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
+        case .signInRequired:
+            status = .expiredCredentials
+            message = "Sign in with the Cursor CLI to see plan limits. "
+                + "Start Tokei’s executable from a terminal with CURSOR_AUTH_TOKEN or CURSOR_API_KEY set."
+        case .unsupported:
+            status = .noQuotaSource
+            message = "This Cursor account does not report plan limits."
+        case .unavailable:
+            status = .requestFailed
+            message = "Cursor could not read plan limits."
+        }
+        return CLILimitsFetch(windows: [], warnings: [.init(message: message, level: .warning)],
+                              state: QuotaFetchState(status: status))
     }
 
     // MARK: - Online usage
@@ -142,12 +185,14 @@ public actor CursorProvider: UsageProvider {
         let month: TokenUsage
         let cost: CostUsage?
         let dailyTotals: [Date: Int]
+        /// Kept apart because `dailyTotals` excludes cache reads (issue #80).
+        let dailyCacheReads: [Date: Int]
         let hourlyTotals: [Date: Int]?
         let summary: CursorUsageSummary?
         let summaryObservedAt: Date?
     }
 
-    private func fetchOnlineUsage(accessToken: String?) async -> OnlineFetch {
+    private func fetchOnlineUsage(accessToken: String?, usageClient: CursorUsageClient) async -> OnlineFetch {
         if let accessToken, CursorSession.isEncryptedAtRest(accessToken) { return .encryptedSession }
         guard let token = accessToken,
               let cookie = CursorSession.cookie(jwt: token) else {
@@ -157,7 +202,7 @@ public actor CursorProvider: UsageProvider {
         do {
             // Tokens (fatal on failure) and the quota summary (best-effort) run together.
             async let csvResult = usageClient.fetchUsageEventsCSV(cookie: cookie)
-            async let summaryData = fetchSummarySafely(cookie: cookie)
+            async let summaryData = fetchSummarySafely(cookie: cookie, usageClient: usageClient)
 
             let csv = try await csvResult
             let summaryResponse = await summaryData
@@ -165,11 +210,8 @@ public actor CursorProvider: UsageProvider {
             let events = parseUsageEvents(csv)
             let summary = summaryResponse.flatMap { CursorUsageSummary.decode($0.payload) }
 
-            var windows = UsageWindows(
-                calendar: calendar,
-                referenceDate: responseTime,
-                emptyConfidence: .providerReported
-            )
+            var windows = UsageWindows(calendar: calendar, referenceDate: responseTime,
+                                       emptyConfidence: .providerReported)
             var totalCost = 0.0
             for event in events {
                 windows.accumulate(
@@ -200,6 +242,7 @@ public actor CursorProvider: UsageProvider {
                     amount: totalCost, currency: "USD", confidence: .providerReported
                 ) : nil,
                 dailyTotals: windowed.dailyTotals,
+                dailyCacheReads: dailyCacheReads(events, before: windows.nextDayStartDate),
                 hourlyTotals: windowed.hourlyTotals,
                 summary: summary,
                 summaryObservedAt: summary == nil ? nil : summaryResponse?.observedAt
@@ -209,9 +252,21 @@ public actor CursorProvider: UsageProvider {
         }
     }
 
+    /// Cache reads per day, on the same days `UsageWindows` counts (issue #80).
+    private func dailyCacheReads(_ events: [CursorUsageEvent], before end: Date) -> [Date: Int] {
+        var totals: [Date: Int] = [:]
+        for event in events where event.date < end && event.cacheReadTokens > 0 {
+            let day = calendar.startOfDay(for: event.date)
+            totals[day] = TokenArithmetic.adding(totals[day, default: 0], event.cacheReadTokens)
+        }
+        return totals
+    }
+
     /// The quota summary is enrichment, not the headline — a failure here must not
     /// discard the token usage we did fetch, so it never throws.
-    private func fetchSummarySafely(cookie: String) async -> (payload: Data, observedAt: Date)? {
+    private func fetchSummarySafely(
+        cookie: String, usageClient: CursorUsageClient
+    ) async -> (payload: Data, observedAt: Date)? {
         guard let payload = try? await usageClient.fetchUsageSummary(cookie: cookie) else { return nil }
         return (payload, now())
     }

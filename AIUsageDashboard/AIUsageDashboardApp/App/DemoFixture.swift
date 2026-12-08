@@ -26,11 +26,9 @@ enum DemoFixture {
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
-            "claudeNetworkUsageEnabled": true,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
-            "antigravityOnlineQuotaEnabled": false,
-            "geminiNetworkUsageEnabled": true
+            "antigravityOnlineQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
             // Only the four demo agents: an unused agent adds an empty row to every screen.

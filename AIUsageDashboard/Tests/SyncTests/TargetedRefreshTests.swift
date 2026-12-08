@@ -231,14 +231,10 @@ final class TargetedRefreshTests: XCTestCase {
         }
         try Data((ClaudeFixtures.usageLine(id: "initial", output: 10) + "\n").utf8).write(to: claudeFile)
         try Data(ClineFixtures.cacheSession.utf8).write(to: clineFile)
-        let suite = "tokei.targeted.fixture." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(false, forKey: "claudeNetworkUsageEnabled")
         let output = root.appendingPathComponent("output")
         let engine = SyncEngine(
             registry: ProviderRegistry(providers: [
-                ClaudeCodeProvider(claudeDirectoryURL: root.appendingPathComponent(".claude"), userDefaults: defaults),
+                ClaudeCodeProvider(accounts: [], discoveryHome: root, environment: [:]),
                 ClineProvider(clineDirectory: root.appendingPathComponent(".cline"))
             ]), store: UsageStore(directory: output), quotaSeriesStore: QuotaSeriesStore(directory: output),
             agentSnapshotWriter: AgentSnapshotWriter(directory: output), watcher: FileWatcher(paths: []),

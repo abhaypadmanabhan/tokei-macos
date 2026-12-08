@@ -111,7 +111,7 @@ final class AntigravityStateDBParserTests: XCTestCase {
             $0.level == .info && $0.message == "Antigravity: 1000 model credits available (local)."
         })
         XCTAssertTrue(snapshot.warnings.contains {
-            $0.level == .info && $0.message.contains("Model quota") && $0.message.contains("offline")
+            $0.level == .warning && $0.message.contains("model limits are unavailable")
         })
     }
 
