@@ -13,6 +13,8 @@ final class PopoverHeaderTests: XCTestCase {
             return XCTFail("The popover must show the real cache-upgrade state")
         }
         XCTAssertTrue(menu.contains("if let refreshLine"), "Idle freshness must not reserve a line")
+        XCTAssertTrue(menu.contains("dataAt: dataAt, now: clock, updating:"),
+                      "The age line must use the same live reading as the hero's staleness")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
@@ -40,15 +42,16 @@ final class PopoverHeaderTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_793_178_000)
         func line(age: TimeInterval, updating: Bool = false, upgrade: Bool = false) -> String? {
             SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-age), now: now,
-                                     updating: updating, refreshingAfterUpdate: upgrade)
+                                     updating: updating, refreshingAfterUpdate: upgrade,
+                                     completedAt: now.addingTimeInterval(-age))
         }
         XCTAssertEqual(line(age: 0), "Updated just now")
         XCTAssertEqual(line(age: 4.9), "Updated just now")
         for age in [5.0, 60, 299, 300] { XCTAssertNil(line(age: age), "Idle age \(age)") }
         XCTAssertEqual(line(age: 301), "Updated 5 min ago")
         XCTAssertEqual(line(age: 720), "Updated 12 min ago")
-        XCTAssertEqual(line(age: 20, updating: true), "updating…")
-        XCTAssertEqual(line(age: 720, updating: true), "updating…")
+        XCTAssertEqual(line(age: 20, updating: true), "Updating…")
+        XCTAssertEqual(line(age: 720, updating: true), "Updating…")
         XCTAssertEqual(line(age: 20, updating: true, upgrade: true), "Refreshing after update…")
         XCTAssertEqual(line(age: 20, upgrade: true), "Refreshing after update…")
     }
@@ -173,7 +176,7 @@ final class PopoverHeaderTests: XCTestCase {
                             precondition(state.isRefreshing == upgraded, "wrong upgrade state for \(kind)")
                             let line = SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-720), now: now,
                                 updating: true, refreshingAfterUpdate: state.isRefreshing)
-                            let expected = upgraded ? "Refreshing after update…" : "updating…"
+                            let expected = upgraded ? "Refreshing after update…" : "Updating…"
                             precondition(line == expected, line ?? "missing refresh line")
                         }
                     }, upgradeState: state
@@ -187,7 +190,7 @@ final class PopoverHeaderTests: XCTestCase {
                     print("PASS provider failed after cache discard; upgrade state cleared")
                 }
                 precondition(SavedAgeCopy.refreshLine(dataAt: now, now: now, updating: false,
-                    refreshingAfterUpdate: state.isRefreshing) == "Updated just now")
+                    refreshingAfterUpdate: state.isRefreshing, completedAt: now) == "Updated just now")
             }
             // The Codex parser must report the same real mismatch, including older envelopes.
             let codexCache = root.appendingPathComponent("codex.plist")
@@ -257,5 +260,80 @@ final class PopoverHeaderTests: XCTestCase {
         let text = try String(contentsOf: output, encoding: .utf8)
         XCTAssertEqual(process.terminationStatus, 0, text)
         return text
+    }
+}
+
+extension PopoverHeaderTests {
+    func testSilentRefreshNeverShowsACompletionLine() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        for age in [0.0, 0.1, 4.9, 5, 60, 300] {
+            XCTAssertNil(SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-age), now: now,
+                updating: false, refreshingAfterUpdate: false), "Silent reading age \(age)")
+        }
+    }
+
+    func testVisibleCompletionExpiresAtFiveSecondsWithoutSilentExtension() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        for seconds in [0.0, 4.9, 5, 8] {
+            // A newer background reading must not restart a visible completion's clock.
+            let line = SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(seconds),
+                now: now.addingTimeInterval(seconds), updating: false,
+                refreshingAfterUpdate: false, completedAt: now)
+            XCTAssertEqual(line, seconds < 5 ? "Updated just now" : nil)
+        }
+    }
+
+    func testOpenPopoverKeepsFreshAgeHiddenAcrossRepeatedSilentRefreshes() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        var feedback = PopoverRefreshFeedback()
+        var dataAt = now.addingTimeInterval(-60)
+        for seconds in 0...600 {
+            let clock = now.addingTimeInterval(Double(seconds))
+            if seconds > 0 && seconds.isMultiple(of: 10) { dataAt = clock }
+            feedback.observe(updating: false, refreshingAfterUpdate: false, now: clock)
+            XCTAssertNil(feedback.completedAt)
+            XCTAssertFalse(SavedAgeCopy.isStale(dataAt: dataAt, now: clock, refreshWindow: 300))
+            XCTAssertNil(SavedAgeCopy.refreshLine(dataAt: dataAt, now: clock,
+                updating: false, refreshingAfterUpdate: false, completedAt: feedback.completedAt),
+                "An open popover must not invent stale age at t=\(seconds)")
+        }
+    }
+
+    func testSilentRefreshHidesStaleAgeAndBrightensHeroWithoutCompletion() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        var feedback = PopoverRefreshFeedback()
+        for seconds in [0.0, 2, 3, 6, 60, 120] {
+            let clock = now.addingTimeInterval(seconds)
+            let dataAt = now.addingTimeInterval(seconds < 3 ? -720 : 3)
+            feedback.observe(updating: false, refreshingAfterUpdate: false, now: clock)
+            XCTAssertNil(feedback.completedAt)
+            XCTAssertEqual(SavedAgeCopy.isStale(dataAt: dataAt, now: clock, refreshWindow: 300), seconds < 3)
+            XCTAssertEqual(SavedAgeCopy.refreshLine(dataAt: dataAt, now: clock,
+                updating: false, refreshingAfterUpdate: false, completedAt: feedback.completedAt),
+                seconds < 3 ? "Updated 12 min ago" : nil, "Silent transition at t=\(seconds)")
+        }
+    }
+
+    func testOnlyProgressSeenInThisPopoverCanComplete() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        for upgrade in [false, true] {
+            var feedback = PopoverRefreshFeedback()
+            feedback.observe(updating: !upgrade, refreshingAfterUpdate: upgrade, now: now)
+            XCTAssertNil(feedback.completedAt)
+            feedback.observe(updating: false, refreshingAfterUpdate: false, now: now)
+            XCTAssertEqual(feedback.completedAt, now)
+            for seconds in [0.0, 4.9, 5, 8] {
+                let later = now.addingTimeInterval(seconds)
+                feedback.observe(updating: false, refreshingAfterUpdate: false, now: later)
+                XCTAssertEqual(feedback.completedAt, now, "Silent syncs cannot extend completion")
+                XCTAssertEqual(SavedAgeCopy.refreshLine(dataAt: later, now: later,
+                    updating: false, refreshingAfterUpdate: false, completedAt: feedback.completedAt),
+                    seconds < 5 ? "Updated just now" : nil)
+            }
+            // Reopening forgets progress observed by the previous presentation.
+            feedback = PopoverRefreshFeedback()
+            feedback.observe(updating: false, refreshingAfterUpdate: false, now: now)
+            XCTAssertNil(feedback.completedAt)
+        }
     }
 }

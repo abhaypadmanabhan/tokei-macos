@@ -63,6 +63,7 @@ enum ProofRoute {
             return
         }
         if let route { open(route, navigator: navigator, viewModel: viewModel) }
+        startRefreshProof(viewModel: viewModel)
         if let size = UserDefaults.standard.string(forKey: "TokeiProofWindowSize") { sizeDashboard(size) }
         if let path = UserDefaults.standard.string(forKey: "TokeiProofTickReport") {
             Task { await reportTicks(to: path) }
@@ -410,6 +411,25 @@ enum ProofRoute {
 }
 
 extension ProofRoute {
+    /// An opt-in demo timer exercises the real background engine and Sync Now menu action.
+    @MainActor
+    private static func startRefreshProof(viewModel: DashboardViewModel) {
+        guard DemoFixture.isActive,
+              UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 else { return }
+        viewModel.beginAutoSync()
+        Task {
+            try? await Task.sleep(for: .seconds(52))
+            FileHandle.standardError.write(Data("MANUAL Sync Now shortcut \(Date().timeIntervalSince1970)\n".utf8))
+            NSApp.windows.first { $0.identifier?.rawValue == popoverWindowID }?.makeKeyAndOrderFront(nil)
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: NSApp.keyWindow?.windowNumber ?? 0,
+                context: nil, characters: "r", charactersIgnoringModifiers: "r", isARepeat: false, keyCode: 15) {
+                let dispatched = NSApp.mainMenu?.performKeyEquivalent(with: event) ?? false
+                FileHandle.standardError.write(Data("MANUAL dispatched=\(dispatched)\n".utf8))
+            }
+        }
+    }
+
     // MARK: Fixtures
 
     /// `-TokeiProofFixture extraUsage`: adds the §4.3 window from the saved real response
