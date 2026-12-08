@@ -255,15 +255,13 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if isStale || cacheUpgrade.isRefreshing {
-                Text(SavedAgeCopy.refreshLine(
-                    dataAt: dataAt, now: clock, updating: viewModel.isLoading,
-                    refreshingAfterUpdate: cacheUpgrade.isRefreshing
-                ))
-                    .font(.sans(size: 13))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .padding(.top, 4)
-            }
+            Text(SavedAgeCopy.refreshLine(
+                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
+                refreshingAfterUpdate: cacheUpgrade.isRefreshing
+            ))
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink3)
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

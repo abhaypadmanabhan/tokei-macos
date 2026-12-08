@@ -12,6 +12,8 @@ final class PopoverHeaderTests: XCTestCase {
         guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
             return XCTFail("The popover must show the real cache-upgrade state")
         }
+        XCTAssertFalse(menu.contains("if isStale || cacheUpgrade.isRefreshing"),
+                       "A completed upgrade must retain the real update time even when fresh")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
@@ -58,7 +60,7 @@ final class PopoverHeaderTests: XCTestCase {
                 return text.size().width
             }
             let now = Date(timeIntervalSince1970: 1_793_178_000)
-            for tokens in [325_000, 999_900_000] {
+            for tokens in [325_000, 99_990_000, 999_900_000] {
                 let costs: [Double?] = [nil, 9.68, 999_999.99]
                 for cost in costs {
                     let goal = BurnGoal(unit: cost == nil ? .tokens : .usd, target: 100)
