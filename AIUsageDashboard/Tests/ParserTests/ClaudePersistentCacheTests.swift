@@ -1,3 +1,4 @@
+import CryptoKit
 import os
 import XCTest
 @testable import AIUsageDashboardCore
@@ -121,6 +122,14 @@ final class ClaudePersistentCacheTests: XCTestCase {
         }
     }
 
+    func testDifferentParserSchemaForcesFullParseWithCorrectTotals() async throws {
+        try await assertRejectedParserSchema(-1)
+    }
+
+    func testLegacyCacheWithoutParserSchemaForcesFullParseWithCorrectTotals() async throws {
+        try await assertRejectedParserSchema(nil)
+    }
+
     func testDiskCacheContainsNoPromptOrRawContinuityTail() async throws {
         let marker = "DISTINCTIVE_PRIVATE_PROMPT_121_DO_NOT_PERSIST"
         let url = try write("a", line("a", 10) + "{\"type\":\"user\",\"message\":\"\(marker)\"}\n")
@@ -228,6 +237,35 @@ final class ClaudePersistentCacheTests: XCTestCase {
 
 private extension ClaudePersistentCacheTests {
     var cacheURL: URL { root.appendingPathComponent("cache/claude.plist") }
+
+    func assertRejectedParserSchema(_ schema: Int?) async throws {
+        let url = try write("schema", line("schema", 10))
+        let logs = try sources([url])
+        _ = await parser().parse(logSources: logs)
+        var envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        let payload = try XCTUnwrap(envelope["payload"] as? Data)
+        var entries = try PropertyListDecoder().decode([String: ClaudeJSONLParser.FileCacheEntry].self,
+                                                      from: payload)
+        // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
+        entries[url.path]?.recordsByID = [:]
+        entries[url.path]?.unkeyedAggregate = .empty
+        let stalePayload = try PropertyListEncoder().encode(entries)
+        envelope["payload"] = stalePayload
+        envelope["digest"] = Data(SHA256.hash(data: stalePayload))
+        envelope["parserSchemaVersion"] = schema
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+
+        let relaunched = parser()
+        let result = await relaunched.parse(logSources: logs)
+        XCTAssertEqual(result.lifetime.totalTokens, 25)
+        assertAggregate(result, await parser(persist: false).parse(logSources: logs))
+        let stats = await relaunched.lastParseStats
+        XCTAssertEqual(stats.fullParses, 1)
+        XCTAssertEqual(stats.hits, 0)
+        XCTAssertEqual(stats.appends, 0)
+    }
 
     func parser(persist: Bool = true, calendar: Calendar? = nil) -> ClaudeJSONLParser {
         let now = reference

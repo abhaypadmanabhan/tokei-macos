@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import AIUsageDashboardCore
 
@@ -175,5 +176,42 @@ final class CodexPersistentCacheTests: XCTestCase {
         let bytes = try Data(contentsOf: cacheURL)
         XCTAssertNil(bytes.range(of: Data(marker.utf8)))
         XCTAssertNil(bytes.range(of: Data("last_token_usage".utf8)))
+    }
+
+    func testDifferentParserSchemaForcesFullParseWithCorrectTotals() async throws {
+        try await assertRejectedParserSchema(-1)
+    }
+
+    func testLegacyCacheWithoutParserSchemaForcesFullParseWithCorrectTotals() async throws {
+        try await assertRejectedParserSchema(nil)
+    }
+
+    private func assertRejectedParserSchema(_ schema: Int?) async throws {
+        let data = try fixture()
+        let plain = try write("schema.jsonl", ZstdDecoder.decode(data))
+        let compressed = try write("compressed-schema.jsonl.zst", data)
+        let logs = sources([plain, compressed])
+        _ = await parser().parse(logSources: logs)
+        var envelope = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: cacheURL), format: nil) as? [String: Any])
+        let payload = try XCTUnwrap(envelope["payload"] as? Data)
+        var entries = try PropertyListDecoder().decode([String: CodexJSONLParser.FileCacheEntry].self,
+                                                      from: payload)
+        // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
+        for log in logs { entries[log.url.path]?.aggregate = .empty }
+        let stalePayload = try PropertyListEncoder().encode(entries)
+        envelope["payload"] = stalePayload
+        envelope["digest"] = Data(SHA256.hash(data: stalePayload))
+        envelope["parserSchemaVersion"] = schema
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+
+        try await forgetCompressedFixture(compressed)
+        let relaunched = parser()
+        let result = await relaunched.parse(logSources: logs)
+        XCTAssertEqual(result.lifetime.totalTokens, 300)
+        try assertAggregate(result, await parser(persist: false).parse(logSources: logs))
+        let reads = await relaunched.fileReadCountForTesting()
+        XCTAssertEqual(reads, 2)
     }
 }

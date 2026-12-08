@@ -1,0 +1,143 @@
+import CryptoKit
+import XCTest
+@testable import AIUsageDashboardCore
+
+final class ParseCacheSchemaTests: XCTestCase {
+    private var root: URL!
+    private var calendar: Calendar!
+    private let reference = Date(timeIntervalSince1970: 1_783_339_200) // 2026-07-06 12:00 UTC
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: root)
+    }
+
+    func testPersistedParserOutputMatchesSchemaGolden() async throws {
+        let claude = try await claudeEntries()
+        let codex = try await codexEntries()
+        let snapshot: [String: Any] = [
+            "claude": try normalizedEntries(claude),
+            "codex": try normalizedEntries(codex)
+        ]
+        let hash = SHA256.hash(data: try canonicalData(snapshot)).map { String(format: "%02x", $0) }.joined()
+        // Pair the output with its schema; a parser change must invalidate installed caches.
+        let goldenBySchema = [1: "f6d5898eb2194438565f4e54186c30456dff0bd0b8e996309a760f25c20fb229"]
+        XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
+                       "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "
+                           + "in ParseCacheSchemaTests.testPersistedParserOutputMatchesSchemaGolden.")
+    }
+
+    private func claudeEntries() async throws -> [String: ClaudeJSONLParser.FileCacheEntry] {
+        let first = try write("claude-a.jsonl", [
+            ClaudeFixtures.assistantLine, ClaudeFixtures.duplicateAssistantBlocks,
+            ClaudeFixtures.sidechainLine, ClaudeFixtures.malformedLine
+        ].joined(separator: "\n") + "\n")
+        let second = try write("claude-b.jsonl", [
+            claudeTTLLine("2026-07-05T23:59:00Z", output: 11),
+            claudeTTLLine("2026-07-06T00:01:00Z", output: 19),
+            #"{"type":"assistant","timestamp":"2026-07-06T10:00:00Z","message":{"model":"claude-sonnet-4-5","usage":"#
+                + #"{"input_tokens":13,"output_tokens":17}}}"#
+        ].joined(separator: "\n") + "\n")
+        let now = reference
+        let url = root.appendingPathComponent("claude.plist")
+        let parser = ClaudeJSONLParser(calendar: calendar, now: { now }, cacheURL: url)
+        _ = await parser.parse(logSources: [first, second].map { LogSource(providerID: .claudeCode, url: $0) })
+        let entries = try XCTUnwrap(ParseCacheStore.load([String: ClaudeJSONLParser.FileCacheEntry].self,
+            from: url, calendar: ParseCacheCalendarIdentity(calendar)))
+        XCTAssertEqual(entries.count, 2, "The golden must cover both persisted Claude files.")
+        return entries
+    }
+
+    private func codexEntries() async throws -> [String: CodexJSONLParser.FileCacheEntry] {
+        let first = try write("codex-a.jsonl", ([
+            #"{"timestamp":"2026-07-06T09:00:00Z","type":"turn_context","payload":"#
+                + #"{"model":"gpt-5.5","service_tier":"fast"}}"#
+        ] + CodexFixtures.d5CumulativeSequence()).joined(separator: "\n") + "\n")
+        let second = try write("codex-b.jsonl", [
+            #"{"timestamp":"2026-07-05T23:59:00Z","type":"turn_context","payload":"#
+                + #"{"model":"gpt-6.1-sol","service_tier":"flex"}}"#,
+            CodexFixtures.creditsAndResetBank(), CodexFixtures.purchasableCreditsBalanceOnly(),
+            CodexFixtures.a3QuotaEvent(timestamp: "2026-07-06T13:00:00Z")
+        ].joined(separator: "\n") + "\n")
+        let compressed = root.appendingPathComponent("codex-c.jsonl.zst")
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "usage.jsonl", withExtension: "zst"))
+        try Data(contentsOf: fixture).write(to: compressed)
+        let now = reference
+        let url = root.appendingPathComponent("codex.plist")
+        let parser = CodexJSONLParser(calendar: calendar, now: { now }, cacheURL: url)
+        _ = await parser.parse(logSources: [first, second, compressed].map {
+            LogSource(providerID: .codex, url: $0, sessionID: $0.lastPathComponent)
+        })
+        let entries = try XCTUnwrap(ParseCacheStore.load([String: CodexJSONLParser.FileCacheEntry].self,
+            from: url, calendar: ParseCacheCalendarIdentity(calendar)))
+        XCTAssertEqual(entries.count, 3, "The golden must cover plain and compressed persisted Codex files.")
+        return entries
+    }
+
+    private func write(_ name: String, _ text: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    private func claudeTTLLine(_ timestamp: String, output: Int) -> String {
+        "{\"type\":\"assistant\",\"timestamp\":\"\(timestamp)\","
+            + "\"message\":{\"id\":\"ttl\",\"model\":\"claude-opus-4-5\","
+            + "\"usage\":{\"input_tokens\":3,\"output_tokens\":\(output),\"cache_read_input_tokens\":5,"
+            + "\"cache_creation_input_tokens\":7,\"cache_creation\":{\"ephemeral_1h_input_tokens\":2}}}}"
+    }
+
+    private func normalizedEntries<Entry: Encodable>(_ entries: [String: Entry]) throws -> [Any] {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        // Encode actual persisted types, so added output fields are automatically covered.
+        let json = try JSONSerialization.jsonObject(with: encoder.encode(Array(entries.values)))
+        let values = try XCTUnwrap(json as? [Any])
+        return try sortedCanonical(values.map { try normalized($0) })
+    }
+
+    private func normalized(_ value: Any, key: String = "") throws -> Any {
+        if let dictionary = value as? [String: Any] {
+            // Fixture message/session identities are deterministic parser output. Keep both
+            // dictionary keys and values; canonicalData sorts keys before hashing them.
+            let excluded = ["modificationDate", "fileIdentifier", "device"]
+            return try dictionary.reduce(into: [String: Any]()) { result, pair in
+                if !excluded.contains(pair.key) {
+                    result[pair.key] = try normalized(pair.value, key: pair.key)
+                }
+            }
+        }
+        if let array = value as? [Any] {
+            // Codable represents Date-keyed dictionaries as alternating key/value arrays.
+            // Sort whole pairs, preserving which usage belongs to each day/hour.
+            if ["dailyUsage", "dailyModelUsage", "dailyReportedTotals", "hourlyTotals"].contains(key) {
+                XCTAssertEqual(array.count % 2, 0)
+                guard array.count % 2 == 0 else { throw CocoaError(.coderInvalidValue) }
+                let pairs = try stride(from: 0, to: array.count, by: 2).map {
+                    [try normalized(array[$0]), try normalized(array[$0 + 1])]
+                }
+                return try sortedCanonical(pairs)
+            }
+            return try array.map { try normalized($0) }
+        }
+        return value
+    }
+
+    private func sortedCanonical(_ values: [Any]) throws -> [Any] {
+        try values.map { (value: $0, data: try canonicalData($0)) }
+            .sorted { $0.data.lexicographicallyPrecedes($1.data) }.map(\.value)
+    }
+
+    private func canonicalData(_ value: Any) throws -> Data {
+        try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])
+    }
+}
