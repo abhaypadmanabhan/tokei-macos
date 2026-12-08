@@ -86,12 +86,24 @@ final class DesignRefinementTests: XCTestCase {
         }
         let style = try String(contentsOf: url, encoding: .utf8)
         let theme = try source("UI/Components/PadzyTheme.swift")
-        let output = try runSwift(theme + "\n" + style + """
+        let output = try runSwift(theme + "\n" + style + buttonHitScript + buttonContrastScript)
+        let values = output.split(separator: "\n").compactMap { Double($0) }
+        XCTAssertEqual(values.count, 6, output)
+        guard values.count == 6 else { return }
+        XCTAssertGreaterThanOrEqual(values[0], 28)
+        XCTAssertEqual(Array(values[1...3]), [1, 1, 1], "Left, right and bottom padding must each fire once")
+        XCTAssertGreaterThanOrEqual(values[4], 4.7)
+        XCTAssertGreaterThan(values[5], values[4], "The distinct pressed fill must preserve text contrast")
+    }
+
+    private var buttonHitScript: String {
+        """
 
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
         var clicks = 0
-        let host = NSHostingView(rootView: Button("Add a provider") { clicks += 1 }.buttonStyle(PrimaryButton()).fixedSize())
+        let button = Button("Add a provider") { clicks += 1 }.buttonStyle(PrimaryButton()).fixedSize()
+        let host = NSHostingView(rootView: button)
         let size = host.fittingSize
         let window = NSPanel(contentRect: NSRect(x: -2000, y: -2000, width: size.width, height: size.height),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -105,9 +117,11 @@ final class DesignRefinementTests: XCTestCase {
                       NSPoint(x: size.width / 2, y: 3)] {
             let old = clicks
             let up = NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0,
-                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+                                        windowNumber: window.windowNumber, context: nil,
+                                        eventNumber: 0, clickCount: 1, pressure: 0)!
             let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
-                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 1)!
             NSApp.postEvent(up, atStart: true)
             window.sendEvent(down)
             window.sendEvent(up)
@@ -115,29 +129,31 @@ final class DesignRefinementTests: XCTestCase {
             print(clicks - old)
         }
         window.orderOut(nil)
+
+        """
+    }
+
+    private var buttonContrastScript: String {
+        """
         func luminance(_ color: Color) -> Double {
             let rgb = NSColor(color).usingColorSpace(.sRGB)!
             func linear(_ c: CGFloat) -> Double {
                 let v = Double(c)
                 return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
             }
-            return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+            return 0.2126 * linear(rgb.redComponent)
+                + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
         }
         for fill in [PadzyTheme.accent, PadzyTheme.accentPressed] {
             print((luminance(fill) + 0.05) / (luminance(PadzyTheme.onAccent) + 0.05))
         }
-        """)
-        let values = output.split(separator: "\n").compactMap { Double($0) }
-        XCTAssertEqual(values.count, 6, output)
-        guard values.count == 6 else { return }
-        XCTAssertGreaterThanOrEqual(values[0], 28)
-        XCTAssertEqual(Array(values[1...3]), [1, 1, 1], "Left, right and bottom padding must each fire once")
-        XCTAssertGreaterThanOrEqual(values[4], 4.7)
-        XCTAssertGreaterThan(values[5], values[4], "The distinct pressed fill must preserve text contrast")
+
+        """
     }
 
     private func runSwift(_ code: String) throws -> String {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokei-refinement-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tokei-refinement-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let main = folder.appendingPathComponent("main.swift")
