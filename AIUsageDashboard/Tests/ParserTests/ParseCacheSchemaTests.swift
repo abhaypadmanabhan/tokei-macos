@@ -36,6 +36,25 @@ final class ParseCacheSchemaTests: XCTestCase {
                            + "in ParseCacheSchemaTests.testPersistedParserOutputMatchesSchemaGolden.")
     }
 
+    func testEnvelopeKeepsOnlyCompressedPayloadBytes() throws {
+        let entries = Dictionary(uniqueKeysWithValues: (0..<1024).map {
+            ("message-\($0)", String(repeating: "usage-model-timestamp-", count: 8) + "\($0)")
+        })
+        let url = root.appendingPathComponent("compressed.plist")
+        try ParseCacheStore.save(entries, to: url, calendar: ParseCacheCalendarIdentity(calendar))
+        let disk = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let payload = try XCTUnwrap(disk["payload"] as? Data)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        let uncompressedSize = try encoder.encode(entries).count
+        XCTAssertEqual(disk["version"] as? Int, 2)
+        XCTAssertLessThan(payload.count, uncompressedSize / 2,
+                          "Do not copy the full encoded usage into a second large envelope.")
+        XCTAssertEqual(ParseCacheStore.load([String: String].self, from: url,
+                                            calendar: ParseCacheCalendarIdentity(calendar)), entries)
+    }
+
     private func claudeEntries() async throws -> [String: ClaudeJSONLParser.FileCacheEntry] {
         let first = try write("claude-a.jsonl", [
             ClaudeFixtures.assistantLine, ClaudeFixtures.duplicateAssistantBlocks,
