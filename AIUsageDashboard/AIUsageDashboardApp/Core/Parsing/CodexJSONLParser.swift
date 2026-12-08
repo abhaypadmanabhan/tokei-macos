@@ -46,21 +46,32 @@ public actor CodexJSONLParser {
     var fileCache: [String: FileCacheEntry] = [:]
     let cacheURL: URL?
     var loadedPersistentCache = false
+    var cacheDiscardedForUpgrade = false
+    private let upgradeState: ParseCacheUpgradeState?
     var lastFailedPersistAt: Date?
     private var fileReadCount = 0
     private var compressedDecoderSeconds: TimeInterval = 0
     private var calendarEpoch = UUID()
 
-    public init(calendar: Calendar = .current, now: @escaping () -> Date = Date.init, cacheURL: URL? = nil) {
+    public init(
+        calendar: Calendar = .current, now: @escaping () -> Date = Date.init,
+        cacheURL: URL? = nil, upgradeState: ParseCacheUpgradeState? = nil
+    ) {
         self.calendar = calendar
         self.cacheCalendarIdentity = ParseCacheCalendarIdentity(calendar)
         self.now = now
         self.cacheURL = cacheURL
+        self.upgradeState = upgradeState
     }
 
     public func parse(logSources: [LogSource]) async -> AggregateUsage {
         updateCalendar(calendar)
         loadPersistentCacheIfNeeded()
+        if cacheDiscardedForUpgrade {
+            cacheDiscardedForUpgrade = false
+            let state = upgradeState
+            await MainActor.run { (state ?? .shared).begin() }
+        }
         let epoch = calendarEpoch
         var cacheChanged = false
         var cacheWriteAllowed = true

@@ -1,0 +1,206 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+final class PopoverHeaderTests: XCTestCase {
+    private var app: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
+    }
+
+    func testUpgradeHeaderFollowsRealCacheDiscardAndRefreshCompletion() throws {
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
+            return XCTFail("The popover must show the real cache-upgrade state")
+        }
+        XCTAssertFalse(menu.contains("if isStale || cacheUpgrade.isRefreshing"),
+                       "A completed upgrade must retain the real update time even when fresh")
+        let copy = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
+        )
+        let theme = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"), encoding: .utf8
+        )
+        let output = try probe(theme + "\n" + copy + "\n" + upgradeProbe)
+        XCTAssertTrue(output.contains(
+            "PASS upgrade, ordinary, missing, corrupt and calendar caches; completion"
+        ), output)
+    }
+
+    func testBurnHeaderFitsAtPopoverWidthWithAndWithoutCost() throws {
+        let strip = try String(contentsOf: app.appendingPathComponent("UI/Burn/BurnStrip.swift"), encoding: .utf8)
+        guard strip.contains("BurnCopy.stripCaption(snapshot.today)") else {
+            return XCTFail("The popover must use its short token caption")
+        }
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        XCTAssertTrue(menu.contains(".frame(width: 300)"))
+        for metric in ["HStack(spacing: 12)", "diameter: 44", ".padding(.horizontal, 16)",
+                       ".mono(size: 12.5)", ".sans(size: 12.5)"] {
+            XCTAssertTrue(strip.contains(metric), "Update the measurement for changed header geometry: \(metric)")
+        }
+        let files = ["UI/Components/PadzyTheme.swift", "UI/Components/TierCopy.swift",
+                     "UI/MenuBar/MaxxerMath.swift", "UI/Burn/BurnCopy.swift"]
+        let production = try files.map { try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
+        let output = try probe(production + "\n" + widthProbe)
+        XCTAssertTrue(output.contains("PASS measured no-cost and cost headers at 212pt"), output)
+        print(output)
+    }
+
+    private let widthProbe = #"""
+    @main private enum Probe {
+        static func main() {
+            // Same fonts as Font.mono / Font.sans and the unchanged production geometry.
+            let mono = NSFont(name: "DM Mono", size: 12.5)
+                ?? NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+            let sans = NSFont.systemFont(ofSize: 12.5)
+            let available: CGFloat = 300 - 2 * 16 - 44 - 12
+            func width(_ amount: String, _ caption: String) -> CGFloat {
+                let text = NSMutableAttributedString(string: amount, attributes: [.font: mono])
+                text.append(NSAttributedString(string: " " + caption, attributes: [.font: sans]))
+                return text.size().width
+            }
+            let now = Date(timeIntervalSince1970: 1_793_178_000)
+            for tokens in [325_000, 99_990_000, 999_900_000] {
+                let costs: [Double?] = [nil, 9.68, 999_999.99]
+                for cost in costs {
+                    let goal = BurnGoal(unit: cost == nil ? .tokens : .usd, target: 100)
+                    let day = BurnDay(day: now, valueUSD: cost, tokens: tokens, goal: goal, progress: 0.5)
+                    let amount = BurnCopy.todayAmount(day)
+                    let caption = BurnCopy.stripCaption(day)
+                    let measured = width(amount, caption)
+                    precondition(measured <= available, "Header would truncate: \(amount) \(caption): \(measured)")
+                    if tokens == 325_000 && cost == nil {
+                        precondition(amount + " " + caption == "325K new tokens today")
+                    }
+                    if cost == nil {
+                        precondition(caption == "today")
+                    } else {
+                        precondition(caption == "on your plans today", "priced burn keeps its plan context")
+                    }
+                    print("MEASURE \(amount) \(caption): \(measured) <= \(available)")
+                }
+            }
+            let long = BurnDay(day: now, valueUSD: nil, tokens: 999_900_000,
+                goal: BurnGoal(unit: .tokens, target: 100), progress: 0.5)
+            precondition(width(BurnCopy.todayAmount(long), BurnCopy.todayOnPlans) > available,
+                "The old long caption must reproduce the clipped header")
+            print("PASS measured no-cost and cost headers at 212pt")
+        }
+    }
+    """#
+
+    private let upgradeProbe = #"""
+    @main private enum Probe {
+        @MainActor static func main() async throws {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let source = root.appendingPathComponent("fixture.jsonl")
+            let text = "{\"type\":\"assistant\",\"timestamp\":\"2026-10-28T09:00:00Z\","
+                + "\"message\":{\"id\":\"fixture\",\"model\":\"claude-sonnet-4-5\","
+                + "\"usage\":{\"input_tokens\":10,\"output_tokens\":20}}}\n"
+            try Data(text.utf8).write(to: source)
+            let log = LogSource(providerID: .claudeCode, url: source)
+            let cache = root.appendingPathComponent("cache.plist")
+            let calendar = Calendar(identifier: .gregorian)
+            _ = await ClaudeJSONLParser(calendar: calendar, cacheURL: cache).parse(logSources: [log])
+            let original = try Data(contentsOf: cache)
+            let now = Date(timeIntervalSince1970: 1_793_178_000)
+            for kind in ["format", "schema", "missing-schema", "ordinary", "missing", "corrupt", "calendar"] {
+                var envelope = try PropertyListSerialization.propertyList(from: original, format: nil) as! [String: Any]
+                if kind == "format" { envelope["version"] = 2; envelope["rawSize"] = nil }
+                if kind == "schema" { envelope["parserSchemaVersion"] = 1 }
+                if kind == "missing-schema" { envelope["parserSchemaVersion"] = nil }
+                if kind == "calendar" { envelope["calendar"] = ["identifier": "different"] }
+                if kind == "missing" {
+                    try FileManager.default.removeItem(at: cache)
+                } else if kind == "corrupt" {
+                    try Data("bad cache".utf8).write(to: cache)
+                } else {
+                    try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+                        .write(to: cache)
+                }
+                let state = ParseCacheUpgradeState()
+                let parser = ClaudeJSONLParser(calendar: calendar, cacheURL: cache, upgradeState: state)
+                let provider = FixtureProvider(parser: parser, source: log)
+                let upgraded = ["format", "schema", "missing-schema"].contains(kind)
+                let engine = SyncEngine(
+                    registry: ProviderRegistry(providers: [provider]), store: UsageStore(directory: root),
+                    quotaSeriesStore: QuotaSeriesStore(directory: root),
+                    agentSnapshotWriter: AgentSnapshotWriter(directory: root), watcher: FileWatcher(paths: []),
+                    evaluateThresholds: { _ in
+                        await MainActor.run {
+                            precondition(state.isRefreshing == upgraded, "wrong upgrade state for \(kind)")
+                            let line = SavedAgeCopy.refreshLine(dataAt: now.addingTimeInterval(-720), now: now,
+                                updating: true, refreshingAfterUpdate: state.isRefreshing)
+                            let expected = upgraded ? "Refreshing after update…" : "Updated 12 min ago · updating…"
+                            precondition(line == expected, line)
+                        }
+                    }, upgradeState: state
+                )
+                _ = await engine.refreshAll()
+                precondition(!state.isRefreshing, "completion must clear the upgrade state")
+                precondition(SavedAgeCopy.refreshLine(dataAt: now, now: now, updating: false,
+                    refreshingAfterUpdate: state.isRefreshing) == "Updated just now")
+            }
+            // The Codex parser must report the same real mismatch, including older envelopes.
+            let codexCache = root.appendingPathComponent("codex.plist")
+            let legacy: [String: Any] = ["version": 2]
+            try PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0)
+                .write(to: codexCache)
+            let codexState = ParseCacheUpgradeState()
+            _ = await CodexJSONLParser(cacheURL: codexCache, upgradeState: codexState).parse(logSources: [])
+            precondition(codexState.isRefreshing, "Codex must report its discarded upgrade cache")
+            codexState.finish()
+            print("PASS upgrade, ordinary, missing, corrupt and calendar caches; completion")
+        }
+    }
+    private actor FixtureProvider: UsageProvider {
+        nonisolated let id: ProviderID = .claudeCode
+        nonisolated let displayName = "fixture"
+        nonisolated let capabilities: ProviderCapabilities = []
+        let parser: ClaudeJSONLParser
+        let source: LogSource
+        init(parser: ClaudeJSONLParser, source: LogSource) { self.parser = parser; self.source = source }
+        func detectAvailability() async -> ProviderAvailability { .installed }
+        func authenticate() async throws -> AuthStatus { .authenticated }
+        func fetchSnapshot() async throws -> ProviderSnapshot {
+            _ = await parser.parse(logSources: [source])
+            return ProviderSnapshot(providerID: id, displayName: displayName, authStatus: .authenticated,
+                todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+    }
+    """#
+
+    private func probe(_ program: String) throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokei-header-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let main = folder.appendingPathComponent("Probe.swift")
+        try program.write(to: main, atomically: true, encoding: .utf8)
+        let products = Bundle(for: DashboardViewModel.self).bundleURL.deletingLastPathComponent()
+        let executable = folder.appendingPathComponent("probe")
+        try run(["/usr/bin/swiftc", "-parse-as-library", "-F", products.path,
+                 "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
+                 main.path, "-o", executable.path], folder: folder)
+        return try run([executable.path], folder: folder)
+    }
+
+    @discardableResult
+    private func run(_ arguments: [String], folder: URL) throws -> String {
+        let output = folder.appendingPathComponent("output")
+        FileManager.default.createFile(atPath: output.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: output)
+        defer { try? handle.close() }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: arguments[0])
+        process.arguments = Array(arguments.dropFirst())
+        process.standardOutput = handle
+        process.standardError = handle
+        try process.run()
+        process.waitUntilExit()
+        let text = try String(contentsOf: output, encoding: .utf8)
+        XCTAssertEqual(process.terminationStatus, 0, text)
+        return text
+    }
+}

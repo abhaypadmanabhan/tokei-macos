@@ -7,6 +7,10 @@ final class PopoverQuotaPresentationTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
     }
 
+    private func source(_ path: String) throws -> String {
+        try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+    }
+
     func testPopoverEmitsOneQuotaReadingFromItsRouteRecommendation() throws {
         let now = Date(timeIntervalSince1970: 1_794_582_000)
         let snapshots = DemoFixture.snapshots(now: now)
@@ -45,13 +49,22 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         let spoken = try declaration("private func rowAccessibilityValue(", in: menu)
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
-        let paceCopy = try String(
-            contentsOf: app.appendingPathComponent("UI/Components/PaceCopy.swift"), encoding: .utf8
-        )
-        let program = paceCopy + "\n" + """
+        let paceCopy = try source("UI/Components/PaceCopy.swift")
+        let metric = try declaration("private enum AgentMetric:", in: menu)
+        let displayed = try declaration("private var displayedAgents:", in: menu)
+        let percent = try declaration("private func tightestPercent(", in: menu)
+        let metadata = try source("UI/Components/ProviderMetadata.swift")
+        let program = paceCopy + "\n" + (try declaration("enum StatusRows", in: metadata)) + "\n" + """
         @MainActor private struct WarningProbe {
             let viewModel: DashboardViewModel
             let clock: Date
+            \(metric.replacingOccurrences(of: "private enum", with: "enum"))
+            var agentMetric: AgentMetric = .quota
+            var rowSnapshots: [ProviderSnapshot] { viewModel.snapshots }
+            func statusLine(for snapshot: ProviderSnapshot) -> String? { nil }
+            func shown() -> [ProviderSnapshot] { displayedAgents }
+            \(displayed)
+            \(percent)
             func warning(_ snapshot: ProviderSnapshot) -> String? { providerRunOutWarning(snapshot) }
             \(warning)
             \(tightest)
@@ -69,9 +82,13 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         try run(["/usr/bin/swiftc", "-parse-as-library", "-DDEBUG", "-F", products.path,
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
+        let tokens = try run([executable.path, "--tokens-only", "-AppleLocale", "en_GB"],
+                             folder: folder, timeZone: "UTC")
+        XCTAssertTrue(tokens.contains("PASS Tokens has no run-out warning"), tokens)
         let output = try run([executable.path, "-AppleLocale", "en_GB"], folder: folder, timeZone: "UTC")
-        XCTAssertTrue(output.contains("PASS Cursor: Runs out ~Sat 05:45, 6 d before reset"), output)
+        XCTAssertTrue(output.contains("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset"), output)
         XCTAssertTrue(output.contains("missing-duration fixture hide the warning"), output)
+        XCTAssertTrue(output.contains("all four Quota run-outs retain one warning each"), output)
         print(output)
     }
 
@@ -95,9 +112,31 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                     return probe.warning(snapshot)
                 }
                 let ahead = snapshot(used: 88)
-                precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 d before reset",
+                model.snapshots = [ahead]
+                var tokens = probe
+                tokens.agentMetric = .tokens
+                if CommandLine.arguments.contains("--tokens-only") {
+                    precondition(tokens.warning(ahead) == nil, "Tokens must never show a run-out warning")
+                    print("PASS Tokens has no run-out warning")
+                    return
+                }
+                // Four honest projected run-outs: the fourth must remain reachable in Quota.
+                let providers: [ProviderID] = [.cursor, .claudeCode, .codex, .gemini]
+                model.snapshots = providers.map { id in
+                    ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
+                        quotaWindows: [QuotaWindow(providerID: id, type: .weekly, used: 88, limit: 100,
+                            resetAt: now.addingTimeInterval(3.5 * 86400), confidence: .providerReported,
+                            source: "test", observedAt: now)], todayUsage: .unavailable, weekUsage: .unavailable)
+                }
+                precondition(probe.shown().count == 4, "Quota must not cap its rows")
+                for row in probe.shown() {
+                    precondition(probe.warning(row) != nil, "Every projected Quota row keeps its warning")
+                    precondition(tokens.warning(row) == nil, "Tokens must stay warning-free")
+                }
+                print("PASS Tokens has no warnings; all four Quota run-outs retain one warning each")
+                precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 days before reset",
                              warning(ahead) ?? "missing warning")
-                print("PASS Cursor: Runs out ~Sat 05:45, 6 d before reset (shared five-minute rounding)")
+                print("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset (shared five-minute rounding)")
                 // On pace includes a slight overrun inside the five-point tolerance band.
                 for used in [70.0, 74.0, 50.0] {
                     precondition(warning(snapshot(used: used)) == nil, "on/under pace must stay quiet")

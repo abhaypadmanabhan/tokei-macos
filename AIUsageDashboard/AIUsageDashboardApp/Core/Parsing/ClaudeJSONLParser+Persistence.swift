@@ -10,7 +10,8 @@ extension ClaudeJSONLParser {
         guard !loadedPersistentCache else { return }
         loadedPersistentCache = true
         guard let entries = ParseCacheStore.load([String: FileCacheEntry].self,
-                                                 from: cacheURL, calendar: calendarIdentity),
+                                                 from: cacheURL, calendar: calendarIdentity,
+                                                 onUpgrade: { cacheDiscardedForUpgrade = true }),
               entries.values.allSatisfy({
                   $0.byteOffset <= $0.observedSize && $0.malformedCount >= 0
                       && ($0.byteOffset == 0 ? $0.continuityTail.isEmpty : $0.continuityTail.count == 32)

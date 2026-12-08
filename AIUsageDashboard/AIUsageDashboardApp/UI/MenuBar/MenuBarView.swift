@@ -9,6 +9,7 @@ import AIUsageDashboardCore
 /// (`MenuBarLabel`) and `MaxxerMath` are untouched (Round-2 contract).
 struct MenuBarView: View {
     @EnvironmentObject private var viewModel: DashboardViewModel
+    @ObservedObject private var cacheUpgrade = ParseCacheUpgradeState.shared
     @Environment(BurnBoard.self) private var burnBoard
     /// True only while the panel is open. A celebration plays (and is used up) only where a
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
@@ -112,6 +113,8 @@ struct MenuBarView: View {
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
+        // Quota keeps every row and its warning; only Tokens ranks a top-three list.
+        if agentMetric == .quota { return ranked }
         // Failures follow the top three healthy rows, keeping every status line reachable.
         return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
     }
@@ -252,13 +255,13 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if isStale {
-                Text(SavedAgeCopy.updatedLine(dataAt: dataAt, now: clock)
-                     + (viewModel.isLoading ? " · updating…" : ""))
-                    .font(.sans(size: 13))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .padding(.top, 4)
-            }
+            Text(SavedAgeCopy.refreshLine(
+                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
+                refreshingAfterUpdate: cacheUpgrade.isRefreshing
+            ))
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink3)
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -480,7 +483,8 @@ struct MenuBarView: View {
     /// Restore only a usable projection that runs out before this window resets.
     /// The shared formatter owns the time, lead and five-minute rounding.
     private func providerRunOutWarning(_ snapshot: ProviderSnapshot) -> String? {
-        guard let util = tightestUtil(snapshot.providerID),
+        guard agentMetric == .quota,
+              let util = tightestUtil(snapshot.providerID),
               let pace = viewModel.pace(for: util), pace.state == .ahead,
               case .runsOut(let runsOutAt) = pace.forecast,
               let resetAt = util.resetAt, runsOutAt < resetAt else { return nil }
