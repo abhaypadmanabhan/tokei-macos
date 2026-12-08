@@ -11,7 +11,7 @@ final class ProviderIconTests: XCTestCase {
     func testEveryProviderHasADistinctOfficialMarkOrMonogram() {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let monograms: [ProviderID: String] = [
-            .claudeCode: "Cl", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+            .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
             .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
         ]
         XCTAssertEqual(Set(monograms.values).count, 8)
@@ -51,6 +51,7 @@ final class ProviderIconTests: XCTestCase {
         // Quota adds an outer slot; all Tokens, Settings and compact Route sites use 16pt.
         for (site, size, outerSlot) in [("Quota", 12.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0)] {
             let fontSize = usesFixedFont ? try XCTUnwrap(fixedFont) : size * 0.8
+            XCTAssertEqual(fontSize, 10, "Design GO: fixed 10pt on every compact surface")
             let slot = usesSharedSlot ? max(size, try XCTUnwrap(fixedSlot)) : outerSlot
             let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
             for provider in ProviderID.allCases.map(Optional.some) + [nil] {
@@ -69,7 +70,7 @@ final class ProviderIconTests: XCTestCase {
         let icon = try String(
             contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8
         )
-        XCTAssertEqual(try scalar(named: "monogramFontSize", in: icon), 9.6)
+        XCTAssertEqual(try scalar(named: "monogramFontSize", in: icon), 10)
         XCTAssertEqual(try scalar(named: "slotWidth", in: icon), 18)
         let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
         XCTAssertTrue(menu.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
@@ -182,7 +183,7 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertTrue(source.contains("static let tokenGap: CGFloat = 9"))
         XCTAssertTrue(source.contains("ProviderRowLayout.quotaSlotWidth + ProviderRowLayout.quotaGap"))
         XCTAssertTrue(source.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
-        XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 3)
+        XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 2)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
     }
 }

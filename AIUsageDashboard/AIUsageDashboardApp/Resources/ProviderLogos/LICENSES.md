@@ -6,14 +6,14 @@ partnership. Asset SVGs are unmodified official downloads, rendered as original
 images (never templates or tinted). The catalog preserves vectors and switches
 between official light- and dark-background files. Monograms are ordinary text,
 not traced or third-party brand artwork. The distinct two-letter fallbacks
-(Cl, Cu, Cn, Cp, Gm, Gk, Ag, Oc) identify providers without relying on bar
-colour. They render in plain ink2, never the series tint, at a fixed 9.6pt
+(CC, Cu, Cn, Cp, Gm, Gk, Ag, Oc) identify providers without relying on bar
+colour. They render in plain ink2, never the series tint, at a fixed 10pt
 system semibold font in a uniform 18pt slot throughout Tokens, Quota, Settings
 and compact Route. Official artwork keeps its original rendered size and clear space.
 
 | Provider | Official source checked | Terms / decision |
 | --- | --- | --- |
-| Claude Code | https://www.anthropic.com/legal/trademark-guidelines | Prior approval of materials is required; none is established here. Monogram Cl. |
+| Claude Code | https://www.anthropic.com/legal/trademark-guidelines | Prior approval of materials is required; none is established here. Monogram CC (Claude Code, avoiding Cl/CI ambiguity). |
 | Codex / OpenAI | https://openai.com/brand/ ; https://cdn.openai.com/brand/openai-logos.zip | Guidelines permit accurate reference to OpenAI services subject to their usage terms; unmodified black/white Blossom is secondary identification only, with supplied clear space. No claim of a Codex-specific mark. |
 | Cursor | https://cursor.com/brand ; https://ptht05hbb1ssoooe.public.blob.vercel-storage.com/assets/brand/cursor-brand-assets.zip | Official kit inspected, but an express permission for third-party in-app identification is not stated. Permission unknown; monogram Cu. |
 | Antigravity | https://antigravity.google/press/ | Official press vectors exist, but this page does not establish third-party in-app usage permission. Permission unknown; monogram Ag. |

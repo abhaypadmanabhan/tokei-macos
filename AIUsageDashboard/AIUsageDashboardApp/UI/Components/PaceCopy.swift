@@ -14,19 +14,15 @@ enum PaceCopy {
     /// Sentence-length form for rows with room.
     static func phrase(_ pace: QuotaPace) -> String {
         switch pace.state {
-        case .behind: return "\(points(pace)) pts under pace, room to use before reset"
+        case .behind: return "\(points(pace)) pts under pace"
         case .onPace: return "On pace with the clock"
         case .ahead: return "\(points(pace)) pts ahead of the clock"
         }
     }
 
-    /// Short form for the dense popover.
+    /// Same phrase in the popover; available width changes wrapping, never the wording.
     static func compact(_ pace: QuotaPace) -> String {
-        switch pace.state {
-        case .behind: return "\(points(pace)) pts of room"
-        case .onPace: return "On pace"
-        case .ahead: return "\(points(pace)) pts ahead"
-        }
+        phrase(pace)
     }
 
     /// The state's mark. Form carries the state (direction of the arrow), so every state

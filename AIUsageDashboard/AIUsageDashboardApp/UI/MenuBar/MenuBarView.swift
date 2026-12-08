@@ -377,36 +377,21 @@ struct MenuBarView: View {
             ForEach(displayedAgents, id: \.id) { snapshot in
                 VStack(alignment: .leading, spacing: 4) {
                     Button { openProvider(snapshot.providerID) } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                switch agentMetric {
-                                case .tokens:
-                                    tokenRow(snapshot)
-                                    if let caption = ConfidenceSource.caption(snapshot.todayUsage.confidence),
-                                       !viewModel.todayIsUnknown {
-                                        Text(caption)
-                                            .font(.sans(size: 12))
-                                            .foregroundColor(PadzyTheme.ink3)
-                                            .padding(.leading, providerContentInset)
-                                    }
-                                case .quota:
-                                    if tightestUtil(snapshot.providerID) != nil {
-                                        quotaRow(snapshot)
-                                        if let caption = quotaCaption(snapshot) {
-                                            Text(caption)
-                                                .font(.sans(size: 12))
-                                                .foregroundColor(PadzyTheme.ink3)
-                                                .padding(.leading, providerContentInset)
-                                        }
-                                    } else {
-                                        nameOnlyRow(snapshot)
-                                    }
-                                }
+                        VStack(alignment: .leading, spacing: PadzySpace.xs) {
+                            // Only the primary line determines the disclosure's centre.
+                            HStack(spacing: PadzySpace.s) {
+                                providerRow(snapshot)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(PadzyTheme.ink3)
+                                    .accessibilityHidden(true)
                             }
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(PadzyTheme.ink3)
-                                .accessibilityHidden(true)
+                            if let caption = providerCaption(snapshot) {
+                                Text(caption)
+                                    .font(.sans(size: 12))
+                                    .foregroundColor(PadzyTheme.ink3)
+                                    .padding(.leading, providerContentInset)
+                            }
                         }
                         .contentShape(Rectangle())
                     }
@@ -425,6 +410,29 @@ struct MenuBarView: View {
             }
         }
         .padding(8)
+    }
+
+    @ViewBuilder
+    private func providerRow(_ snapshot: ProviderSnapshot) -> some View {
+        switch agentMetric {
+        case .tokens:
+            tokenRow(snapshot)
+        case .quota:
+            if tightestUtil(snapshot.providerID) != nil {
+                quotaRow(snapshot)
+            } else {
+                nameOnlyRow(snapshot)
+            }
+        }
+    }
+
+    private func providerCaption(_ snapshot: ProviderSnapshot) -> String? {
+        switch agentMetric {
+        case .tokens:
+            return viewModel.todayIsUnknown ? nil : ConfidenceSource.caption(snapshot.todayUsage.confidence)
+        case .quota:
+            return tightestUtil(snapshot.providerID) == nil ? nil : quotaCaption(snapshot)
+        }
     }
 
     /// Every visible provider that has no usable numbers yet carries a status line.

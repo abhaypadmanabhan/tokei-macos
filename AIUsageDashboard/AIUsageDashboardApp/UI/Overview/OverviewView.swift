@@ -120,12 +120,6 @@ struct OverviewView: View {
                 .foregroundColor(PadzyTheme.ink4)
                 .fixedSize(horizontal: false, vertical: true)
                 .rollingNumber(Double(activeAgentCount), reduceMotion: reduceMotion)
-
-            // The tightest reading's pace and forecast, same words as its row below.
-            if metric == .quota, let pace = viewModel.tightestAccountPace {
-                PaceLine(pace: pace, resetAt: viewModel.tightestAccountPressure?.resetAt)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -294,8 +288,12 @@ extension OverviewView {
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Add a provider", action: onAddAgent)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.plain)
+                .font(.sans(size: 13, weight: .semibold))
+                .foregroundColor(PadzyTheme.onAccent)
+                .padding(.horizontal, PadzySpace.m)
+                .frame(minHeight: 28)
+                .background(PadzyTheme.accent, in: RoundedRectangle(cornerRadius: PadzyRadius.control))
                 .padding(.top, PadzySpace.xs)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -9,7 +9,7 @@ import AIUsageDashboardCore
 struct ProviderIcon: View {
     /// One identity column at compact sizes, independent of official artwork size.
     static let slotWidth: CGFloat = 18
-    static let monogramFontSize: CGFloat = 9.6
+    static let monogramFontSize: CGFloat = 10
 
     let provider: ProviderID?
     let size: CGFloat

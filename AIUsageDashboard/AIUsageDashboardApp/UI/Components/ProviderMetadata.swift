@@ -390,7 +390,7 @@ extension ProviderMetadata {
     }
 
     private static let monograms: [ProviderID: String] = [
-        .claudeCode: "Cl", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+        .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
         .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
     ]
 
