@@ -44,8 +44,15 @@ struct RouteNextView: View {
         VStack(alignment: .leading, spacing: compact ? 3 : PadzySpace.xs) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let target = suggestion.target {
-                    ProviderBrandMark.tinted(target, size: compact ? 16 : 18)
-                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                    Group {
+                        if compact {
+                            ProviderIcon(provider: target, size: 16)
+                                .accessibilityHidden(true)
+                        } else {
+                            ProviderBrandMark.tinted(target, size: 18)
+                        }
+                    }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 }
                 Text(suggestion.title)
                     .font(.sans(size: compact ? 13.5 : 17, weight: .semibold))
@@ -93,7 +100,12 @@ struct RouteNextView: View {
 
     private func line(for line: RouteSuggestion.Line) -> some View {
         HStack(spacing: 8) {
-            ProviderBrandMark.tinted(line.providerID, size: compact ? 14 : 16)
+            if compact {
+                ProviderIcon(provider: line.providerID, size: 16)
+                    .accessibilityHidden(true)
+            } else {
+                ProviderBrandMark.tinted(line.providerID, size: 16)
+            }
             Text(line.name)
                 .font(.sans(size: bodySize))
                 .foregroundColor(PadzyTheme.ink2)

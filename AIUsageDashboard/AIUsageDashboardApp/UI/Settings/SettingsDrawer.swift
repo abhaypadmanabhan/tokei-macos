@@ -348,7 +348,8 @@ private struct PlanCostDrawerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                ProviderBrandMark.tinted(providerID, size: 22)
+                ProviderIcon(provider: providerID, size: 16)
+                    .accessibilityHidden(true)
 
                 Text(displayName)
                     .font(.sans(size: 13))

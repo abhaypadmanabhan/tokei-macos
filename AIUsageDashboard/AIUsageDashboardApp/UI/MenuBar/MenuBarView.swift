@@ -83,6 +83,21 @@ struct MenuBarView: View {
     private enum AgentMetric: String, CaseIterable { case tokens = "Tokens", quota = "Quota" }
     @State private var agentMetric: AgentMetric = .tokens
 
+    private enum ProviderRowLayout {
+        static let tokenIconSize: CGFloat = 16
+        static let tokenGap: CGFloat = 9
+        static let quotaIconSize: CGFloat = 12
+        static let quotaSlotWidth = ProviderIcon.slotWidth
+        static let quotaGap = PadzySpace.s
+        static let minHeight: CGFloat = 18
+    }
+
+    private var providerContentInset: CGFloat {
+        agentMetric == .quota
+            ? ProviderRowLayout.quotaSlotWidth + ProviderRowLayout.quotaGap
+            : ProviderIcon.slotWidth + ProviderRowLayout.tokenGap
+    }
+
     /// The agent's tightest live-quota window %, or `nil` when it exposes none.
     private func tightestPercent(_ id: ProviderID) -> Double? {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.map(\.usedPercent).max()
@@ -372,7 +387,7 @@ struct MenuBarView: View {
                                         Text(caption)
                                             .font(.sans(size: 12))
                                             .foregroundColor(PadzyTheme.ink3)
-                                            .padding(.leading, 27)
+                                            .padding(.leading, providerContentInset)
                                     }
                                 case .quota:
                                     if tightestUtil(snapshot.providerID) != nil {
@@ -381,7 +396,7 @@ struct MenuBarView: View {
                                             Text(caption)
                                                 .font(.sans(size: 12))
                                                 .foregroundColor(PadzyTheme.ink3)
-                                                .padding(.leading, 27)
+                                                .padding(.leading, providerContentInset)
                                         }
                                     } else {
                                         nameOnlyRow(snapshot)
@@ -432,10 +447,12 @@ struct MenuBarView: View {
     private func tokenRow(_ snapshot: ProviderSnapshot) -> some View {
         // Same rule as the headline: an earlier day's saved total is not today's.
         let row = SavedAgeCopy.todayRow(
-            name: snapshot.displayName, tokens: snapshot.todayUsage.totalTokens, todayIsUnknown: viewModel.todayIsUnknown
+            name: snapshot.displayName, tokens: snapshot.todayUsage.totalTokens,
+            todayIsUnknown: viewModel.todayIsUnknown
         )
-        return HStack(spacing: 9) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+        return HStack(spacing: ProviderRowLayout.tokenGap) {
+            ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.tokenIconSize)
+                .accessibilityHidden(true)
             Text(snapshot.displayName)
                 .font(.sans(size: 12.5))
                 .foregroundColor(PadzyTheme.ink2)
@@ -451,6 +468,7 @@ struct MenuBarView: View {
                     reduceMotion: reduceMotion
                 )
         }
+        .frame(minHeight: ProviderRowLayout.minHeight)
     }
 
     /// Quota mode: glyph + a threshold-coloured fill bar + reset countdown — no
@@ -463,8 +481,9 @@ struct MenuBarView: View {
         let util = tightestUtil(snapshot.providerID)
         let pct = util?.usedPercent ?? 0
         let pace = util.flatMap { viewModel.pace(for: $0) }
-        return HStack(spacing: 10) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+        return HStack(spacing: ProviderRowLayout.quotaGap) {
+            ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.quotaIconSize)
+                .frame(width: ProviderRowLayout.quotaSlotWidth)
             MenuQuotaBar(
                 pct: pct,
                 fillColor: quotaBarColor(pct, tint: AgentTint.color(snapshot.providerID)),
@@ -481,6 +500,9 @@ struct MenuBarView: View {
                 .foregroundColor(isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
+        // Retain the old 18pt row when its artwork shrinks to 12pt, so changing
+        // Tokens/Quota does not resize the popover.
+        .frame(minHeight: ProviderRowLayout.minHeight)
     }
 
     private func quotaCaption(_ snapshot: ProviderSnapshot) -> String? {
@@ -567,8 +589,13 @@ struct MenuBarView: View {
 
     /// With no gauge, keep the provider mark; Quota names remain in the spoken label.
     private func nameOnlyRow(_ snapshot: ProviderSnapshot) -> some View {
-        HStack(spacing: 9) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 18)
+        HStack(spacing: agentMetric == .quota ? ProviderRowLayout.quotaGap : ProviderRowLayout.tokenGap) {
+            ProviderIcon(
+                provider: snapshot.providerID,
+                size: agentMetric == .quota ? ProviderRowLayout.quotaIconSize : ProviderRowLayout.tokenIconSize
+            )
+                .frame(width: ProviderIcon.slotWidth)
+                .accessibilityHidden(true)
             if agentMetric == .tokens {
                 Text(snapshot.displayName)
                     .font(.sans(size: 12.5))
@@ -577,12 +604,13 @@ struct MenuBarView: View {
             }
             Spacer(minLength: 0)
         }
+        .frame(minHeight: ProviderRowLayout.minHeight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(snapshot.displayName)
     }
 
     /// The provider's one status line, in words (it reads the same with colour removed), and
-    /// the action that clears it. Indented under the name, past the 18pt mark.
+    /// the action that clears it. Indented to the same content edge as the row above it.
     private func statusRow(_ status: ProviderStatusLine, provider snapshot: ProviderSnapshot) -> some View {
         HStack(spacing: 8) {
             Text(status.text)
@@ -605,7 +633,7 @@ struct MenuBarView: View {
                     .accessibilityLabel("\(action.title) for \(snapshot.displayName)")
             }
         }
-        .padding(.leading, 27)
+        .padding(.leading, providerContentInset)
         .accessibilityElement(children: .contain)
     }
 

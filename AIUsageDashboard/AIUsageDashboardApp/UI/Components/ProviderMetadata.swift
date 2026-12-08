@@ -367,3 +367,40 @@ enum StatusRows {
         return (Array(healthy) + failing).map { ranked[$0] }
     }
 }
+
+/// An original official asset or a distinct monogram when the published rules do not
+/// permit a usable mark at this size. Pure selection covers all provider cases.
+enum ProviderIconSource: Equatable {
+    case asset(String), monogram(String)
+}
+extension ProviderMetadata {
+    static func iconName(for provider: ProviderID?) -> String {
+        switch provider {
+        case .claudeCode: return "Claude Code"
+        case .codex: return "Codex"
+        case .cursor: return "Cursor"
+        case .antigravity: return "Antigravity"
+        case .cline: return "Cline"
+        case .opencode: return "OpenCode"
+        case .gemini: return "Gemini"
+        case .copilot: return "Copilot"
+        case .grok: return "Grok"
+        case nil: return "Unknown provider"
+        }
+    }
+
+    private static let monograms: [ProviderID: String] = [
+        .claudeCode: "Cl", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
+        .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
+    ]
+
+    static func iconSource(for provider: ProviderID?, size: CGFloat) -> ProviderIconSource {
+        switch provider {
+        case .codex: return .asset("provider_openai")
+        // At smaller sizes the official 16×20 minimum and clear space cannot fit.
+        case .opencode where size >= 40: return .asset("provider_opencode")
+        default:
+            return .monogram(provider.flatMap { monograms[$0] } ?? "?")
+        }
+    }
+}

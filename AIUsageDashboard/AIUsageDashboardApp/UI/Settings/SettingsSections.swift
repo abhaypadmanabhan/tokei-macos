@@ -91,7 +91,8 @@ private struct LiveQuotaToggleRow: View {
     var body: some View {
         Toggle(isOn: $enabled) {
             HStack(spacing: 10) {
-                ProviderBrandMark.tinted(providerID, size: 18)
+                ProviderIcon(provider: providerID, size: 16)
+                    .accessibilityHidden(true)
                 Text(name)
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink2)
@@ -193,7 +194,8 @@ private struct AlertThresholdRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 3) {
             HStack(spacing: 12) {
-                ProviderBrandMark.tinted(providerID, size: 18)
+                ProviderIcon(provider: providerID, size: 16)
+                    .accessibilityHidden(true)
                 Text(name)
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink2)
