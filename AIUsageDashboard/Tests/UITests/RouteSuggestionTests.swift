@@ -62,9 +62,11 @@ final class RouteSuggestionTests: XCTestCase {
         let route = RouteSuggestion.make(plan, snapshots: snapshots, now: now)
         XCTAssertEqual(route.window, "Weekly")
         XCTAssertEqual(route.detail,
-                       "64% left in its weekly window. Use its 5-hour window before unused capacity resets in 41 minutes.")
+                       "64% left in its weekly window. Use its 5-hour window "
+                       + "before unused capacity resets in 41 minutes.")
         XCTAssertEqual(route.spoken, "Send work here next: Codex, Weekly window. "
-                       + "64% left in its weekly window. Use its 5-hour window before unused capacity resets in 41 minutes.")
+                       + "64% left in its weekly window. Use its 5-hour window "
+                       + "before unused capacity resets in 41 minutes.")
         for text in [route.detail, route.spoken] {
             XCTAssertFalse(text.contains("64% left in its 5-hour window"), text)
         }

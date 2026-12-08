@@ -7,6 +7,10 @@ final class PopoverQuotaPresentationTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
     }
 
+    private func source(_ path: String) throws -> String {
+        try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+    }
+
     func testPopoverEmitsOneQuotaReadingFromItsRouteRecommendation() throws {
         let now = Date(timeIntervalSince1970: 1_794_582_000)
         let snapshots = DemoFixture.snapshots(now: now)
@@ -45,14 +49,11 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         let spoken = try declaration("private func rowAccessibilityValue(", in: menu)
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
-        let paceCopy = try String(
-            contentsOf: app.appendingPathComponent("UI/Components/PaceCopy.swift"), encoding: .utf8
-        )
+        let paceCopy = try source("UI/Components/PaceCopy.swift")
         let metric = try declaration("private enum AgentMetric:", in: menu)
         let displayed = try declaration("private var displayedAgents:", in: menu)
         let percent = try declaration("private func tightestPercent(", in: menu)
-        let metadata = try String(contentsOf: app.appendingPathComponent("UI/Components/ProviderMetadata.swift"),
-                                  encoding: .utf8)
+        let metadata = try source("UI/Components/ProviderMetadata.swift")
         let program = paceCopy + "\n" + (try declaration("enum StatusRows", in: metadata)) + "\n" + """
         @MainActor private struct WarningProbe {
             let viewModel: DashboardViewModel
