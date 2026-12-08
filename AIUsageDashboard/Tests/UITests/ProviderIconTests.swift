@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 import AIUsageDashboardCore
@@ -29,6 +30,66 @@ final class ProviderIconTests: XCTestCase {
         }
         XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .asset("provider_openai"))
         XCTAssertEqual(identifiers.count, 9)
+    }
+
+    func testEveryMonogramFitsEveryRenderedSlotAtTheProductionFont() throws {
+        let source = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8
+        )
+        // Read the actual renderer's font and frame, including the old proportional
+        // layout, so a regression fails on measured glyph width rather than compilation.
+        let fixedFont = try scalar(named: "monogramFontSize", in: source)
+        let fixedSlot = try scalar(named: "slotWidth", in: source)
+        let usesFixedFont = source.contains(".system(size: Self.monogramFontSize, weight: .semibold)")
+        let usesSharedSlot = source.contains(".frame(width: max(size, Self.slotWidth), height: size)")
+        if !usesFixedFont {
+            XCTAssertTrue(source.contains(".system(size: size * 0.8, weight: .semibold)"))
+        }
+        if !usesSharedSlot {
+            XCTAssertTrue(source.contains(".frame(width: size, height: size)"))
+        }
+        // Quota adds an outer slot; all Tokens, Settings and compact Route sites use 16pt.
+        for (site, size, outerSlot) in [("Quota", 12.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0)] {
+            let fontSize = usesFixedFont ? try XCTUnwrap(fixedFont) : size * 0.8
+            let slot = usesSharedSlot ? max(size, try XCTUnwrap(fixedSlot)) : outerSlot
+            let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+            for provider in ProviderID.allCases.map(Optional.some) + [nil] {
+                guard case .monogram(let text) = ProviderMetadata.iconSource(for: provider, size: size) else {
+                    continue
+                }
+                let width = (text as NSString).size(withAttributes: [.font: font]).width
+                XCTAssertLessThanOrEqual(
+                    width, slot, "\(site): \(text) at \(fontSize)pt is \(width)pt wide in \(slot)pt"
+                )
+            }
+        }
+    }
+
+    func testMonogramSizingAndUniformSlotHaveOneSharedDefinition() throws {
+        let icon = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8
+        )
+        XCTAssertEqual(try scalar(named: "monogramFontSize", in: icon), 9.6)
+        XCTAssertEqual(try scalar(named: "slotWidth", in: icon), 18)
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        XCTAssertTrue(menu.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
+        XCTAssertTrue(menu.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
+        XCTAssertFalse(
+            menu.contains("width: agentMetric == .quota"), "An outer narrow frame must not undo the uniform slot"
+        )
+        let metadata = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/ProviderMetadata.swift"), encoding: .utf8
+        )
+        XCTAssertTrue(metadata.contains("private static let monograms: [ProviderID: String]"))
+    }
+
+    private func scalar(named name: String, in source: String) throws -> CGFloat? {
+        let pattern = "static let " + name + ": CGFloat = ([0-9.]+)"
+        let regex = try NSRegularExpression(pattern: pattern)
+        guard let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+              let range = Range(match.range(at: 1), in: source),
+              let value = Double(source[range]) else { return nil }
+        return CGFloat(value)
     }
 
     func testUnknownProviderHasAFallbackAndSpokenName() {
@@ -84,7 +145,7 @@ final class ProviderIconTests: XCTestCase {
         let icon = try String(
             contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8
         )
-        XCTAssertTrue(icon.contains(".frame(width: size, height: size)"))
+        XCTAssertTrue(icon.contains(".frame(width: max(size, Self.slotWidth), height: size)"))
         XCTAssertTrue(icon.contains(".accessibilityLabel(ProviderMetadata.iconName(for: provider))"))
         XCTAssertFalse(icon.contains(".template"))
         XCTAssertTrue(icon.contains("switch ProviderMetadata.iconSource(for: provider, size: size)"))
@@ -115,12 +176,12 @@ final class ProviderIconTests: XCTestCase {
     func testCaptionsAndStatusesUseTheSameSlotsAndGapsAsRows() throws {
         let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("static let quotaIconSize: CGFloat = 12"))
-        XCTAssertTrue(source.contains("static let quotaSlotWidth: CGFloat = 18"))
+        XCTAssertTrue(source.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
         XCTAssertTrue(source.contains("static let quotaGap = PadzySpace.s"))
         XCTAssertTrue(source.contains("static let tokenIconSize: CGFloat = 16"))
         XCTAssertTrue(source.contains("static let tokenGap: CGFloat = 9"))
         XCTAssertTrue(source.contains("ProviderRowLayout.quotaSlotWidth + ProviderRowLayout.quotaGap"))
-        XCTAssertTrue(source.contains("ProviderRowLayout.tokenIconSize + ProviderRowLayout.tokenGap"))
+        XCTAssertTrue(source.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
         XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 3)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
     }

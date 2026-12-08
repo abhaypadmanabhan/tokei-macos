@@ -7,8 +7,9 @@ images (never templates or tinted). The catalog preserves vectors and switches
 between official light- and dark-background files. Monograms are ordinary text,
 not traced or third-party brand artwork. The distinct two-letter fallbacks
 (Cl, Cu, Cn, Cp, Gm, Gk, Ag, Oc) identify providers without relying on bar
-colour. They render in plain ink2, never the series tint; Quota rows reserve
-a uniform 18pt slot around 12pt artwork so the widest monogram fits.
+colour. They render in plain ink2, never the series tint, at a fixed 9.6pt
+system semibold font in a uniform 18pt slot throughout Tokens, Quota, Settings
+and compact Route. Official artwork keeps its original rendered size and clear space.
 
 | Provider | Official source checked | Terms / decision |
 | --- | --- | --- |

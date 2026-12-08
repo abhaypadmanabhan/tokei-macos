@@ -7,6 +7,10 @@ import AIUsageDashboardCore
 /// Standalone icons speak their provider name. Hide decorative instances when the
 /// parent already names the provider, so VoiceOver does not repeat it.
 struct ProviderIcon: View {
+    /// One identity column at compact sizes, independent of official artwork size.
+    static let slotWidth: CGFloat = 18
+    static let monogramFontSize: CGFloat = 9.6
+
     let provider: ProviderID?
     let size: CGFloat
 
@@ -34,14 +38,14 @@ struct ProviderIcon: View {
                 monogramView(monogram)
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: max(size, Self.slotWidth), height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ProviderMetadata.iconName(for: provider))
     }
 
     private func monogramView(_ monogram: String) -> some View {
         Text(monogram)
-            .font(.system(size: size * 0.8, weight: .semibold))
+            .font(.system(size: Self.monogramFontSize, weight: .semibold))
             .foregroundStyle(PadzyTheme.ink2)
             .fixedSize()
     }

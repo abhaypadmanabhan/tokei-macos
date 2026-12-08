@@ -87,8 +87,7 @@ struct MenuBarView: View {
         static let tokenIconSize: CGFloat = 16
         static let tokenGap: CGFloat = 9
         static let quotaIconSize: CGFloat = 12
-        // Gm is 16.25pt wide at the 12pt icon's font size. Keep one slot for every provider.
-        static let quotaSlotWidth: CGFloat = 18
+        static let quotaSlotWidth = ProviderIcon.slotWidth
         static let quotaGap = PadzySpace.s
         static let minHeight: CGFloat = 18
     }
@@ -96,7 +95,7 @@ struct MenuBarView: View {
     private var providerContentInset: CGFloat {
         agentMetric == .quota
             ? ProviderRowLayout.quotaSlotWidth + ProviderRowLayout.quotaGap
-            : ProviderRowLayout.tokenIconSize + ProviderRowLayout.tokenGap
+            : ProviderIcon.slotWidth + ProviderRowLayout.tokenGap
     }
 
     /// The agent's tightest live-quota window %, or `nil` when it exposes none.
@@ -595,9 +594,7 @@ struct MenuBarView: View {
                 provider: snapshot.providerID,
                 size: agentMetric == .quota ? ProviderRowLayout.quotaIconSize : ProviderRowLayout.tokenIconSize
             )
-                .frame(
-                    width: agentMetric == .quota ? ProviderRowLayout.quotaSlotWidth : ProviderRowLayout.tokenIconSize
-                )
+                .frame(width: ProviderIcon.slotWidth)
                 .accessibilityHidden(true)
             if agentMetric == .tokens {
                 Text(snapshot.displayName)
