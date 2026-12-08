@@ -301,9 +301,16 @@ private extension ClaudePersistentCacheTests {
         // Keep the real fingerprint but simulate obsolete parser output, with a valid digest.
         entries[url.path]?.recordsByID = [:]
         entries[url.path]?.unkeyedAggregate = .empty
-        let stalePayload = try (PropertyListEncoder().encode(entries) as NSData).compressed(using: .lzfse) as Data
+        let staleRaw = try PropertyListEncoder().encode(entries)
+        let stalePayload = try (staleRaw as NSData).compressed(using: .lzfse) as Data
+        envelope["rawSize"] = staleRaw.count
         envelope["payload"] = stalePayload
         envelope["digest"] = Data(SHA256.hash(data: stalePayload))
+        // Every other envelope check must pass, so this test isolates the schema guard.
+        try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
+            .write(to: cacheURL, options: .atomic)
+        XCTAssertNotNil(ParseCacheStore.load([String: ClaudeJSONLParser.FileCacheEntry].self,
+            from: cacheURL, calendar: ParseCacheCalendarIdentity(calendar)))
         envelope["parserSchemaVersion"] = schema
         try PropertyListSerialization.data(fromPropertyList: envelope, format: .binary, options: 0)
             .write(to: cacheURL, options: .atomic)

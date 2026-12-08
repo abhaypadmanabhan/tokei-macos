@@ -17,8 +17,16 @@ extension CodexJSONLParser {
 
     func persistCache() {
         guard let cacheURL else { return }
+        let referenceDate = now()
+        if let lastFailedPersistAt, referenceDate.timeIntervalSince(lastFailedPersistAt) < 300 { return }
         // Keep temporary read/decode failures out of a reusable successful snapshot.
         let entries = fileCache.filter { $0.value.cacheable && $0.value.failureWarning == nil }
-        try? ParseCacheStore.save(entries, to: cacheURL, calendar: ParseCacheCalendarIdentity(calendar))
+        do {
+            try ParseCacheStore.save(entries, to: cacheURL, calendar: ParseCacheCalendarIdentity(calendar))
+            lastFailedPersistAt = nil
+        } catch {
+            // Avoid re-encoding an oversized snapshot on every watcher refresh.
+            lastFailedPersistAt = referenceDate
+        }
     }
 }

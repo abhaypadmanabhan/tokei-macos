@@ -3,7 +3,7 @@ import AIUsageDashboardCore
 
 /// Menu-bar popover (WP-5 rebuild to the "Tokei Dashboard" mockup, outline
 /// L566-606): one cohesive panel — TOKENS·TODAY hero with Δ, a plan-value +
-/// tightest-quota summary, the three busiest agents, and the two primary actions
+/// routing quota reading, the three busiest agents, and the two primary actions
 /// (Open Tokei / Quit). Dense tier, all real published snapshot/scorecard state,
 /// honest "—" whenever a baseline is missing. The compact status-bar label
 /// (`MenuBarLabel`) and `MaxxerMath` are untouched (Round-2 contract).
@@ -66,11 +66,6 @@ struct MenuBarView: View {
             planCosts: MaxxerPlanCostStore(),
             now: Date()
         )
-    }
-
-    /// The constraining live window across every provider — the tightest-quota row.
-    private var tightest: AccountPressureReading? {
-        viewModel.tightestAccountPressure
     }
 
     private func providerName(_ id: ProviderID) -> String {
@@ -269,65 +264,26 @@ struct MenuBarView: View {
         .padding(16)
     }
 
-    // MARK: Summary (plan value + tightest quota)
+    // MARK: Summary (plan value)
 
     private var summary: some View {
-        // Build the scorecard once per render — reading the computed var twice
-        // would run the whole value engine twice for one row.
         let card = scorecard
-        return VStack(spacing: 11) {
-            HStack {
-                Text("Plan value")
-                    .font(.sans(size: 12.5))
-                    .foregroundColor(PadzyTheme.ink3)
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    Text(MaxxerMath.formatMultiple(card.totalValueMultiple))
-                        .font(.mono(size: 13.5, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundColor(numberInk)
-                        .rollingNumber(card.totalValueMultiple, reduceMotion: reduceMotion)
-                    if let tier = card.tier {
-                        Text(tier.displayName)
-                            .font(.sans(size: 12))
-                            .foregroundColor(PadzyTheme.ink3)
-                    }
-                }
-            }
-
-            HStack {
-                Text("Tightest quota")
-                    .font(.sans(size: 12.5))
-                    .foregroundColor(PadzyTheme.ink3)
-                Spacer(minLength: 8)
-                if let tightest {
-                    Text("\(Int(tightest.usedPercent.rounded()))%")
-                        .font(.mono(size: 13.5, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundColor(numberInk)
-                        .rollingNumber(tightest.usedPercent, reduceMotion: reduceMotion)
-                } else {
-                    Text("—")
-                        .font(.mono(size: 13))
+        return HStack {
+            Text("Plan value")
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink3)
+            Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                Text(MaxxerMath.formatMultiple(card.totalValueMultiple))
+                    .font(.mono(size: 13.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundColor(numberInk)
+                    .rollingNumber(card.totalValueMultiple, reduceMotion: reduceMotion)
+                if let tier = card.tier {
+                    Text(tier.displayName)
+                        .font(.sans(size: 12))
                         .foregroundColor(PadzyTheme.ink3)
-                        .help("No current live quota reading")
                 }
-            }
-
-            // Whose window it is and whether it lasts: the same reading and words as the
-            // Overview quota hero.
-            if let tightest {
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text("\(QuotaWindowName.owner(of: tightest)) · \(QuotaWindowName.phrase(of: tightest))")
-                        .font(.sans(size: 12.5))
-                        .foregroundColor(PadzyTheme.ink3)
-                        .multilineTextAlignment(.trailing)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let pace = viewModel.tightestAccountPace {
-                        PaceLine(pace: pace, resetAt: tightest.resetAt, compact: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.horizontal, 16)
@@ -386,12 +342,20 @@ struct MenuBarView: View {
                                     .foregroundColor(PadzyTheme.ink3)
                                     .accessibilityHidden(true)
                             }
-                            if let caption = providerCaption(snapshot) {
-                                Text(caption)
-                                    .font(.sans(size: 12))
-                                    .foregroundColor(PadzyTheme.ink3)
-                                    .padding(.leading, providerContentInset)
+                            Group {
+                                if let caption = providerCaption(snapshot) {
+                                    Text(caption)
+                                        .font(.sans(size: 12))
+                                        .foregroundColor(PadzyTheme.ink3)
+                                }
+                                if let warning = providerRunOutWarning(snapshot) {
+                                    Text("\(snapshot.displayName): \(warning)")
+                                        .font(.sans(size: 12))
+                                        .foregroundColor(PadzyTheme.ink2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
+                            .padding(.leading, providerContentInset)
                         }
                         .contentShape(Rectangle())
                     }
@@ -513,6 +477,16 @@ struct MenuBarView: View {
         .frame(minHeight: ProviderRowLayout.minHeight)
     }
 
+    /// Restore only a usable projection that runs out before this window resets.
+    /// The shared formatter owns the time, lead and five-minute rounding.
+    private func providerRunOutWarning(_ snapshot: ProviderSnapshot) -> String? {
+        guard let util = tightestUtil(snapshot.providerID),
+              let pace = viewModel.pace(for: util), pace.state == .ahead,
+              case .runsOut(let runsOutAt) = pace.forecast,
+              let resetAt = util.resetAt, runsOutAt < resetAt else { return nil }
+        return PaceCopy.forecast(pace, resetAt: resetAt, now: clock)
+    }
+
     private func quotaCaption(_ snapshot: ProviderSnapshot) -> String? {
         guard let util = tightestUtil(snapshot.providerID) else { return nil }
         return ConfidenceSource.quotaCaption(
@@ -522,30 +496,31 @@ struct MenuBarView: View {
     }
 
     private func rowAccessibilityValue(_ snapshot: ProviderSnapshot) -> String {
+        let base: String
         switch agentMetric {
         case .tokens:
-            if viewModel.todayIsUnknown { return "today's tokens not known yet" }
-            return snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
-                ?? "no token count today"
+            base = viewModel.todayIsUnknown ? "today's tokens not known yet"
+                : snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
+                    ?? "no token count today"
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
             let caption = quotaCaption(snapshot)
-            return quotaRowAccessibilityLabel(
+            base = quotaRowAccessibilityLabel(
                 util: util, pct: util.usedPercent, pace: viewModel.pace(for: util)
             ) + (caption.map { ". \($0)" } ?? "")
         }
+        let warning = providerRunOutWarning(snapshot)
+        return base + (warning.map { ". \($0)" } ?? "")
     }
 
     private func quotaRowAccessibilityLabel(
         util: Utilization?, pct: Double, pace: QuotaPace?
     ) -> String {
-        var base = "tightest quota \(Int(pct.rounded())) percent, "
+        var base = "\(Int((100 - pct).rounded())) percent left, "
             + "resets in \(resetText(util?.resetAt))"
         if let pace { base += ". \(PaceCopy.accessibility(pace))" }
         guard let prior = baseline(for: util) else { return base }
-        let delta = pct - prior
-        let direction = abs(delta) < 1 ? "about the same as" : (delta > 0 ? "ahead of" : "behind")
-        return base + ", \(direction) last period at \(Int(prior.rounded())) percent"
+        return base + ", last period: \(Int((100 - prior).rounded())) percent left"
     }
 
     private func quotaBarColor(_ pct: Double, tint: Color) -> Color {
@@ -771,7 +746,7 @@ private struct MenuQuotaBar: View {
                         .fill(PadzyTheme.danger)
                         .frame(width: 2, height: 10)
                         .offset(x: min(max(0, x - 1), geo.size.width - 2))
-                        .help("Last period: \(Int(baseline.rounded()))%")
+                        .help("Last period: \(Int((100 - baseline).rounded()))% left")
                         .accessibilityHidden(true)
                 }
                 if let elapsedPercent {

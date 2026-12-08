@@ -1,7 +1,7 @@
 import Foundation
 
 /// One decode result per live fingerprint across parser instances and calendar invalidations.
-/// Only encoded usage/model/tier state survives; decoded record arrays are per-read temporaries.
+/// Streams records into calendar-independent per-file totals; no record array is retained.
 actor CodexCompressedLogCache {
     static let shared = CodexCompressedLogCache()
 
@@ -30,11 +30,63 @@ actor CodexCompressedLogCache {
     }
 
     struct Decoded: Sendable {
-        let records: [CodexUsageRecord]
+        let summary: Summary
         let firstEventAt: Date?
         let lastEventAt: Date?
         let malformedCount: Int
         let decoderSeconds: TimeInterval
+    }
+
+    struct BucketKey: Codable, Hashable, Sendable {
+        let timestamp: Date?
+        let model: String
+        let tier: String
+    }
+    struct Bucket: Codable, Sendable {
+        var usage = UsageWindows.emptyUsage(.localParsed)
+        var reportedTotal = 0
+    }
+
+    /// Exact timestamps preserve day/hour boundaries for any calendar, while model
+    /// context and cumulative dedupe are resolved once during the streaming fold.
+    struct Summary: Codable, Sendable {
+        var buckets: [BucketKey: Bucket] = [:]
+        var currentModel = "unknown"
+        var currentTier = ""
+        var lastCumulativeUsage: CodexCumulativeUsageSignature?
+        var finalTotal: CodexSessionFinalTotal?
+        var latestRateLimits: CodexRateLimitSnapshot?
+        var arithmeticOverflowed = false
+
+        mutating func accumulate(_ record: CodexUsageRecord) {
+            if let model = record.model { currentModel = model.isEmpty ? "unknown" : model }
+            if let tier = record.tier { currentTier = tier }
+            guard record.contributesUsage else { return }
+            let repeats: Bool
+            if let signature = record.cumulativeUsageSignature {
+                repeats = lastCumulativeUsage == signature
+                lastCumulativeUsage = signature
+            } else { repeats = false }
+            let key = BucketKey(timestamp: record.timestamp, model: currentModel, tier: currentTier)
+            var bucket = buckets[key, default: Bucket()]
+            bucket.usage = bucket.usage.merging(
+                repeats ? UsageWindows.emptyUsage(.localParsed) : record.deltaUsage,
+                overflowed: &arithmeticOverflowed
+            )
+            bucket.reportedTotal = TokenArithmetic.adding(
+                bucket.reportedTotal, repeats ? 0 : record.deltaReportedTotalTokens,
+                overflowed: &arithmeticOverflowed
+            )
+            buckets[key] = bucket
+            if let total = record.cumulativeReportedTotalTokens,
+               finalTotal == nil || record.isNewerThan(finalTotal!) {
+                finalTotal = CodexSessionFinalTotal(timestamp: record.timestamp, totalTokens: total)
+            }
+            if let limits = record.rateLimits,
+               latestRateLimits == nil || limits.timestamp > latestRateLimits!.timestamp {
+                latestRateLimits = limits
+            }
+        }
     }
 
     enum Outcome: Sendable {
@@ -49,7 +101,7 @@ actor CodexCompressedLogCache {
     }
 
     private enum StoredOutcome {
-        case decoded(Data, first: Date?, last: Date?, malformed: Int, decoderSeconds: TimeInterval)
+        case decoded(Data, rawSize: Int, first: Date?, last: Date?, malformed: Int, decoderSeconds: TimeInterval)
         case failed(String)
 
         init(_ outcome: Outcome) throws {
@@ -57,7 +109,10 @@ actor CodexCompressedLogCache {
             case .decoded(let decoded):
                 let encoder = PropertyListEncoder()
                 encoder.outputFormat = .binary
-                self = .decoded(try encoder.encode(decoded.records), first: decoded.firstEventAt,
+                let raw = try encoder.encode(decoded.summary)
+                guard raw.count <= ParseCacheStore.maximumRawSize else { throw CocoaError(.coderInvalidValue) }
+                let bytes = try (raw as NSData).compressed(using: .lzfse) as Data
+                self = .decoded(bytes, rawSize: raw.count, first: decoded.firstEventAt,
                                 last: decoded.lastEventAt, malformed: decoded.malformedCount,
                                 decoderSeconds: decoded.decoderSeconds)
             case .failed(let reason): self = .failed(reason)
@@ -66,8 +121,11 @@ actor CodexCompressedLogCache {
 
         func load() throws -> Outcome {
             switch self {
-            case let .decoded(data, first, last, malformed, seconds):
-                return .decoded(Decoded(records: try PropertyListDecoder().decode([CodexUsageRecord].self, from: data),
+            case let .decoded(data, rawSize, first, last, malformed, seconds):
+                guard let bytes = ParseCacheStore.decompress(data, rawSize: rawSize) else {
+                    throw CocoaError(.coderInvalidValue)
+                }
+                return .decoded(Decoded(summary: try PropertyListDecoder().decode(Summary.self, from: bytes),
                                         firstEventAt: first, lastEventAt: last,
                                         malformedCount: malformed, decoderSeconds: seconds))
             case .failed(let reason): return .failed(reason)
@@ -111,8 +169,8 @@ actor CodexCompressedLogCache {
         } catch {
             return Lookup(outcome: .failed("File could not be read"), readFromDisk: true, cacheable: false)
         }
-        // Keep the binary representation, not every large optional-rich record struct.
-        // A different parser/calendar can rehydrate one file without another zstd decode.
+        // Keep compressed per-file totals. A different parser/calendar can rebucket
+        // one file without another zstd decode or a serialized record array.
         if let stored = try? autoreleasepool(invoking: { try StoredOutcome(outcome) }) {
             entries[fingerprint] = Entry(outcome: stored, paths: [url])
         }
@@ -120,7 +178,7 @@ actor CodexCompressedLogCache {
     }
 
     private func decode(_ url: URL, parseLine: (Data) -> CodexLineParseOutcome) throws -> Decoded {
-        var records: [CodexUsageRecord] = []
+        var summary = Summary()
         var first: Date?
         var last: Date?
         var framer = CodexJSONLFramer()
@@ -130,7 +188,7 @@ actor CodexCompressedLogCache {
                 first = min(first ?? timestamp, timestamp)
                 last = max(last ?? timestamp, timestamp)
             }
-            if record.contributesUsage || record.model != nil || record.tier != nil { records.append(record) }
+            summary.accumulate(record)
         }
         let start = ProcessInfo.processInfo.systemUptime
         try ZstdDecoder.decode(fileAt: url) { chunk in
@@ -140,7 +198,7 @@ actor CodexCompressedLogCache {
         }
         let decoderSeconds = max(0, ProcessInfo.processInfo.systemUptime - start - framingSeconds)
         let result = autoreleasepool { framer.finish(parseLine: parseLine, onRecord: keep) }
-        return Decoded(records: records, firstEventAt: first, lastEventAt: last,
+        return Decoded(summary: summary, firstEventAt: first, lastEventAt: last,
                        malformedCount: result.malformedCount, decoderSeconds: decoderSeconds)
     }
 
