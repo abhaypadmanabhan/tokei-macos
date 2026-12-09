@@ -105,15 +105,16 @@ final class PopoverHeaderTests: XCTestCase {
                     }
                     if cost == nil {
                         precondition(caption == "today")
+                        if tokens == 999_900_000 {
+                            precondition(amount == "1.0B new tokens")
+                        }
                     } else {
                         precondition(caption == "on your plans today", "priced burn keeps its plan context")
                     }
                     print("MEASURE \(amount) \(caption): \(measured) <= \(available)")
                 }
             }
-            let long = BurnDay(day: now, valueUSD: nil, tokens: 999_900_000,
-                goal: BurnGoal(unit: .tokens, target: 100), progress: 0.5)
-            precondition(width(BurnCopy.todayAmount(long), BurnCopy.todayOnPlans) > available,
+            precondition(width("1000M new tokens", BurnCopy.todayOnPlans) > available,
                 "The old long caption must reproduce the clipped header")
             print("PASS measured no-cost and cost headers at 212pt")
         }
