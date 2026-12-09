@@ -48,7 +48,7 @@ final class CursorCLILimitsTests: XCTestCase {
             let snapshot = try await provider.fetchSnapshot()
             XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
             XCTAssertTrue(snapshot.quotaWindows.isEmpty)
-            XCTAssertFalse(snapshot.warnings.isEmpty)
+            XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count, 1)
         }
     }
 
@@ -62,7 +62,7 @@ final class CursorCLILimitsTests: XCTestCase {
     }
 }
 
-private final class CursorLimitsFixtureProtocol: URLProtocol {
+final class CursorLimitsFixtureProtocol: URLProtocol {
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
