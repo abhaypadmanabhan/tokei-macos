@@ -19,8 +19,12 @@ find "$APP/Contents" -type f -print0 >"$FILES" || fail 'cannot enumerate nested 
 ITEMS=("$APP")
 while IFS= read -r -d '' ITEM; do
   [ -r "$ITEM" ] || fail "cannot read nested file: ${ITEM#"$APP/"}"
-  TYPE="$(file -b "$ITEM")" || fail "cannot identify code: ${ITEM#"$APP/"}"
-  case "$TYPE" in *Mach-O*) ITEMS+=("$ITEM") ;; esac
+  MAGIC_BYTES="$(od -An -tx1 -N4 "$ITEM")" || fail "cannot identify code: ${ITEM#"$APP/"}"
+  # Match bytes directly: file(1)'s wording and magic database are not reliable.
+  # A shared magic (for example Java's cafebabe) must reach codesign and fail.
+  case "${MAGIC_BYTES//[[:space:]]/}" in
+    feedfacf|cffaedfe|feedface|cefaedfe|cafebabe|bebafeca) ITEMS+=("$ITEM") ;;
+  esac
 done <"$FILES"
 
 for ITEM in "${ITEMS[@]}"; do

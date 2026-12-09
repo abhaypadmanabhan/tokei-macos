@@ -14,7 +14,7 @@ trap '
   if [ -n "${CLI:-}" ] && [ -f "$CLI" ]; then
     chmod u+r "$CLI"
   fi
-  rm -rf "${SCRATCH:?}"
+  rm -r "${SCRATCH:?}"
 ' EXIT
 # The version gate needs a Git worktree. Supply disposable metadata so the
 # same test reaches signing checks in prove-red's metadata-free source archive.
@@ -136,6 +136,32 @@ run_case 'unsigned nested code fails closed' 1 'cannot read entitlements: Conten
 sign "$APP/Contents/Helpers/loose.dylib"
 sign "$APP"
 run_case 'all nested items clean after re-signing' 0 'PASS no get-task-allow' bash "$CHECK" "$APP"
+
+# Use a real fat Mach-O with a real debug signature. An empty file(1) magic
+# database makes file -b report "data" even for this signed executable.
+# Detection must not depend on the caller's file(1) database or its wording.
+FAT="$APP/Contents/Helpers/universal.bin"
+/usr/bin/lipo -create "$SCRATCH/main" -output "$FAT"
+sign --entitlements "$SCRATCH/debug.plist" "$FAT"
+sign "$APP"
+run_case 'file misclassifies the signed fat fixture without its magic database' 0 \
+  'data' env MAGIC=/dev/null file -b "$FAT"
+run_case 'fat debug helper is detected without a file magic database' 1 \
+  'get-task-allow: Contents/Helpers/universal.bin' env MAGIC=/dev/null bash "$CHECK" "$APP"
+sign "$FAT"
+sign "$APP"
+run_case 'clean fat helper passes without a file magic database' 0 \
+  'PASS no get-task-allow' env MAGIC=/dev/null bash "$CHECK" "$APP"
+
+# Java class files share the fat Mach-O magic. A possible match must reach
+# codesign and fail closed, rather than being skipped as a non-code resource.
+mkdir -p "$APP/Contents/Resources"
+printf '\xca\xfe\xba\xbe\x00\x00\x00\x34' >"$APP/Contents/Resources/Fixture.class"
+sign "$APP"
+run_case 'Java magic false match fails closed' 1 \
+  'cannot read entitlements: Contents/Resources/Fixture.class' bash "$CHECK" "$APP"
+rm "$APP/Contents/Resources/Fixture.class"
+sign "$APP"
 
 sign_all --options runtime
 sign --options runtime --entitlements "$SCRATCH/debug.plist" "$HELPER_APP"
