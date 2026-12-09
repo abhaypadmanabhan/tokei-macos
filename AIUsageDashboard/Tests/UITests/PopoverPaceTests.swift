@@ -107,7 +107,8 @@ final class PopoverPaceTests: XCTestCase {
             "UI/Components/PadzyTheme.swift", "UI/Components/AgentTint.swift",
             "UI/Components/ProviderMetadata.swift", "UI/Components/ProviderIcon.swift",
             "UI/Components/SavedAgeCopy.swift", "UI/Components/PaceCopy.swift",
-            "UI/Components/PaceViews.swift", "App/DemoFixture.swift"
+            "UI/Components/PaceViews.swift", "UI/Components/ProviderVisibility.swift",
+            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift"
         ]
         let production = try files.map(source).joined(separator: "\n")
         let bar = try declaration("private struct MenuQuotaBar", in: menu)
@@ -117,7 +118,8 @@ final class PopoverPaceTests: XCTestCase {
             let viewModel: DashboardViewModel
             let snapshot: ProviderSnapshot
             let reduceMotion = true
-            let isStale = false
+            var freshness: PopoverFreshness { PopoverFreshness(viewModel: viewModel, now: Date(),
+                lowPower: false, refreshingAfterUpdate: false, completedAt: nil) }
             let paceBaselines = DemoFixture.paceBaselines
             var body: some View { quotaRow(snapshot) }
             func marks() -> [PaceMark] { findMarks(quotaRow(snapshot)) }

@@ -16,7 +16,8 @@ extension PopoverHeaderTests {
         // than a duplicated font policy or the presence of a particular modifier.
         let hero = try XCTUnwrap(menu.components(separatedBy: "    private var hero: some View {").dropFirst().first?
             .components(separatedBy: "    // MARK: Summary").first)
-        let helpers = try ["UI/Components/PadzyTheme.swift", "UI/Components/SavedAgeCopy.swift"].map {
+        let helpers = try ["UI/Components/PadzyTheme.swift", "UI/Components/SavedAgeCopy.swift",
+                           "UI/Components/ProviderVisibility.swift", "UI/MenuBar/PopoverFreshness.swift"].map {
             try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8)
         }.joined(separator: "\n")
         let program = helpers + "\n" + Self.heroSizingProbe
@@ -51,6 +52,14 @@ extension PopoverHeaderTests {
             let clock = Date(timeIntervalSince1970: 1_793_178_000)
             let dataAt: Date
             let refreshFeedback: PopoverRefreshFeedback
+            var freshness: PopoverFreshness {
+                let now = clock
+                let model = DashboardViewModel(now: { now })
+                model.lastSyncedAt = dataAt
+                model.isLoading = viewModel.isLoading
+                return PopoverFreshness(viewModel: model, now: now, lowPower: false,
+                    refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt)
+            }
             var numberInk: Color { PadzyTheme.ink }
             var body: some View { hero }
             private var hero: some View {
@@ -77,6 +86,13 @@ extension PopoverHeaderTests {
                     }
                     let view = HeroProbe(viewModel: .init(isLoading: state == "updating"),
                         dataAt: now.addingTimeInterval(state == "stale" ? -720 : 0), refreshFeedback: feedback)
+                    let expectedLine: String? = switch state {
+                    case "updating": "Updating…"
+                    case "completed": "Updated just now"
+                    case "stale": "Updated 12 min ago"
+                    default: nil
+                    }
+                    precondition(view.freshness.line == expectedLine, "Age line must change with the rendered state")
                     host.rootView = AnyView(view.frame(width: 300, height: 90).background(PadzyTheme.menuPanel))
                     host.layoutSubtreeIfNeeded()
                     let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!

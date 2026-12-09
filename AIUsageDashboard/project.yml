@@ -117,6 +117,7 @@ targets:
       - path: AIUsageDashboardApp/UI/Components/PaceCopy.swift
       # Same for the "Saved 8 days ago · updating…" words shown before the first live sync.
       - path: AIUsageDashboardApp/UI/Components/SavedAgeCopy.swift
+      - path: AIUsageDashboardApp/UI/MenuBar/PopoverFreshness.swift
       # Alert thresholds: the editor must write the exact §4 key and value.
       - path: AIUsageDashboardApp/UI/Settings/AlertSettings.swift
       # Claude extra-usage words ("$21.52 of $50.00 · off, out of credits").

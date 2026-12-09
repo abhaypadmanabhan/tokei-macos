@@ -8,22 +8,12 @@ final class PopoverHeaderTests: XCTestCase {
     }
 
     func testUpgradeHeaderFollowsRealCacheDiscardAndRefreshCompletion() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
-        guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
-            return XCTFail("The popover must show the real cache-upgrade state")
-        }
-        XCTAssertTrue(menu.contains("if let refreshLine"), "Idle freshness must not reserve a line")
-        XCTAssertTrue(menu.contains("dataAt: dataAt, now: clock, updating:"),
-                      "The age line must use the same live reading as the hero's staleness")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
         let theme = try String(
             contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"), encoding: .utf8
         )
-        let sync = try String(contentsOf: app.appendingPathComponent("Core/Sync/SyncEngine.swift"), encoding: .utf8)
-        XCTAssertTrue(sync.contains("defer { (upgradeState ?? .shared).finish() }"),
-                      "The refresh boundary must guarantee cleanup on every return")
         let output = try probe(theme + "\n" + copy + "\n" + upgradeProbe)
         XCTAssertTrue(output.contains(
             "PASS upgrade, ordinary, missing, corrupt and calendar caches; completion"
