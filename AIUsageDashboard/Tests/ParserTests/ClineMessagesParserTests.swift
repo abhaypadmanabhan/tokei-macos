@@ -171,6 +171,22 @@ final class ClineMessagesParserTests: XCTestCase {
         )
     }
 
+    func testLargeConfiguredLimitsStillReadSmallSessions() async throws {
+        let sessionID = "1783325327533_large_limit"
+        let url = tempDirectory.appendingPathComponent("\(sessionID).messages.json")
+        try ClineFixtures.twoAssistantMessages(sessionID: sessionID).write(to: url, atomically: true, encoding: .utf8)
+        let source = makeSource(url: url, sessionID: sessionID)
+
+        for limit in [UInt64(Int.max), UInt64.max] {
+            let usage = await makeParser(maxFileSizeBytes: limit).parse(logSources: [source])
+
+            XCTAssertEqual(usage.lifetime.allTokensIncludingCacheReads, 525, "limit: \(limit)")
+            XCTAssertEqual(usage.lifetime.totalTokens, 475, "limit: \(limit)")
+            XCTAssertEqual(usage.lifetime.cacheReadTokens, 50, "limit: \(limit)")
+            XCTAssertTrue(usage.warnings.isEmpty, "limit: \(limit)")
+        }
+    }
+
     func testSymlinkedOversizedFileIsSkippedWithWarning() async throws {
         let sessionID = "1783325327533_symlink"
         let targetSessionID = "1783325327533_target"
@@ -186,6 +202,7 @@ final class ClineMessagesParserTests: XCTestCase {
         let usage = await makeParser(maxFileSizeBytes: 10).parse(logSources: [source])
 
         XCTAssertEqual(usage.lifetime.totalTokens, 0)
-        XCTAssertEqual(usage.warnings.count, 1)
+        let expectedWarning = "\(symlinkURL.lastPathComponent): file exceeds maximum 10 bytes; skipped"
+        XCTAssertEqual(usage.warnings.map(\.message), [expectedWarning])
     }
 }

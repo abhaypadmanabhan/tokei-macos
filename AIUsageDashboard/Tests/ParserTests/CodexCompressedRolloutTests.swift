@@ -276,3 +276,59 @@ final class CodexCompressedRolloutTests: XCTestCase {
         XCTAssertEqual(actualInode, expectedInode)
     }
 }
+
+extension CodexCompressedRolloutTests {
+    func testSharedCacheReleasesDecodedRecordArraysAfterFolding() async throws {
+        let url = try write("compact-memory.jsonl.zst", fixture())
+        let first = parser()
+        let expected = await first.parse(logSources: [source(url)])
+        XCTAssertEqual(expected.lifetime.totalTokens, 150)
+        // Inspect the retained actor storage, after its read completed. A fresh parser
+        // must still reuse the compressed decode without keeping the decoded structs alive.
+        func recordCount(in value: Any) -> Int {
+            if let records = value as? [CodexUsageRecord] { return records.count }
+            return Mirror(reflecting: value).children.reduce(0) { $0 + recordCount(in: $1.value) }
+        }
+        XCTAssertEqual(recordCount(in: CodexCompressedLogCache.shared), 0,
+                       "Only compact encoded usage may survive the per-file fold.")
+        let second = parser()
+        let actual = await second.parse(logSources: [source(url)])
+        XCTAssertEqual(actual.lifetime.totalTokens, expected.lifetime.totalTokens)
+        XCTAssertEqual(actual.dailyTotals, expected.dailyTotals)
+        let reads = await second.fileReadCountForTesting()
+        XCTAssertEqual(reads, 0)
+    }
+}
+
+extension CodexCompressedRolloutTests {
+    func testSharedCacheRetainsAggregatesInsteadOfEncodedRecordArrays() async throws {
+        let url = try write("aggregate-memory.jsonl.zst", fixture())
+        _ = await parser().parse(logSources: [source(url)])
+        func encodedRecords(in value: Any) -> Int {
+            if let data = value as? Data {
+                return (try? PropertyListDecoder().decode([CodexUsageRecord].self, from: data))?.count ?? 0
+            }
+            return Mirror(reflecting: value).children.reduce(0) { $0 + encodedRecords(in: $1.value) }
+        }
+        XCTAssertEqual(encodedRecords(in: CodexCompressedLogCache.shared), 0,
+                       "Retain per-file aggregates, not a serialized copy of every decoded record.")
+    }
+}
+
+extension CodexCompressedRolloutTests {
+    func testSharedAggregateCacheRetainsBoundedRawSizeForRehydration() async throws {
+        let url = try write("bounded-aggregate.jsonl.zst", fixture())
+        _ = await parser().parse(logSources: [source(url)])
+        func retainedSizes(in value: Any) -> [Int] {
+            if value is Data { return [] }
+            let children = Array(Mirror(reflecting: value).children)
+            if let size = children.first(where: { $0.label == "rawSize" })?.value as? Int {
+                return [size]
+            }
+            return children.flatMap { retainedSizes(in: $0.value) }
+        }
+        let sizes = retainedSizes(in: CodexCompressedLogCache.shared)
+        XCTAssertFalse(sizes.isEmpty, "Every compressed aggregate must carry its bounded raw size.")
+        XCTAssertTrue(sizes.allSatisfy { (1...(64 * 1024 * 1024)).contains($0) })
+    }
+}

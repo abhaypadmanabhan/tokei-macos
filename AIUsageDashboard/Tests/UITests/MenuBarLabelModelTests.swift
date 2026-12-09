@@ -55,6 +55,34 @@ final class MenuBarLabelModelTests: XCTestCase {
         XCTAssertEqual(model.todayTotal, 1_500_000)
     }
 
+    func testStatusSentenceNamesTheProviderWindowAndKeepsAccountPrivate() {
+        let reading = AccountPressureReading(
+            providerID: .claudeCode, providerName: "Claude Code", accountID: "private-account-id",
+            accountLabel: "private@example.invalid", usedPercent: 71.4, window: .weekly,
+            windowLabel: nil, resetAt: nil
+        )
+        XCTAssertEqual(MenuBarLabelModel.spokenLabel(for: reading), "Tokei, 71% of Claude Code weekly window used")
+        XCTAssertEqual(MenuBarLabelModel.spokenLabel(for: nil), "Tokei, no live quota reading yet")
+    }
+
+    func testStatusSentenceIgnoresLocalTokensAndDisplayMode() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.string(forKey: MenuBarDisplayMode.storageKey)
+        defer { defaults.set(saved, forKey: MenuBarDisplayMode.storageKey) }
+        let viewModel = DashboardViewModel()
+        let model = MenuBarLabelModel(viewModel: viewModel)
+        for mode in MenuBarDisplayMode.allCases {
+            defaults.set(mode.rawValue, forKey: MenuBarDisplayMode.storageKey)
+            viewModel.snapshots = [ProviderSnapshot(
+                providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                todayUsage: TokenUsage(inputTokens: 1_234_567, outputTokens: 456, confidence: .exact),
+                weekUsage: .unavailable
+            )]
+            model.refresh()
+            XCTAssertEqual(model.spokenLabel, "Tokei, no live quota reading yet")
+        }
+    }
+
     func testLoadingFlagDrivesTheSpinner() {
         let viewModel = DashboardViewModel()
         let model = MenuBarLabelModel(viewModel: viewModel)

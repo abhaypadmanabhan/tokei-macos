@@ -107,6 +107,19 @@ only plan percentages, reset times, and the time of the reading. A project or ma
 status line that takes precedence over user settings can prevent updates in that session.
 **Turn off** restores your previous user-level command.
 
+## Credential privacy
+
+If you paste an optional GitHub billing token or OpenCode Go key into Settings,
+Tokei saves it in its own macOS Keychain. Release builds protect those values so
+they can be read only while this Mac is unlocked and do not migrate to another
+device. GitHub billing tokens go to GitHub's billing API. OpenCode Go keys go
+to OpenCode's usage API. You can remove either sign-in in Settings.
+
+Opt-in quota readers that use another tool’s sign-in keep the credential in
+memory for the request and send it to that provider's endpoint. Claude plan
+usage comes from Claude Code's status line. The
+[credential policy](docs/10-credential-policy.md) documents each connection.
+
 ## Enable Gemini (optional)
 
 Gemini quota tracking is powered by the official [Google Gemini CLI](https://github.com/google-gemini/gemini-cli). Tokei reads the OAuth credentials that the CLI writes to `~/.gemini/oauth_creds.json`; it never writes that file or stores tokens anywhere else.

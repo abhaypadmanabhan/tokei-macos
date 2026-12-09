@@ -11,27 +11,34 @@ import AppKit
 /// The single product `accent` is reserved for active/selected/progress/primary
 /// state. Per-agent identity colour is DATA, not chrome — see `AgentTint`.
 public struct PadzyTheme {
-    // Ground ramp (darkest → elevated).
-    public static let ground = Color(hex: "0B0B0D")     // page behind the window
-    public static let window = Color(hex: "0F0F12")     // window frame + content cells
-    public static let surface = Color(hex: "0F0F12")    // cells/cards (was 1D1D22 pre-WP-5)
-    public static let panel = Color(hex: "131316")      // elevated: drawers, popovers
-    public static let statusBar = Color(hex: "0C0C0E")  // persistent bottom status bar
-    public static let menuPanel = Color(hex: "141418")  // menu-bar popover panel
-    public static let hairline = Color(hex: "1C1C21")   // 1px structural divider / cell border
-    public static let border2 = Color(hex: "26262C")    // stronger border: inputs, drawer edge
-    public static let scrim = Color(hex: "0B0B0D").opacity(0.6) // overlay behind drawers
+    // Paired neutral palettes. Screens that are intentionally dark keep their existing
+    // values; consumers in Aqua receive a matching light ground and readable ink.
+    public static let ground = Color(light: "F3F3F6", dark: "0B0B0D")
+    public static let window = Color(light: "F7F7FA", dark: "0F0F12")
+    public static let surface = Color(light: "F7F7FA", dark: "0F0F12")
+    public static let panel = Color(light: "F0F0F5", dark: "131316")
+    public static let statusBar = Color(light: "EDEDF2", dark: "0C0C0E")
+    public static let menuPanel = Color(light: "F3F3F6", dark: "141418")
+    public static let hairline = Color(light: "DDDDE5", dark: "1C1C21")
+    public static let border2 = Color(light: "D4D4DD", dark: "26262C")
+    public static let scrim = Color(hex: "0B0B0D").opacity(0.6)
 
-    // Ink ramp — primary → faintest. `muted` is kept as an alias of `ink4` so the
-    // large existing body of call sites keeps compiling unchanged.
-    public static let ink = Color(hex: "ECECF1")        // ink1 · primary
-    public static let ink2 = Color(hex: "C4C4CC")       // secondary text
-    public static let ink3 = Color(hex: "9A9AA4")       // tertiary / captions
-    public static let ink4 = Color(hex: "6E6E78")       // quaternary
-    public static let ink5 = Color(hex: "54545C")       // faintest · kickers / axis labels
-    public static let muted = Color(hex: "6E6E78")      // == ink4 (back-compat)
+    // Every neutral ink, including inactive captions and placeholders, clears 4.5:1
+    // on every neutral surface. ThemeContrastTests measures both appearances.
+    public static let ink = Color(light: "202027", dark: "ECECF1")
+    public static let ink2 = Color(light: "45454F", dark: "C4C4CC")
+    public static let ink3 = Color(light: "50505A", dark: "9A9AA4")
+    public static let staleInk = ink3
+    public static let ink4 = Color(light: "54545C", dark: "90909A")
+    public static let ink5 = Color(light: "54545C", dark: "8D8D97")
+    public static let muted = ink4
 
     public static let accent = Color(hex: "FF3B70")
+    public static let accentPressed = Color(hex: "FF608B")
+    public static let onAccent = Color(hex: "202027")
+
+    /// Cursor data series; separate from original provider artwork and action tint.
+    public static let cursorSeries = Color(hex: "61B8C4")
 
     // Semantic status hues (data/state signals — never chrome accent).
     public static let good = Color(hex: "6BBF8A")       // headroom / live / positive
@@ -123,6 +130,13 @@ public enum PadzyChartPalette {
 }
 
 extension Color {
+    public init(light: String, dark: String) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(Color(hex: isDark ? dark : light))
+        })
+    }
+
     public init(hex: String) {
         let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var int: UInt64 = 0

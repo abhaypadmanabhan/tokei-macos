@@ -21,7 +21,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider {
     /// read only `~/.claude` and present that one account's numbers as the whole picture.
     public init(
         fileManager: FileManager = .default,
-        parser: ClaudeJSONLParser = .init(),
+        parser: ClaudeJSONLParser = .init(cacheURL: ClaudeJSONLParser.defaultCacheURL),
         accounts: [ClaudeAccount],
         discoveryHome: URL? = nil,
         registeredDirectories: [URL] = [],
@@ -45,7 +45,7 @@ public actor ClaudeCodeProvider: UsageProvider, LocalLogProvider {
     /// Single-directory entry point for a caller with an explicit log root.
     public init(
         fileManager: FileManager = .default,
-        parser: ClaudeJSONLParser = .init(),
+        parser: ClaudeJSONLParser = .init(cacheURL: ClaudeJSONLParser.defaultCacheURL),
         claudeDirectoryURL: URL? = nil
     ) {
         let home = fileManager.homeDirectoryForCurrentUser

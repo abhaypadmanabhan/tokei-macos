@@ -1,6 +1,6 @@
 name: AIUsageDashboard
 options:
-  bundleIdPrefix: ai.AIUsageDashboard
+  bundleIdPrefix: ai.padzy.tokei
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
@@ -13,8 +13,8 @@ packages:
     majorVersion: 2.6.0
 settings:
   base:
-    MARKETING_VERSION: "0.14.0"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "0.15.0"
+    CURRENT_PROJECT_VERSION: "15"
     DEVELOPMENT_TEAM: ""
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.9"
@@ -32,7 +32,7 @@ targets:
       - sdk: UserNotifications.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ai.AIUsageDashboard.Core
+        PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei.core
         SWIFT_STRICT_CONCURRENCY: complete
         CODE_SIGN_IDENTITY: "-"
       configs:
@@ -46,6 +46,7 @@ targets:
           # the runtime flag even while this said NO, because the app's embed
           # phase re-signs it with the app's options — stating it here makes the
           # invariant explicit instead of a side effect of embedding.
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) $(TOKEI_KEYCHAIN_FLAGS)
           ENABLE_HARDENED_RUNTIME: YES
     scheme:
       testTargets:
@@ -57,6 +58,7 @@ targets:
       - path: AIUsageDashboardApp
         excludes:
           - Core
+          - Tokei.entitlements
       - path: ../THIRD_PARTY_NOTICES.md
         buildPhase: resources
     dependencies:
@@ -89,6 +91,8 @@ targets:
           CODE_SIGN_IDENTITY: "Developer ID Application: Abhay Padmanabhan (A47GG9FV27)"
           CODE_SIGN_STYLE: Manual
           DEVELOPMENT_TEAM: A47GG9FV27
+          CODE_SIGN_ENTITLEMENTS: AIUsageDashboardApp/Tokei.entitlements
+          PROVISIONING_PROFILE_SPECIFIER: Tokei Developer ID
           ENABLE_HARDENED_RUNTIME: YES
     scheme: {}
   AIUsageDashboardCoreTests:

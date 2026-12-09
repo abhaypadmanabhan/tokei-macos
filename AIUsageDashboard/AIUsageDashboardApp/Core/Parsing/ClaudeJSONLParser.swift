@@ -23,14 +23,27 @@ public actor ClaudeJSONLParser {
     /// The key is the file path; entries are invalidated when the modification date
     /// or file size changes.
     var fileCache: [String: FileCacheEntry] = [:]
-    private var fileCacheGeneration: UInt64 = 0
+    var fileCacheGeneration: UInt64 = 0
     private var allocationCache: AllocationCache?
     private(set) var lastParseStats = ParseStats()
+    let cacheURL: URL?
+    var loadedPersistentCache = false
+    var cacheDiscardedForUpgrade = false
+    private let upgradeState: ParseCacheUpgradeState?
+    var persistedGeneration: UInt64?
+    var lastPersistedAt: Date?
 
-    public init(calendar: Calendar = .current, now: @escaping () -> Date = Date.init) {
+    public init(
+        calendar: Calendar = .current,
+        now: @escaping () -> Date = Date.init,
+        cacheURL: URL? = nil,
+        upgradeState: ParseCacheUpgradeState? = nil
+    ) {
         self.calendar = calendar
         self.calendarIdentity = CalendarIdentity(calendar)
         self.now = now
+        self.cacheURL = cacheURL
+        self.upgradeState = upgradeState
     }
 
     public func parse(logSources: [LogSource]) async -> AggregateUsage {
@@ -56,6 +69,12 @@ public actor ClaudeJSONLParser {
     /// was billed, so ownership is deterministic: the lexicographically first account id.
     func parse(accountLogSources: [AccountLogSources]) async -> AccountParseResult {
         invalidateCacheIfEffectiveCalendarChanged()
+        loadPersistentCacheIfNeeded()
+        if cacheDiscardedForUpgrade {
+            cacheDiscardedForUpgrade = false
+            let state = upgradeState
+            await MainActor.run { (state ?? .shared).begin() }
+        }
         var stats = ParseStats()
         let prepared = await prepare(accountLogSources, stats: &stats)
 
@@ -65,6 +84,7 @@ public actor ClaudeJSONLParser {
         }
         if retainedFileCache.count != fileCache.count {
             fileCache = retainedFileCache
+            lastPersistedAt = nil
             didMutateFileCache()
         }
 
@@ -92,6 +112,9 @@ public actor ClaudeJSONLParser {
         })
 
         lastParseStats = stats
+        if stats.failedFiles == 0, !Task.isCancelled {
+            persistCache(generation: fileCacheGeneration, now: now())
+        }
         stats.emit(
             sources: accountLogSources.flatMap(\.logSources).count,
             cacheSize: fileCache.count,
@@ -116,6 +139,7 @@ public actor ClaudeJSONLParser {
                         warnings.append(malformedWarning(count: entry.malformedCount, url: source.url))
                     }
                 } catch {
+                    stats.failedFiles += 1
                     fileCache.removeValue(forKey: source.url.path)
                     didMutateFileCache()
                     warnings.append(ProviderWarning(
@@ -146,7 +170,7 @@ public actor ClaudeJSONLParser {
                 for (key, record) in entry.recordsByID {
                     guard var claimed = claims[key] else {
                         claims[key] = ClaimedRecord(record: record, ownerID: account.id, ambiguous: false)
-                        accumulate(into: &allocations[account.id, default: .empty], record: record)
+                        accumulate(into: &allocations[account.id, default: .empty], record: record.usageRecord)
                         continue
                     }
 
@@ -156,16 +180,16 @@ public actor ClaudeJSONLParser {
                         ambiguousKeys += 1
                         ambiguousOwnerIDs.insert(claimed.ownerID)
                     }
-                    if shouldReplace(claimed.record, with: record) {
+                    if shouldReplace(claimed.record.usageRecord, with: record.usageRecord) {
                         stats.corrections += 1
                         accumulate(
                             into: &allocations[claimed.ownerID, default: .empty],
-                            record: claimed.record,
+                            record: claimed.record.usageRecord,
                             multiplier: -1
                         )
                         accumulate(
                             into: &allocations[claimed.ownerID, default: .empty],
-                            record: record
+                            record: record.usageRecord
                         )
                         claimed.record = record
                     }
@@ -186,6 +210,7 @@ public actor ClaudeJSONLParser {
         guard CalendarIdentity(calendar) != calendarIdentity else { return }
         self.calendar = calendar
         calendarIdentity = CalendarIdentity(calendar)
+        lastPersistedAt = nil
         fileCache.removeAll(keepingCapacity: true)
         didMutateFileCache()
     }
@@ -350,6 +375,7 @@ public actor ClaudeJSONLParser {
         let effectiveIdentity = CalendarIdentity(calendar)
         guard effectiveIdentity != calendarIdentity else { return }
         calendarIdentity = effectiveIdentity
+        lastPersistedAt = nil
         fileCache.removeAll(keepingCapacity: true)
         didMutateFileCache()
     }

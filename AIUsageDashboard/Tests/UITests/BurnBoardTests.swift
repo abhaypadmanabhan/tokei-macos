@@ -19,6 +19,21 @@ final class BurnBoardTests: XCTestCase {
         )
     }
 
+    func testDebugNoCostFixtureUsesTokensInsteadOfADollarGoal() throws {
+        let defaults = UserDefaults.standard
+        let before = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiBurnNoCostTokens"] = 999_900_000
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let fixed = try XCTUnwrap(BurnDebug.fixedSnapshot(now: now))
+        XCTAssertNil(fixed.today.valueUSD)
+        XCTAssertEqual(fixed.today.goal?.unit, .tokens)
+        XCTAssertEqual(fixed.today.tokens, 999_900_000)
+        XCTAssertEqual(BurnCopy.todayAmount(fixed.today) + " " + BurnCopy.stripCaption(fixed.today),
+                       "1000M new tokens today")
+    }
+
     func testFollowsTheViewModelsBurn() {
         let viewModel = DashboardViewModel()
         let board = BurnBoard(viewModel: viewModel)

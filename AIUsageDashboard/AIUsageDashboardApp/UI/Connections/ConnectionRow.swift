@@ -212,7 +212,7 @@ struct ConnectionRow: View {
                     .labelsHidden()
                     .toggleStyle(.padzy)
                     .onChange(of: liveEnabled) {
-                        Task { await viewModel.refresh() }
+                        Task { await viewModel.refresh(afterSettingsChange: true) }
                     }
                     .accessibilityLabel("Live quota for \(displayName)")
             }

@@ -17,6 +17,7 @@ struct OverviewView: View {
     // `OverviewView` and that file touches either.
     @EnvironmentObject var viewModel: DashboardViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var addProviderFocused: Bool
 
     /// Open a provider's drill-in (wired by `DashboardView` to `openProvider`).
     var onSelectProvider: (ProviderID) -> Void = { _ in }
@@ -34,13 +35,14 @@ struct OverviewView: View {
 
     var body: some View {
         Group {
-            if let error = viewModel.errorMessage {
+            // A failed sync replaces the screen only when there is nothing saved to show.
+            if let error = viewModel.errorMessage, viewModel.snapshots.isEmpty {
                 SurfaceStateView(
                     kind: .error(headline: "Sync failed", detail: error),
                     onRetry: { Task { await viewModel.refresh() } }
                 )
-            } else if visibleProviders.isEmpty {
-                blankCanvas
+            } else if visibleProviders.isEmpty || (quotaLensIsEmpty && !hasUsageData) {
+                quotaEmptyState.padding(PadzySpace.xl)
             } else if viewModel.isLoading && viewModel.snapshots.isEmpty {
                 SurfaceStateView(kind: .loading(message: "Reading local logs"))
             } else {
@@ -69,21 +71,28 @@ struct OverviewView: View {
     }
 
     private func scrollingContent(viewportHeight: CGFloat) -> some View {
-        ScrollView {
+        let cost = metric == .cost ? viewModel.overviewCost : nil
+        return ScrollView {
             VStack(alignment: .leading, spacing: PadzySpace.xl) {
                 OverviewMetricSelector(metric: $metric)
 
-                VStack(alignment: .leading, spacing: PadzySpace.l) {
-                    hero
-                    mainChart(trendHeight: trendHeight(viewportHeight))
+                // With no quota source anywhere the empty state is the whole lens: no route
+                // card and its own empty message under it.
+                if metric == .quota && quotaLensIsEmpty {
+                    quotaEmptyState
+                } else {
+                    VStack(alignment: .leading, spacing: PadzySpace.l) {
+                        hero(cost: cost)
+                        mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                    }
+                    .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                    routeSection
                 }
-                .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
-
-                routeSection
 
                 switch metric {
                 case .usage: agentsSection(agentModels)
-                case .cost: agentsSection(costAgentModels(viewModel.overviewCost), linksToValue: true)
+                case .cost:
+                    if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
                 case .quota: EmptyView()
                 }
             }
@@ -93,9 +102,10 @@ struct OverviewView: View {
 
     // MARK: Hero
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: PadzySpace.s) {
-            Text(heroNumber)
+    private func hero(cost: CostSummary?) -> some View {
+        let number = heroNumber(cost: cost)
+        return VStack(alignment: .leading, spacing: PadzySpace.s) {
+            Text(number)
                 .font(.mono(size: 62, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(PadzyTheme.ink)
@@ -103,20 +113,14 @@ struct OverviewView: View {
                 .lineSpacing(0)
                 .minimumScaleFactor(0.4)
                 .id(metric)
-                .rollingNumber(heroNumericValue, reduceMotion: reduceMotion)
-                .accessibilityLabel("\(metric.title), \(heroNumber)")
+                .rollingNumber(heroNumericValue(cost: cost), reduceMotion: reduceMotion)
+                .accessibilityLabel("\(metric.title), \(number)")
 
-            Text(heroSubtitle)
+            Text(heroSubtitle(cost: cost))
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink4)
                 .fixedSize(horizontal: false, vertical: true)
                 .rollingNumber(Double(activeAgentCount), reduceMotion: reduceMotion)
-
-            // The tightest reading's pace and forecast, same words as its row below.
-            if metric == .quota, let pace = viewModel.tightestAccountPace {
-                PaceLine(pace: pace, resetAt: viewModel.tightestAccountPressure?.resetAt)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -144,31 +148,37 @@ struct OverviewView: View {
     // MARK: Main chart / quota bars
 
     @ViewBuilder
-    private func mainChart(trendHeight: CGFloat) -> some View {
+    private func mainChart(trendHeight: CGFloat, cost: CostSummary?) -> some View {
         switch metric {
         case .usage:
             rangedComparison
-            LineTrendChart(points: viewModel.overviewTrend, pointDetails: trendPointDetails)
+            ProviderUsageChart(days: viewModel.overviewProviderTrend, providerName: displayName)
                 .frame(height: trendHeight)
                 .transition(.opacity)
         case .cost:
-            let cost = viewModel.overviewCost
-            costComparison(cost)
-            // Whole cents, so the token chart draws dollars with the same curve and style.
-            let priced = cost.trend.compactMap { point in
-                point.usd.map { (date: point.date, tokens: Int(($0 * 100).rounded())) }
+            if let cost {
+                if let delta = cost.delta { deltaLine(delta) }
+                // Whole cents, so the token chart draws dollars with the same curve and style.
+                let priced = cost.trend.compactMap { point in
+                    point.usd.map { (date: point.date, tokens: Int(($0 * 100).rounded())) }
+                }
+                LineTrendChart(
+                    points: priced,
+                    format: { MaxxerMath.formatUSD(Double($0) / 100) },
+                    breaks: cost.trend.filter { $0.usd == nil }.map(\.date),
+                    emptyText: AnalyticsFormat.costChartEmptyText(pricedDays: priced.count)
+                )
+                .frame(height: trendHeight)
+                .transition(.opacity)
             }
-            LineTrendChart(
-                points: priced,
-                format: { MaxxerMath.formatUSD(Double($0) / 100) },
-                breaks: cost.trend.filter { $0.usd == nil }.map(\.date),
-                emptyText: AnalyticsFormat.costChartEmptyText(pricedDays: priced.count)
-            )
-            .frame(height: trendHeight)
-            .transition(.opacity)
         case .quota:
             VStack(alignment: .leading, spacing: PadzySpace.l) {
-                AgentQuotaBars(rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings)
+                AgentQuotaBars(
+                    rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
+                    onRetry: { Task { await viewModel.refresh() } },
+                    onOpenSetup: { viewModel.openSetup(for: $0) },
+                    isRetrying: viewModel.isLoading
+                )
                 if !noQuotaSourceProviders.isEmpty {
                     QuietAgentsLine(
                         lead: "No live quota source, local logs only:",
@@ -224,34 +234,6 @@ struct OverviewView: View {
         }
     }
 
-    /// The Cost lens's range total, its like-for-like change, and where pricing starts when
-    /// the range reaches further back than the per-model data.
-    private func costComparison(_ cost: CostSummary) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(cost.rangeUSD.map { MaxxerMath.formatUSD($0) } ?? "—")
-                .font(.mono(size: 15, weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
-            Text(AnalyticsFormat.rangePhrase(viewModel.range))
-                .font(.sans(size: 15))
-                .foregroundColor(PadzyTheme.ink4)
-            if let delta = cost.delta {
-                deltaLine(delta)
-            }
-            if cost.rangeStartsBeforePricing, let from = cost.pricedFrom {
-                Text(AnalyticsFormat.pricedFrom(from))
-                    .font(.sans(size: 15))
-                    .foregroundColor(PadzyTheme.ink5)
-            }
-            if cost.unpricedDays > 0 {
-                Text("\(cost.unpricedDays) day\(cost.unpricedDays == 1 ? "" : "s") without price data")
-                    .font(.sans(size: 15))
-                    .foregroundColor(PadzyTheme.ink5)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     /// D12: the ranged delta sits beside the ranged total it was computed from.
     @ViewBuilder
     private var rangedComparison: some View {
@@ -290,5 +272,30 @@ struct OverviewView: View {
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: Quota empty state
+
+extension OverviewView {
+    /// No visible provider has a live quota source: one empty state and one action, no
+    /// "—" hero and no bars (issue #96).
+    var quotaEmptyState: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.m) {
+            Text("No provider reports quota yet")
+                .font(.sans(size: 18, weight: .semibold))
+                .foregroundColor(PadzyTheme.ink)
+            Text("Tokei counts tokens from local logs. Add a provider with a live quota source "
+                 + "to see how much is left.")
+                .font(.sans(size: 15))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Add a provider", action: onAddAgent)
+                .buttonStyle(PrimaryButton(isFocused: addProviderFocused))
+                .focused($addProviderFocused)
+                .padding(.top, PadzySpace.xs)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, PadzySpace.l)
     }
 }

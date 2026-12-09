@@ -62,6 +62,7 @@ public actor CursorProvider: UsageProvider {
         // Offline baseline: the state DB carries only accepted code-line counts, never
         // token counts. These stay as the fallback if the online path is off or fails.
         var quotaWindows: [QuotaWindow] = []
+        var quotaState = QuotaFetchState(status: .disabled)
         var todayUsage: TokenUsage = .unavailable
         var weekUsage: TokenUsage = .unavailable
         var monthUsage: TokenUsage?
@@ -74,6 +75,7 @@ public actor CursorProvider: UsageProvider {
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
             switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
+                quotaState = QuotaFetchState(status: .eligible)
                 // Real token usage supersedes the offline code-line stats.
                 todayUsage = online.today
                 weekUsage = online.week
@@ -100,13 +102,15 @@ public actor CursorProvider: UsageProvider {
                     level: .warning
                 ))
             case .missingSession:
+                quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
                     message: "Cursor online usage is enabled but no Cursor session could be read.",
                     level: .warning
                 ))
-            case .failure(let message):
+            case .failure(let failure):
+                quotaState = failure
                 warnings.append(ProviderWarning(
-                    message: "Cursor online usage request failed: \(message). Falling back to offline data.",
+                    message: "Could not read Cursor online usage. Falling back to offline data.",
                     level: .warning
                 ))
             }
@@ -115,6 +119,7 @@ public actor CursorProvider: UsageProvider {
         let cliLimits = await fetchCLILimits()
         if let cliLimits {
             quotaWindows = cliLimits.windows
+            quotaState = cliLimits.state
             warnings += cliLimits.warnings
         }
 
@@ -132,25 +137,37 @@ public actor CursorProvider: UsageProvider {
             lastSyncedAt: Date(),
             dailyTotals: dailyTotals,
             hourlyTotals: hourlyTotals,
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)],
             dailyCacheReadTotals: dailyCacheReads
         )
     }
 
-    private func fetchCLILimits() async -> (windows: [QuotaWindow], warnings: [ProviderWarning])? {
+    private struct CLILimitsFetch {
+        let windows: [QuotaWindow]
+        let warnings: [ProviderWarning]
+        let state: QuotaFetchState
+    }
+
+    private func fetchCLILimits() async -> CLILimitsFetch? {
         guard usageClient == nil, userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
         let message: String
+        let status: AccountQuotaStatus
         switch await limitsClient.fetch() {
         case .available(let windows):
-            return (windows, [])
+            return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
         case .signInRequired:
+            status = .expiredCredentials
             message = "Sign in with the Cursor CLI to see plan limits. "
                 + "Start Tokei’s executable from a terminal with CURSOR_AUTH_TOKEN or CURSOR_API_KEY set."
         case .unsupported:
+            status = .noQuotaSource
             message = "This Cursor account does not report plan limits."
         case .unavailable:
+            status = .requestFailed
             message = "Cursor could not read plan limits."
         }
-        return ([], [.init(message: message, level: .warning)])
+        return CLILimitsFetch(windows: [], warnings: [.init(message: message, level: .warning)],
+                              state: QuotaFetchState(status: status))
     }
 
     // MARK: - Online usage
@@ -159,7 +176,7 @@ public actor CursorProvider: UsageProvider {
         case success(OnlineUsage)
         case encryptedSession
         case missingSession
-        case failure(String)
+        case failure(QuotaFetchState)
     }
 
     private struct OnlineUsage {
@@ -231,7 +248,7 @@ public actor CursorProvider: UsageProvider {
                 summaryObservedAt: summary == nil ? nil : summaryResponse?.observedAt
             ))
         } catch {
-            return .failure(error.localizedDescription)
+            return .failure(QuotaFetchState(error: error, now: now()))
         }
     }
 

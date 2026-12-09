@@ -200,6 +200,7 @@ extension ProviderAccountUsage: Codable {
         case unreadableDirectories
         case quotaStatus
         case quotaStatusDetail
+        case quotaRetryAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -219,6 +220,7 @@ extension ProviderAccountUsage: Codable {
         unreadableDirectories = try container.decodeIfPresent([String].self, forKey: .unreadableDirectories) ?? []
         quotaStatus = try container.decodeIfPresent(AccountQuotaStatus.self, forKey: .quotaStatus) ?? .unknown
         quotaStatusDetail = try container.decodeIfPresent(String.self, forKey: .quotaStatusDetail)
+        quotaRetryAt = try container.decodeIfPresent(Date.self, forKey: .quotaRetryAt)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -239,6 +241,7 @@ extension ProviderAccountUsage: Codable {
         }
         try container.encode(quotaStatus, forKey: .quotaStatus)
         try container.encodeIfPresent(quotaStatusDetail, forKey: .quotaStatusDetail)
+        try container.encodeIfPresent(quotaRetryAt, forKey: .quotaRetryAt)
     }
 }
 
@@ -281,6 +284,7 @@ extension CostUsage: Codable {
         case amount
         case currency
         case confidence
+        case dailyAmounts
     }
 
     public init(from decoder: Decoder) throws {
@@ -288,6 +292,7 @@ extension CostUsage: Codable {
         amount = try container.decodeIfPresent(Double.self, forKey: .amount)
         currency = try container.decodeIfPresent(String.self, forKey: .currency)
         confidence = try container.decode(MetricConfidence.self, forKey: .confidence)
+        dailyAmounts = try container.decodeIfPresent([Date: Double].self, forKey: .dailyAmounts)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -295,6 +300,7 @@ extension CostUsage: Codable {
         try container.encodeIfPresent(amount, forKey: .amount)
         try container.encodeIfPresent(currency, forKey: .currency)
         try container.encode(confidence, forKey: .confidence)
+        try container.encodeSortedDates(dailyAmounts, forKey: .dailyAmounts)
     }
 }
 

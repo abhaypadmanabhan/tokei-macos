@@ -17,6 +17,7 @@ final class CursorCLILimitsTests: XCTestCase {
         let provider = CursorProvider(stateDatabaseURL: URL(fileURLWithPath: "/nonexistent"),
                                       limitsClient: client, userDefaults: defaults)
         let snapshot = try await provider.fetchSnapshot()
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
         XCTAssertEqual(snapshot.quotaWindows.map(\.label), ["Auto", "API", "Total"])
         XCTAssertEqual(snapshot.quotaWindows.map(\.used), [12.5, 43, 100])
         XCTAssertEqual(snapshot.quotaWindows.map(\.resetAt),
@@ -24,6 +25,31 @@ final class CursorCLILimitsTests: XCTestCase {
         XCTAssertEqual(snapshot.quotaWindows.map(\.observedAt), Array(repeating: now, count: 3))
         let export = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: now)
         XCTAssertEqual(export.providers.first?.windows.map(\.usedPercent), [12.5, 43, 100])
+    }
+
+    func testCLIQuotaFailuresKeepTheirAccountStatus() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CursorLimitsFixtureProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let cases: [([String: String], AccountQuotaStatus)] = [
+            ([:], .expiredCredentials),
+            (["CURSOR_AUTH_TOKEN": "unsupported"], .noQuotaSource),
+            (["CURSOR_AUTH_TOKEN": "unavailable"], .requestFailed)
+        ]
+        for (environment, expected) in cases {
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(true, forKey: "cursorNetworkUsageEnabled")
+            let client = CursorCLILimitsClient(session: session, environment: { environment })
+            let provider = CursorProvider(stateDatabaseURL: URL(fileURLWithPath: "/nonexistent"),
+                                          limitsClient: client, userDefaults: defaults)
+            let snapshot = try await provider.fetchSnapshot()
+            XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
+            XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+            XCTAssertFalse(snapshot.warnings.isEmpty)
+        }
     }
 
     func testMissingAndCustomEndpointAuthAreUnavailable() async {
@@ -51,6 +77,8 @@ private final class CursorLimitsFixtureProtocol: URLProtocol {
         switch url.path {
         case "/auth/exchange_user_api_key" where authorization == "Bearer test-key":
             responseBody = #"{"accessToken":"test-access"}"#
+        case "/aiserver.v1.DashboardService/GetCurrentPeriodUsage" where authorization == "Bearer unsupported":
+            responseBody = "{}"
         case "/aiserver.v1.DashboardService/GetCurrentPeriodUsage" where authorization == "Bearer test-access":
             XCTAssertEqual(request.value(forHTTPHeaderField: "connect-protocol-version"), "1")
             XCTAssertEqual(request.value(forHTTPHeaderField: "x-cursor-client-type"), "cli")

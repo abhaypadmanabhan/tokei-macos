@@ -173,12 +173,13 @@
 - **Compounding trap:** `claude mcp add` reports success on *registration*. It never
   connects. So the happy-looking output meant nothing. Any "add/register/configure"
   command needs a separate health check before you call it done.
-- **On accepting review-bot findings:** the rejection came from a CodeRabbit finding
-  I merged unquestioned ("validates the version matches, errors otherwise"). It was
-  wrong — MCP negotiation requires answering with a version you *do* support. The
-  code already returned its own version, so the concern never existed. Check a bot's
-  premise against the spec before implementing it; a plausible-sounding finding can
-  introduce the regression it claims to prevent.
+- **On accepting review-bot findings:** the original code echoed the requested
+  version. CodeRabbit correctly flagged that but proposed rejecting the request.
+  MCP requires offering a supported version and letting the client decide.
+  For review-bot changes to protocol, wire format, or negotiation, check the
+  premise against the spec and require a regression test before merging.
+  See the [issue #63 re-audit](reports/issue-63-pr-58-review-audit.md) and the
+  [standing review rule](../.claude/README.md#review-bot-findings).
 
 ## 2026-07-26 — notarytool crashes AFTER the upload lands
 - **Symptom:** `xcrun notarytool` died three times in one release — `Bus error: 10`

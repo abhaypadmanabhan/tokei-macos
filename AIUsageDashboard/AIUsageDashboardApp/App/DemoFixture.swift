@@ -2,6 +2,14 @@
 import Foundation
 import AIUsageDashboardCore
 
+private let demoProofStartedAt = Date()
+
+private func demoReadingTime() -> Date {
+    let now = Date()
+    let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
+    return staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor ? now.addingTimeInterval(-720) : now
+}
+
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
@@ -63,16 +71,26 @@ enum DemoFixture {
     /// shows the demo again; nothing reads the real logs and nothing writes the real files.
     @MainActor
     static func viewModel() -> DashboardViewModel {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("tokei-demo-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        let name = UserDefaults.standard.string(forKey: "TokeiDemoStore")
+            ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
+        )
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
+        let proofInterval = UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval")
         let engine = SyncEngine(
             registry: ProviderRegistry(providers: providers), store: UsageStore(directory: folder),
             quotaSeriesStore: series, agentSnapshotWriter: AgentSnapshotWriter(directory: folder),
-            watcher: FileWatcher(paths: [folder], pathsProvider: { [folder] }),
-            evaluateThresholds: { _ in }
+            watcher: FileWatcher(paths: proofInterval > 0 ? [] : [folder],
+                                 pathsProvider: { proofInterval > 0 ? [] : [folder] }),
+            evaluateThresholds: { _ in
+                if proofInterval > 0 {
+                    FileHandle.standardError.write(Data("REFRESH completed \(Date().timeIntervalSince1970)\n".utf8))
+                }
+            },
+            sleep: { try await Task.sleep(for: .seconds(proofInterval > 0 ? max(8, proofInterval) : $0)) }
         )
         return DashboardViewModel(
             syncEngine: engine, store: UsageStore(directory: folder),
@@ -85,7 +103,7 @@ enum DemoFixture {
         static let demo: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
     }
 
-    /// One demo agent, fresh at every fetch so countdowns and "today" stay right.
+    /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
         var displayName: String { id.rawValue }
@@ -93,7 +111,14 @@ enum DemoFixture {
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }
         func fetchSnapshot() async throws -> ProviderSnapshot {
-            guard let snapshot = DemoFixture.snapshots(now: Date()).first(where: { $0.providerID == id }) else {
+            if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
+                try await Task.sleep(for: .seconds(1))
+            }
+            if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
+                throw URLError(.notConnectedToInternet)
+            }
+            let now = demoReadingTime()
+            guard let snapshot = DemoFixture.snapshots(now: now).first(where: { $0.providerID == id }) else {
                 throw CocoaError(.featureUnsupported)
             }
             return snapshot
@@ -106,6 +131,9 @@ enum DemoFixture {
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's day is a little ahead; Cursor's month is nearly spent, so it is the one to avoid.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
+        let cursorPaceDuration: TimeInterval? =
+            UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
         let observed = now.addingTimeInterval(-40)
         let claude = provider(
             .claudeCode, "Claude Code", now: now, calendar: calendar, dailyScale: 21_000_000, seed: 3,
@@ -135,7 +163,7 @@ enum DemoFixture {
             .cursor, "Cursor", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
-                window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: 30 * 86_400,
+                window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
                        observed: observed, now: now, bucket: "cursor_auto", label: "Auto")
             ],
             warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]
@@ -149,7 +177,34 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        return routeVariant([claude, codex, cursor, gemini], now: now)
+        return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now), now: now)
+    }
+
+    /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
+    private static func statusVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        let variant = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
+        guard ["failing", "empty", "seed"].contains(variant) else { return snapshots }
+        let statuses: [ProviderID: AccountQuotaStatus] = [
+            .claudeCode: .expiredCredentials, .cursor: .requestFailed, .gemini: .cooldown
+        ]
+        return snapshots.map { snapshot in
+            let empty = variant == "empty"
+            let status = variant == "failing" ? statuses[snapshot.providerID] ?? .eligible : .noQuotaSource
+            let windows = empty || status != .eligible ? [] : snapshot.quotaWindows
+            let today = empty ? TokenUsage.unavailable : snapshot.todayUsage
+            return ProviderSnapshot(
+                providerID: snapshot.providerID, displayName: snapshot.displayName, authStatus: snapshot.authStatus,
+                quotaWindows: windows, todayUsage: today, weekUsage: empty ? .unavailable : snapshot.weekUsage,
+                monthUsage: empty ? nil : snapshot.monthUsage, lifetimeUsage: empty ? nil : snapshot.lifetimeUsage,
+                warnings: [], lastSyncedAt: now.addingTimeInterval(-1200),
+                dailyTotals: empty ? nil : snapshot.dailyTotals, hourlyTotals: empty ? nil : snapshot.hourlyTotals,
+                dailyModelUsage: empty ? nil : snapshot.dailyModelUsage,
+                accounts: [ProviderAccountUsage(
+                    id: "demo", label: "default", quotaWindows: windows, todayUsage: today,
+                    quotaStatus: status, quotaRetryAt: status == .cooldown ? now.addingTimeInterval(1500) : nil
+                )]
+            )
+        }
     }
 
     /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put
@@ -182,7 +237,7 @@ enum DemoFixture {
     }
 
     private static func window(
-        _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval,
+        _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval?,
         observed: Date, now: Date, bucket: String, label: String? = nil
     ) -> QuotaWindow {
         QuotaWindow(

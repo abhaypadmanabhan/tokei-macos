@@ -259,11 +259,11 @@ struct ProviderDetailView: View {
                 + "with \(Int(pace.elapsedPercent.rounded()))% of it gone"
             switch pace.state {
             case .ahead:
-                return "\(lead) — burning faster than the clock, so it runs out before the reset at this rate."
+                return "\(lead) — \(PaceCopy.phrase(pace)), so it runs out before the reset at this rate."
             case .behind:
-                return "\(lead) — room to use before the reset, a good place to route more work."
+                return "\(lead) — \(PaceCopy.phrase(pace)), room to use before the reset, a good place to route more work."
             case .onPace:
-                return "\(lead) — on pace with the clock."
+                return "\(lead) — \(PaceCopy.phrase(pace))."
             }
         }
 

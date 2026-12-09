@@ -67,10 +67,9 @@ struct RouteSuggestion: Equatable {
         return target
     }
 
-    /// - Parameter snapshots: the snapshots the plan was made from. Only read to name the
-    ///   window whose reset makes a plan urgent: a row carries its tightest window, while its
-    ///   reason can be about a different one that resets soon (Codex: weekly is tighter, the
-    ///   5-hour window is the one about to reset unused).
+    /// - Parameter snapshots: the snapshots the plan was made from. The row names its
+    ///   tightest window beside the quota; the reason separately names an earlier reset
+    ///   when another window makes the plan urgent.
     static func make(_ plan: RoutePlan, snapshots: [ProviderSnapshot] = [], now: Date) -> RouteSuggestion {
         let staleNote = plan.unknown.isEmpty ? "" : " " + staleSentence(plan.unknown.count)
         guard let first = plan.rows.first else {
@@ -105,10 +104,32 @@ struct RouteSuggestion: Equatable {
                 target: nil, others: []
             )
         }
+        // Expiry and pace reasons omit capacity. Add the one quota reading here, in
+        // remaining direction, and name its window because the next reset can be a different one.
+        let window = windowName(pick)
+        let expiringWindow = expiringWindowName(pick, in: snapshots)
+        let differentWindow = expiringWindow.map { $0 != window } ?? false
+        let quotaWindow = differentWindow ? window.lowercased() : "tightest"
+        let quota = "\(percent(pick.remainingPercent)) left in its \(quotaWindow) window."
+        let resetReason = reasonSpellingOutDuration(pick, now: now)
+        let reason = expiringWindow.map {
+            $0 == window ? resetReason : resetReason.replacingOccurrences(
+                of: "Use this plan", with: "Use its \($0.lowercased()) window"
+            )
+        } ?? resetReason
+        let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(reason)" : reason
         return RouteSuggestion(
-            state: .recommend, title: name(pick), window: expiringWindowName(pick, in: snapshots) ?? windowName(pick),
-            detail: pick.reason + staleNote,
+            state: .recommend, title: name(pick), window: window,
+            detail: detail + staleNote,
             target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line)
+        )
+    }
+
+    private static func reasonSpellingOutDuration(_ row: RoutePlan.Row, now: Date) -> String {
+        guard let reset = row.expiringAt else { return row.reason }
+        return row.reason.replacingOccurrences(
+            of: AgentSnapshot.compactDuration(reset.timeIntervalSince(now)),
+            with: PaceCopy.lead(reset.timeIntervalSince(now))
         )
     }
 

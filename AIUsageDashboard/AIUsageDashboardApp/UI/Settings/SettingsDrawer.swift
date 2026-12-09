@@ -13,6 +13,8 @@ import AIUsageDashboardCore
 struct DrawerScaffold<Content: View>: View {
     let title: String
     let onClose: () -> Void
+    /// A row id to scroll to once the drawer opens (`.id(_:)` on that row); `nil` stays on top.
+    var scrollTarget: String?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -32,13 +34,19 @@ struct DrawerScaffold<Content: View>: View {
                 VStack(spacing: 0) {
                     header
                     HairlineDivider()
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: PadzySpace.xxl) {
-                            content()
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: PadzySpace.xxl) {
+                                content()
+                            }
+                            .padding(.horizontal, PadzySpace.xl)
+                            .padding(.vertical, 22)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .padding(.horizontal, PadzySpace.xl)
-                        .padding(.vertical, 22)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .task(id: scrollTarget) {
+                            guard let scrollTarget else { return }
+                            proxy.scrollTo(scrollTarget, anchor: .top)
+                        }
                     }
                 }
                 .frame(width: min(380, geo.size.width * 0.92))
@@ -105,19 +113,25 @@ struct SettingsDrawer: View {
     }
 
     // Bundle version can't change at runtime — compute once.
-    private static let appVersion: String =
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+    private static let appVersion = AppVersion.display(in: Bundle.main.infoDictionary)
 
     var body: some View {
-        DrawerScaffold(title: "Settings", onClose: onClose) {
+        DrawerScaffold(
+            title: "Settings", onClose: onClose,
+            scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
+        ) {
             AgentConnectSection()
             planCostSection
             LiveQuotaSettingsSection(
                 providers: quotaProviders,
                 displayName: displayName,
                 signInProblem: signInProblem,
+                focused: viewModel.settingsFocus,
+                accountID: viewModel.settingsAccountID,
+                snapshot: { viewModel.snapshot(for: $0) },
+                onRetry: { Task { await viewModel.refresh() } },
                 claudeSyncedAt: viewModel.snapshot(for: .claudeCode)?.lastSyncedAt,
-                onChange: { Task { await viewModel.refresh() } }
+                onChange: { Task { await viewModel.refresh(afterSettingsChange: true) } }
             )
             QuotaAlertsSection(
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },
@@ -210,10 +224,9 @@ struct SettingsDrawer: View {
                     menuBarModeRaw = mode.rawValue
                 } label: {
                     Text(mode.title)
-                        .font(.mono(size: 13.5))
+                        .font(.sans(size: 13))
                         .foregroundColor(isSelected ? PadzyTheme.ink : PadzyTheme.ink4)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 7)
                         .padding(.horizontal, 4)
@@ -225,6 +238,8 @@ struct SettingsDrawer: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(mode.accessibilityTitle)
+                .accessibilityValue(isSelected ? "selected" : "not selected")
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
 
                 if index < MenuBarDisplayMode.allCases.count - 1 {
@@ -246,14 +261,16 @@ struct SettingsDrawer: View {
         VStack(alignment: .leading, spacing: 0) {
             HairlineDivider()
             VStack(alignment: .leading, spacing: PadzySpace.m) {
-                HStack(spacing: 12) {
-                    Text("Version")
-                        .font(.sans(size: 13))
-                        .foregroundColor(PadzyTheme.ink2)
-                    Spacer(minLength: 8)
-                    Text(Self.appVersion)
-                        .font(.mono(size: 12))
-                        .foregroundColor(PadzyTheme.ink3)
+                if let version = Self.appVersion {
+                    HStack(spacing: 12) {
+                        Text("Version")
+                            .font(.sans(size: 13))
+                            .foregroundColor(PadzyTheme.ink2)
+                        Spacer(minLength: 8)
+                        Text(version)
+                            .font(.mono(size: 12))
+                            .foregroundColor(PadzyTheme.ink3)
+                    }
                 }
 
                 HStack(spacing: 12) {
@@ -331,7 +348,8 @@ private struct PlanCostDrawerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                ProviderBrandMark.tinted(providerID, size: 22)
+                ProviderIcon(provider: providerID, size: 16)
+                    .accessibilityHidden(true)
 
                 Text(displayName)
                     .font(.sans(size: 13))
@@ -409,7 +427,8 @@ private struct PlanCostDrawerRow: View {
             }
         } label: {
             // A pull-down beside the field, symbol only, so the agent's name keeps the room.
-            Image(systemName: "list.bullet")
+            Label("\(displayName) plan presets", systemImage: "list.bullet")
+                .labelStyle(.iconOnly)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundColor(PadzyTheme.ink3)
         }

@@ -14,7 +14,13 @@ public final class DashboardViewModel: ObservableObject {
     }
     /// When true the dashboard's right pane shows the in-app Settings surface instead
     /// of the selected provider's usage. Shared so the menu-bar entry can drive it too.
-    @Published public var showingSettings = false
+    @Published public var showingSettings = false {
+        didSet { if !showingSettings { settingsFocus = nil } }
+    }
+    /// The provider whose setup rows Settings scrolls to when it opens ("Sign in again" ›
+    /// Open setup); cleared once shown.
+    @Published public var settingsFocus: ProviderID?
+    @Published public private(set) var settingsAccountID: String?
     @Published public var range: UsageRange = .sevenDay
     /// True while `snapshots` are the ones an earlier run saved and no live sync has landed
     /// yet. Surfaces say so ("Saved 8 days ago · updating…") instead of passing them off as
@@ -40,6 +46,8 @@ public final class DashboardViewModel: ObservableObject {
     let burnPricing: @Sendable () -> PricingEngine
     let notifyBurn: @Sendable (BurnSnapshot, Calendar) async -> Void
     var burnTask: Task<Void, Never>?
+    /// A settings change arrived during a sync; `refresh` runs once more when it ends.
+    private var refreshQueued = false
     var burnGeneration = 0
 
     public init(
@@ -71,11 +79,30 @@ public final class DashboardViewModel: ObservableObject {
         burnTask?.cancel()
     }
 
-    public func refresh() async {
+    /// Opens Settings at one provider's live-quota and sign-in rows.
+    public func openSetup(for providerID: ProviderID) {
+        settingsFocus = providerID
+        settingsAccountID = snapshot(for: providerID)?.accounts?.first {
+            $0.quotaStatus == .expiredCredentials
+        }?.id
+        showingSettings = true
+    }
+
+    /// One sync at a time: a second Retry click while one runs does not start another. A
+    /// settings change (`afterSettingsChange`) is different: the running sync may have read
+    /// the old setting (a live-quota switch just turned off), so one more sync follows it.
+    public func refresh(afterSettingsChange: Bool = false) async {
+        guard !isLoading else {
+            if afterSettingsChange { refreshQueued = true }
+            return
+        }
         isLoading = true
         errorMessage = nil
-        let live = await syncEngine.refreshFromUser()
-        await applyLive(live)
+        repeat {
+            refreshQueued = false
+            let live = await syncEngine.refreshFromUser()
+            await applyLive(live)
+        } while refreshQueued
         isLoading = false
     }
 
@@ -92,7 +119,7 @@ public final class DashboardViewModel: ObservableObject {
         snapshots = SharedQuotaPool.deduplicated(saved, now: now)
             .map { SavedSnapshotAging.expiringPastResets($0, now: now) }
             .sorted { (order[$0.providerID] ?? 0) < (order[$1.providerID] ?? 0) }
-        savedSnapshotsDate = saved.compactMap(\.lastSyncedAt).max()
+        savedSnapshotsDate = visibleSnapshots.compactMap(\.lastSyncedAt).max()
         showingSavedSnapshots = true
         await recomputeBurn(saved: true)
     }
@@ -100,8 +127,10 @@ public final class DashboardViewModel: ObservableObject {
     private func applyLive(_ live: [ProviderSnapshot]) async {
         snapshots = live
         lastSyncedAt = now()
-        showingSavedSnapshots = false
-        savedSnapshotsDate = nil
+        showingSavedSnapshots = live.filter { !hiddenProviders.contains($0.providerID) }.contains { snapshot in
+            snapshot.authStatus == .error
+        }
+        savedSnapshotsDate = showingSavedSnapshots ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
         await recomputeBurn(saved: false)
     }
 
@@ -402,7 +431,7 @@ public final class DashboardViewModel: ObservableObject {
                 self.noteEffectiveTimezoneChange(.current)
                 Task {
                     await self.syncEngine.updateCalendar(.current)
-                    await self.refresh()
+                    await self.refresh(afterSettingsChange: true)
                 }
             }
         }

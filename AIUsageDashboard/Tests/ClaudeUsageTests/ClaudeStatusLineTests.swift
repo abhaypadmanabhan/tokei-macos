@@ -21,6 +21,59 @@ final class ClaudeStatusLineTests: XCTestCase {
         try FileManager.default.removeItem(at: home)
     }
 
+    // The merged dev status tests used the retired OAuth client. These exercise the
+    // replacement provider path; generic cooldown/failure/cache-age tests stay in place.
+    func testProviderWithoutSetupReportsNoQuotaSource() async throws {
+        let snapshot = try await ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:]).fetchSnapshot()
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .noQuotaSource)
+        XCTAssertEqual(snapshot.authStatus, .unknown)
+        XCTAssertTrue(snapshot.quotaWindows.allSatisfy { $0.used == nil })
+    }
+
+    func testProviderWaitingForStatusLineDoesNotInventQuota() async throws {
+        try statusLine.enable(helper: helper)
+        let snapshot = try await ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:]).fetchSnapshot()
+        XCTAssertEqual(statusLine.status(), .waiting)
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .noQuotaSource)
+        XCTAssertTrue(snapshot.quotaWindows.allSatisfy { $0.used == nil })
+    }
+
+    func testProviderRejectsAReadingFromTheFuture() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try statusLine.enable(helper: helper)
+        try capture(payload(now: now.addingTimeInterval(60)), now: now.addingTimeInterval(60))
+        let provider = ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:], now: { now })
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .noQuotaSource)
+        XCTAssertTrue(snapshot.quotaWindows.allSatisfy { $0.used == nil })
+    }
+
+    func testProviderRefreshKeepsTheReadingsOwnTimestamp() async throws {
+        let observed = Date(timeIntervalSince1970: 1_800_000_000)
+        try statusLine.enable(helper: helper)
+        try capture(payload(now: observed), now: observed)
+        let provider = ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:],
+                                          now: { observed.addingTimeInterval(420) })
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
+        XCTAssertEqual(snapshot.quotaWindows.map(\.observedAt), [observed, observed])
+        XCTAssertEqual(SavedAgeCopy.dataAt(lastSyncedAt: snapshot.lastSyncedAt, snapshots: [snapshot]), observed)
+    }
+
+    func testProviderRefreshReadsNewStatusLineWithoutNetworkRetryDelay() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        try statusLine.enable(helper: helper)
+        try capture(payload(now: now), now: now)
+        let provider = ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:],
+                                          now: { now.addingTimeInterval(1) })
+        let before = try await provider.fetchSnapshot()
+        XCTAssertEqual(before.quotaWindows.map(\.used), [0, 41.5])
+        try capture(payload(now: now, weekly: 93), now: now.addingTimeInterval(1))
+        let after = try await provider.fetchSnapshot()
+        XCTAssertEqual(after.quotaWindows.map(\.used), [0, 93])
+        XCTAssertEqual(after.accounts?.first?.quotaStatus, .eligible)
+    }
+
     func testInstalledCommandKeepsOriginalOutputAndWritesOnlyPlanFields() async throws {
         let original = "printf '%s\\n' 'original status'; /bin/cat\n"
         try writeSettings(["statusLine": ["type": "command", "command": original, "padding": 7]])

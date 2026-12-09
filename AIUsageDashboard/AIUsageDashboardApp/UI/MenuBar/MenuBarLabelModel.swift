@@ -22,6 +22,7 @@ final class MenuBarLabelModel {
     /// Only derived while the menu bar shows the lifetime total.
     private(set) var lifetimeTokens: Int?
     private(set) var isLoading = false
+    private(set) var spokenLabel = MenuBarLabelModel.spokenLabel(for: nil)
 
     @ObservationIgnored private weak var viewModel: DashboardViewModel?
     @ObservationIgnored private var subscriptions = Set<AnyCancellable>()
@@ -46,7 +47,9 @@ final class MenuBarLabelModel {
         guard let viewModel else { return }
         update(\.todayTotal, viewModel.menuBarTodayTotal)
         update(\.todayIsUnknown, viewModel.todayIsUnknown)
-        update(\.tightestPercent, viewModel.tightestAccountPressure?.usedPercent)
+        let tightest = viewModel.tightestAccountPressure
+        update(\.tightestPercent, tightest?.usedPercent)
+        update(\.spokenLabel, Self.spokenLabel(for: tightest))
         update(\.isLoading, viewModel.isLoading)
         let mode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? "")
         if mode == .lifetime {
@@ -55,6 +58,15 @@ final class MenuBarLabelModel {
         } else {
             update(\.lifetimeTokens, nil)
         }
+    }
+
+    /// The status item reveals only the quota sentence, never account labels or local totals.
+    static func spokenLabel(for reading: AccountPressureReading?) -> String {
+        guard let reading else { return "Tokei, no live quota reading yet" }
+        let window = RouteSuggestion.windowName(type: reading.window, label: reading.windowLabel)
+        let name = (reading.windowLabel ?? "").isEmpty ? window.lowercased() : window
+        return "Tokei, \(RouteSuggestion.percent(reading.usedPercent)) of \(reading.providerName) "
+            + "\(name) window used"
     }
 
     /// Assigns only a changed value: an `@Observable` write notifies even when equal.

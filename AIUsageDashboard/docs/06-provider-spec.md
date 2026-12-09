@@ -207,3 +207,7 @@ paths. Release builds must not retain them. Stable account IDs, labels, local pa
 and allowlisted selector environment maps are nonsecret addressing metadata; tokens,
 cookies, bearer values, emails, and raw provider identifiers must never enter the
 public agent snapshot or logs.
+
+Every connector that reads or sends a credential follows the credential-handling
+policy in [10-credential-policy.md](10-credential-policy.md): where a token may live,
+how Tokei's Keychain stores it, which hosts may receive it, and what may be logged.

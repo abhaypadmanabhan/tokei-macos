@@ -28,7 +28,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
 
     public init(
         fileManager: FileManager = .default,
-        parser: CodexJSONLParser = .init(),
+        parser: CodexJSONLParser = .init(cacheURL: CodexJSONLParser.defaultCacheURL),
         codexDirectory: URL? = nil,
         pricing: PricingService = .shared,
         homeDirectory: URL? = nil,

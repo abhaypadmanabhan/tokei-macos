@@ -5,6 +5,7 @@ public actor SyncEngine {
     public static let shared = SyncEngine()
 
     private let registry: ProviderRegistry
+    private let upgradeState: ParseCacheUpgradeState?
     private let store: UsageStore
     private let quotaSeriesStore: QuotaSeriesStore
     private let agentSnapshotWriter: AgentSnapshotWriter
@@ -44,6 +45,7 @@ public actor SyncEngine {
         evaluateThresholds: @escaping @Sendable ([ProviderSnapshot]) async -> Void = {
             await NotificationEngine.shared.evaluateThresholds(for: $0)
         },
+        upgradeState: ParseCacheUpgradeState? = nil,
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
         },
@@ -54,6 +56,7 @@ public actor SyncEngine {
         }
     ) {
         self.registry = registry
+        self.upgradeState = upgradeState
         self.store = store
         self.quotaSeriesStore = quotaSeriesStore
         self.agentSnapshotWriter = agentSnapshotWriter
@@ -113,16 +116,29 @@ public actor SyncEngine {
         return await task.value
     }
 
+    /// The main-actor boundary lets defer clear the observed upgrade flag before
+    /// callers resume, including provider failures or a later early return.
+    @MainActor
     private func performRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
+        defer { (upgradeState ?? .shared).finish() }
+        return await collectRefresh(providers: providers, userInitiated: userInitiated)
+    }
+
+    private func collectRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
         await watcher.refreshWatchPaths()
-        let refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
+        var refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
         let refreshedAt = now()
         for snapshot in refreshed { lastRefreshAt[snapshot.providerID] = refreshedAt }
-        var snapshots = refreshed
-        if providers != nil {
-            let previous: [ProviderSnapshot]
+        let needsPrevious = providers != nil || refreshed.contains(where: SyncErrorCarryForward.isFailure)
+        var previous: [ProviderSnapshot] = []
+        if needsPrevious {
             if let lastProviderSnapshots { previous = lastProviderSnapshots }
             else { previous = await store.allSnapshots() }
+            // A provider that threw keeps its last numbers instead of publishing nothing.
+            refreshed = SyncErrorCarryForward.merge(refreshed: refreshed, previous: previous, now: refreshedAt)
+        }
+        var snapshots = refreshed
+        if providers != nil {
             let changed = Set(refreshed.map(\.providerID))
             snapshots += previous.filter { !changed.contains($0.providerID) }
         }
