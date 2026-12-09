@@ -79,6 +79,7 @@ struct MenuBarView: View {
     /// user can glance at either today's tokens or each agent's tightest quota.
     private enum AgentMetric: String, CaseIterable { case tokens = "Tokens", quota = "Quota" }
     @State private var agentMetric: AgentMetric = .tokens
+    @State private var quotaExpanded = false
 
     private enum ProviderRowLayout {
         static let tokenIconSize: CGFloat = 16
@@ -100,28 +101,34 @@ struct MenuBarView: View {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.map(\.usedPercent).max()
     }
 
-    /// Three agents for the mini-list, ranked by whichever metric is showing:
-    /// today's tokens, or how full their tightest quota is.
-    private var displayedAgents: [ProviderSnapshot] {
-        let ranked: [ProviderSnapshot]
+    /// Rank once by the selected metric; Quota includes unreadable providers after gauges.
+    private var rankedAgents: [ProviderSnapshot] {
         switch agentMetric {
         case .tokens:
-            ranked = rowSnapshots
+            return rowSnapshots
                 .sorted { ($0.todayUsage.totalTokens ?? 0) > ($1.todayUsage.totalTokens ?? 0) }
         case .quota:
-            // A provider that cannot be read stays listed by its status line, after the gauges.
-            ranked = rowSnapshots
+            return rowSnapshots
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
-        // Quota keeps its top three, plus every warning or failed reading below them.
+    }
+
+    /// The cap never conceals a warning or failed reading, even after collapsing.
+    private var collapsedQuotaAgents: [ProviderSnapshot] {
+        rankedAgents.enumerated().filter { index, snapshot in
+            index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
+        }.map(\.element)
+    }
+
+    private var quotaHiddenCount: Int { rankedAgents.count - collapsedQuotaAgents.count }
+
+    private var displayedAgents: [ProviderSnapshot] {
         if agentMetric == .quota {
-            return ranked.enumerated().filter { index, snapshot in
-                index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
-            }.map(\.element)
+            return quotaExpanded ? rankedAgents : collapsedQuotaAgents
         }
         // Failures follow the top three healthy rows, keeping every status line reachable.
-        return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
+        return StatusRows.keepingFailures(rankedAgents, limit: 3) { statusLine(for: $0) != nil }
     }
 
     // MARK: Freshness and provider status (issue #96)
@@ -394,8 +401,34 @@ struct MenuBarView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
             }
+            if agentMetric == .quota && quotaHiddenCount > 0 {
+                quotaDisclosure
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+            }
         }
         .padding(8)
+    }
+
+    /// Same native disclosure as “Show the next 2” above: Tab focus and Space activation.
+    private var quotaDisclosure: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : PadzyMotion.quick) { quotaExpanded.toggle() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(quotaExpanded ? "Hide the rest" : "Show \(quotaHiddenCount) more")
+                    .font(.sans(size: 12, weight: .medium))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(quotaExpanded ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .foregroundColor(PadzyTheme.ink2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(quotaExpanded ? "Hide the other quota rows" : "Show \(quotaHiddenCount) more")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
