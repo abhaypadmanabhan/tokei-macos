@@ -10,10 +10,22 @@ log "xcodegen generate"
 xcodegen generate >/dev/null || fail "xcodegen generate failed"
 
 log "xcodebuild test ($TEST_SCHEME)"
+result_dir="$(mktemp -d)" || fail "could not create test result directory"
+trap 'rm -rf "${result_dir:?}"' EXIT
+result_bundle="$result_dir/tests.xcresult"
 # Live-corpus smoke suites stay skipped unless a manual run sets TOKEI_REAL_LOGS=1.
 set -o pipefail
+test_exit=0
 out="$(xcodebuild -project "$XCODEPROJ" -scheme "$TEST_SCHEME" -destination "$DEST" \
-  -quiet test 2>&1)" || { printf '%s\n' "$out" | tail -60 >&2; fail "tests failed ($TEST_SCHEME)"; }
+  -resultBundlePath "$result_bundle" -quiet test 2>&1)" || test_exit=$?
+# Diagnostic export must never change the xcodebuild pass/fail result.
+xcrun xcresulttool export attachments --path "$result_bundle" \
+  --output-path "$result_dir/att" >/dev/null 2>&1 || true
+grep -rh 'peak growth bytes:' "$result_dir/att" 2>/dev/null || true
+if [ "$test_exit" -ne 0 ]; then
+  printf '%s\n' "$out" | tail -60 >&2
+  fail "tests failed ($TEST_SCHEME)"
+fi
 # surface the test summary line if present
 printf '%s\n' "$out" | grep -Ei 'Test (Suite|Case).*(passed|failed)|Executed [0-9]+ test' | tail -5 || true
 pass "tests passed ($TEST_SCHEME)"
