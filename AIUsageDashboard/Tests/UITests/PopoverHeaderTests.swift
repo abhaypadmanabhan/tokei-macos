@@ -2,7 +2,7 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class PopoverHeaderTests: XCTestCase {
-    private var app: URL {
+    var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
     }
@@ -230,7 +230,7 @@ final class PopoverHeaderTests: XCTestCase {
     }
     """#
 
-    private func probe(_ program: String, arguments: [String] = []) throws -> String {
+    func probe(_ program: String, arguments: [String] = []) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokei-header-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -278,6 +278,7 @@ struct MenuBarView: View {
                 .foregroundColor(numberInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
