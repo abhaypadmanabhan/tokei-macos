@@ -29,7 +29,8 @@ final class CursorCSVCacheTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let provider = CursorProvider(
-            stateDatabaseURL: databaseURL, usageClient: client, calendar: calendar, now: clock.read,
+            stateDatabaseURL: databaseURL, usageClient: client, limitsClient: .init(environment: { [:] }),
+            calendar: calendar, now: clock.read,
             userDefaults: defaults, parseUsageEvents: { counter.increment(); return CursorUsageCSV.parseEvents($0) }
         )
         for _ in 0..<3 {

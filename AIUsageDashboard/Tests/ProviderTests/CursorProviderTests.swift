@@ -203,7 +203,7 @@ final class CursorProviderTests: XCTestCase {
 
     func makeProvider(
         stateDB: URL,
-        client: CursorUsageClient? = nil,
+        client: CursorUsageClient = UnexpectedCursorUsageClient(),
         fileManager: FileManager = .default
     ) -> CursorProvider {
         let fixedNow = referenceNow
@@ -316,7 +316,7 @@ extension CursorProviderTests {
     }
 }
 
-private final class CountingFileManager: FileManager, @unchecked Sendable {
+final class CountingFileManager: FileManager, @unchecked Sendable {
     private let lock = NSLock()
     private var snapshotDirectories: [URL] = []
 

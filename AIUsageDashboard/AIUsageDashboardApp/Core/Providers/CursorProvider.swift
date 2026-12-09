@@ -50,13 +50,19 @@ public actor CursorProvider: UsageProvider {
     }
 
     public func authenticate() async throws -> AuthStatus {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let state = await parser.parse(
+            stateDatabaseURL: stateDatabaseURL,
+            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        )
         if state.isAuthenticated { return .authenticated }
         return await limitsClient.hasCredentials() ? .unknown : .unauthenticated
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let state = await parser.parse(
+            stateDatabaseURL: stateDatabaseURL,
+            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        )
         var warnings = state.warnings
 
         // Offline baseline: the state DB carries only accepted code-line counts, never
@@ -71,14 +77,10 @@ public actor CursorProvider: UsageProvider {
         var dailyTotals: [Date: Int]?
         var dailyCacheReads: [Date: Int]?
         var hourlyTotals: [Date: Int]?
-        var onlineSucceeded = false
-        var needsSession = false
-        var encryptedSessionMessage: String?
 
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
             switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
-                onlineSucceeded = true
                 quotaState = QuotaFetchState(status: .eligible)
                 // Real token usage supersedes the offline code-line stats.
                 todayUsage = online.today
@@ -97,17 +99,18 @@ public actor CursorProvider: UsageProvider {
                     )
                 }
             case .encryptedSession:
-                needsSession = true
                 let pool = CursorUsageSummary.isSuperGrokPlan(state.membershipType)
                     ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
                     : ""
-                encryptedSessionMessage = "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-                    + "can't read Cursor usage online." + pool
+                warnings.append(ProviderWarning(
+                    message: "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
+                        + "can't read Cursor usage online." + pool,
+                    level: .warning
+                ))
             case .missingSession:
-                needsSession = true
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
-                    message: "Cursor online usage is enabled but no Cursor session could be read.",
+                    message: "Open Cursor and sign in to see usage.",
                     level: .warning
                 ))
             case .failure(let failure):
@@ -119,19 +122,7 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        let cliLimits = await fetchCLILimits(onlineSucceeded: onlineSucceeded, needsSession: needsSession)
-        if let cliLimits {
-            quotaWindows = cliLimits.windows
-            quotaState = cliLimits.state
-            // Replace only provider fetch warnings; parser diagnostics always survive.
-            warnings = state.warnings + cliLimits.warnings
-            if cliLimits.state.status == .expiredCredentials, let encryptedSessionMessage,
-               let signInWarning = cliLimits.warnings.first {
-                warnings = state.warnings + [ProviderWarning(
-                    message: signInWarning.message + " " + encryptedSessionMessage, level: .warning
-                )]
-            }
-        }
+        await mergeCLILimits(windows: &quotaWindows, state: &quotaState, warnings: &warnings)
 
         return ProviderSnapshot(
             providerID: id,
@@ -152,24 +143,24 @@ public actor CursorProvider: UsageProvider {
         )
     }
 
-    private struct CLILimitsFetch {
-        let windows: [QuotaWindow]
-        let warnings: [ProviderWarning]
-        let state: QuotaFetchState
-    }
-
-    private func fetchCLILimits(onlineSucceeded: Bool, needsSession: Bool) async -> CLILimitsFetch? {
-        guard userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
+    /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
+    private func mergeCLILimits(
+        windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
+    ) async {
+        guard userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"),
+              await limitsClient.hasCredentials() else { return }
         let message: String
         let status: AccountQuotaStatus
         switch await limitsClient.fetch() {
-        case .available(let windows):
-            return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
+        case .available(let cliWindows):
+            if windows.isEmpty {
+                windows = cliWindows
+                state = QuotaFetchState(status: .eligible)
+            }
+            return
         case .signInRequired:
-            guard needsSession else { return nil }
             status = .expiredCredentials
-            message = "Open Cursor and sign in to see usage. "
-                + "CLI plan limits need CURSOR_API_KEY in Tokei’s environment."
+            message = "Cursor CLI credentials were rejected"
         case .unsupported:
             status = .noQuotaSource
             message = "This Cursor account does not report plan limits."
@@ -177,9 +168,8 @@ public actor CursorProvider: UsageProvider {
             status = .requestFailed
             message = "Cursor could not read plan limits."
         }
-        guard !onlineSucceeded else { return nil }
-        return CLILimitsFetch(windows: [], warnings: [.init(message: message, level: .warning)],
-                              state: QuotaFetchState(status: status))
+        warnings.append(ProviderWarning(message: message, level: .warning))
+        if state.status == .disabled { state = QuotaFetchState(status: status) }
     }
 
     // MARK: - Online usage
