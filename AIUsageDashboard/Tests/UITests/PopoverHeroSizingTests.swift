@@ -1,0 +1,101 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+extension PopoverHeaderTests {
+    func testHeroKeepsItsRenderedSizeThroughVisibleRefreshAndCompletion() throws {
+        try assertHeroSize(states: ["fresh", "updating", "completed", "fresh"])
+    }
+
+    func testHeroKeepsItsRenderedSizeAfterSilentStaleRecoveryAndColdOpen() throws {
+        try assertHeroSize(states: ["stale", "fresh", "cold"])
+    }
+
+    private func assertHeroSize(states: [String]) throws {
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        // Compile the actual production view, so this checks SwiftUI's rendered sizing rather
+        // than a duplicated font policy or the presence of a particular modifier.
+        let hero = try XCTUnwrap(menu.components(separatedBy: "    private var hero: some View {").dropFirst().first?
+            .components(separatedBy: "    // MARK: Summary").first)
+        let helpers = try ["UI/Components/PadzyTheme.swift", "UI/Components/SavedAgeCopy.swift"].map {
+            try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8)
+        }.joined(separator: "\n")
+        let program = helpers + "\n" + Self.heroSizingProbe
+            .replacingOccurrences(of: "/* PRODUCTION HERO */", with: hero)
+        let output = try probe(program, arguments: states)
+        let sizes = output.split(separator: "\n").filter { $0.hasPrefix("SIZE ") }.map {
+            $0.split(separator: " ").dropFirst(2).compactMap { Double($0) }
+        }
+        XCTAssertEqual(sizes.count, states.count, output)
+        let initial = try XCTUnwrap(sizes.first)
+        XCTAssertEqual(initial.count, 2, output)
+        for size in sizes {
+            guard initial.count == 2, size.count == 2 else { return XCTFail(output) }
+            XCTAssertEqual(size[0], initial[0], accuracy: 1, output)
+            XCTAssertEqual(size[1], initial[1], accuracy: 1, output)
+        }
+        print(output)
+    }
+
+    private static let heroSizingProbe = #"""
+        private struct HeroProbe: View {
+            struct Model {
+                let todayIsUnknown = false
+                let menuBarTodayTotal = 2_230_000
+                let todayCacheReadPhrase = "62% cached"
+                var isLoading: Bool
+            }
+            struct Upgrade { let isRefreshing = false }
+            let viewModel: Model
+            let cacheUpgrade = Upgrade()
+            let reduceMotion = true
+            let clock = Date(timeIntervalSince1970: 1_793_178_000)
+            let dataAt: Date
+            let refreshFeedback: PopoverRefreshFeedback
+            var numberInk: Color { PadzyTheme.ink }
+            var body: some View { hero }
+            private var hero: some View {
+        /* PRODUCTION HERO */
+        }
+        @main private enum Probe {
+            @MainActor static func main() throws {
+                _ = NSApplication.shared
+                NSApp.appearance = NSAppearance(named: .darkAqua)
+                let now = Date(timeIntervalSince1970: 1_793_178_000)
+                var host = NSHostingView(rootView: AnyView(EmptyView()))
+                host.frame = NSRect(x: 0, y: 0, width: 300, height: 90)
+                // The popover can compress vertically on a short screen. Only current
+                // number width may scale the headline; an age line may not compress it.
+                for state in CommandLine.arguments.dropFirst() {
+                    if state == "cold" {
+                        host = NSHostingView(rootView: AnyView(EmptyView()))
+                        host.frame = NSRect(x: 0, y: 0, width: 300, height: 90)
+                    }
+                    var feedback = PopoverRefreshFeedback()
+                    if state == "completed" {
+                        feedback.observe(updating: true, refreshingAfterUpdate: false, now: now)
+                        feedback.observe(updating: false, refreshingAfterUpdate: false, now: now)
+                    }
+                    let view = HeroProbe(viewModel: .init(isLoading: state == "updating"),
+                        dataAt: now.addingTimeInterval(state == "stale" ? -720 : 0), refreshFeedback: feedback)
+                    host.rootView = AnyView(view.frame(width: 300, height: 90).background(PadzyTheme.menuPanel))
+                    host.layoutSubtreeIfNeeded()
+                    let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+                    host.cacheDisplay(in: host.bounds, to: bitmap)
+                    // Only the headline uses bright ink; captions are below this threshold.
+                    // Measure actual glyph pixels, since OCR bounds vary with nearby captions.
+                    var xs: [Int] = [], ys: [Int] = []
+                    for y in 0..<bitmap.pixelsHigh {
+                        for x in 0..<bitmap.pixelsWide {
+                            let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                            if min(color.redComponent, color.greenComponent, color.blueComponent) > 0.8 {
+                                xs.append(x); ys.append(y)
+                            }
+                        }
+                    }
+                    precondition(!xs.isEmpty, "The headline must render")
+                    print("SIZE \(state) \(xs.max()! - xs.min()! + 1) \(ys.max()! - ys.min()! + 1)")
+                }
+            }
+        }
+        """#
+}
