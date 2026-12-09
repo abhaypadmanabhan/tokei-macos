@@ -153,6 +153,43 @@ sign "$APP"
 run_case 'clean fat helper passes without a file magic database' 0 \
   'PASS no get-task-allow' env MAGIC=/dev/null bash "$CHECK" "$APP"
 
+# Universal binaries retain a separate signature for each architecture.
+# The default arm64 slice is clean; only an explicit x86_64 inspection catches
+# the forbidden entitlement in the other slice.
+clang -arch arm64 "$SCRATCH/main.c" -o "$SCRATCH/arm64"
+clang -arch x86_64 "$SCRATCH/main.c" -o "$SCRATCH/x86_64"
+sign "$SCRATCH/arm64"
+sign --entitlements "$SCRATCH/debug.plist" "$SCRATCH/x86_64"
+/usr/bin/lipo -create "$SCRATCH/arm64" "$SCRATCH/x86_64" -output "$FAT"
+sign "$APP"
+run_case 'mixed universal helper rejects the debug entitlement in its x86_64 slice' 1 \
+  'get-task-allow: Contents/Helpers/universal.bin (x86_64)' bash "$CHECK" "$APP"
+sign "$FAT"
+sign "$APP"
+run_case 'clean arm64 and x86_64 slices pass' 0 \
+  'PASS no get-task-allow' bash "$CHECK" "$APP"
+
+# A failed or empty architecture lookup must not turn this fat file into an
+# unchecked item. All signing and the other lipo calls still use real tools.
+mkdir -p "$SCRATCH/lipo-shim"
+cat >"$SCRATCH/lipo-shim/lipo" <<'LIPO'
+#!/bin/bash
+case "$2" in
+  */Contents/Helpers/universal.bin)
+    [ "${TOKEI_FIXTURE_LIPO_MODE:-fail}" = empty ] && exit 0
+    exit 1
+    ;;
+esac
+exec /usr/bin/lipo "$@"
+LIPO
+chmod +x "$SCRATCH/lipo-shim/lipo"
+run_case 'fat architecture lookup failure fails closed' 1 \
+  'cannot read architectures: Contents/Helpers/universal.bin' \
+  env PATH="$SCRATCH/lipo-shim:$PATH" bash "$CHECK" "$APP"
+run_case 'empty fat architecture list fails closed' 1 \
+  'cannot read architectures: Contents/Helpers/universal.bin' \
+  env TOKEI_FIXTURE_LIPO_MODE=empty PATH="$SCRATCH/lipo-shim:$PATH" bash "$CHECK" "$APP"
+
 # Java class files share the fat Mach-O magic. A possible match must reach
 # codesign and fail closed, rather than being skipped as a non-code resource.
 mkdir -p "$APP/Contents/Resources"

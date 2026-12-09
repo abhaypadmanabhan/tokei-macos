@@ -27,13 +27,10 @@ while IFS= read -r -d '' ITEM; do
   esac
 done <"$FILES"
 
-for ITEM in "${ITEMS[@]}"; do
-  NAME="${ITEM#"$APP/"}"
-  [ "$ITEM" != "$APP" ] || NAME='app bundle'
-  ENTITLEMENTS="$(codesign -d --entitlements - --xml "$ITEM" 2>/dev/null)" || \
-    fail "cannot read entitlements: $NAME"
+check_entitlements() {
+  local name="$1" entitlements="$2"
   # codesign succeeds with empty stdout when a signed item has no entitlements.
-  [ -n "$ENTITLEMENTS" ] || continue
+  [ -n "$entitlements" ] || return 0
   python3 -c '
 import plistlib
 import sys
@@ -47,7 +44,25 @@ except (ValueError, plistlib.InvalidFileException) as error:
     sys.exit(f"check-no-gta: FAIL — invalid entitlements: {name}: {error}")
 if "com.apple.security.get-task-allow" in entitlements:
     sys.exit(f"check-no-gta: FAIL — get-task-allow: {name}")
-' "$NAME" <<<"$ENTITLEMENTS"
+' "$name" <<<"$entitlements"
+}
+
+for ITEM in "${ITEMS[@]}"; do
+  NAME="${ITEM#"$APP/"}"
+  [ "$ITEM" != "$APP" ] || NAME='app bundle'
+  ENTITLEMENTS="$(codesign -d --entitlements - --xml "$ITEM" 2>/dev/null)" || \
+    fail "cannot read entitlements: $NAME"
+  check_entitlements "$NAME" "$ENTITLEMENTS"
+  # Keep the default-slice check above; the outer bundle's executable is also
+  # a file item below. Every Mach-O slice has its own independent signature.
+  [ "$ITEM" != "$APP" ] || continue
+  ARCHS="$(lipo -archs "$ITEM" 2>/dev/null)" || fail "cannot read architectures: $NAME"
+  [ -n "$ARCHS" ] || fail "cannot read architectures: $NAME"
+  for ARCH in $ARCHS; do
+    ENTITLEMENTS="$(codesign -d --arch "$ARCH" --entitlements - --xml "$ITEM" 2>/dev/null)" || \
+      fail "cannot read entitlements: $NAME ($ARCH)"
+    check_entitlements "$NAME ($ARCH)" "$ENTITLEMENTS"
+  done
 done
 
 echo "check-no-gta: PASS no get-task-allow in ${#ITEMS[@]} code item(s)"
