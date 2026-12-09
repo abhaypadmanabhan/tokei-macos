@@ -85,6 +85,25 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertEqual(RouteSuggestion.chipTarget(route, utilizations: UtilizationEngine.utilizations(from: snapshots), now: now), .codex)
     }
 
+    @MainActor
+    func testQuotaDisclosureFixtureHasFiveLiveRowsAndRefreshKeepsThem() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoQuotaRows"] = "five"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini, .grok])
+        XCTAssertEqual(Set(UtilizationEngine.utilizations(from: snapshots).map(\.providerID)),
+                       [.claudeCode, .codex, .cursor, .gemini, .grok])
+        XCTAssertEqual(DemoFixture.defaults["provider_hidden_grok"] as? Bool, false)
+        let model = DemoFixture.viewModel()
+        await model.refresh()
+        XCTAssertEqual(Set(model.snapshots.map(\.providerID)), [.claudeCode, .codex, .cursor, .gemini, .grok])
+        XCTAssertNil(model.errorMessage)
+    }
+
     /// Sync now, a retry or any other refresh during a demo run shows the demo again: the
     /// demo view model's engine reads only the demo agents.
     @MainActor

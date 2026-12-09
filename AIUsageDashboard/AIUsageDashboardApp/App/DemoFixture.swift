@@ -33,7 +33,7 @@ enum DemoFixture {
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
-    static let defaults: [String: Any] = {
+    static var defaults: [String: Any] {
         var values: [String: Any] = [
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
@@ -43,12 +43,12 @@ enum DemoFixture {
             "antigravityOnlineQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
-            // Only the four demo agents: an unused agent adds an empty row to every screen.
+            // Only the selected demo agents: unused agents would add empty rows.
             values["provider_hidden_\(id.rawValue)"] = !ProviderOrder.demo.contains(id)
             if !planCostProviders.contains(id) { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
         }
         return values
-    }()
+    }
 
     private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor]
 
@@ -101,10 +101,6 @@ enum DemoFixture {
             burnStateStore: BurnStateStore(directory: folder), quotaSeriesStore: series,
             notifyBurn: { _, _ in }
         )
-    }
-
-    private enum ProviderOrder {
-        static let demo: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
     }
 
     /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
@@ -181,7 +177,8 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now), now: now)
+        let snapshots = quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar)
+        return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
 
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
@@ -316,6 +313,28 @@ enum DemoFixture {
             costUsage: nil, warnings: warnings, lastSyncedAt: now, dailyTotals: daily, hourlyTotals: hourly,
             dailyModelUsage: byModel
         )
+    }
+}
+extension DemoFixture {
+    private enum ProviderOrder {
+        static var demo: [ProviderID] {
+            let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
+            return UserDefaults.standard.string(forKey: "TokeiDemoQuotaRows") == "five" ? base + [.grok] : base
+        }
+    }
+
+    /// Opt-in, fictional fifth row for exercising the popover's quota disclosure.
+    private static func quotaDisclosureVariant(
+        _ base: [ProviderSnapshot], now: Date, calendar: Calendar
+    ) -> [ProviderSnapshot] {
+        guard ProviderOrder.demo.contains(.grok) else { return base }
+        let grok = provider(
+            .grok, "Grok", now: now, calendar: calendar, dailyScale: 600_000, seed: 13,
+            models: [("grok-code-fast-1", 1)],
+            windows: [window(.grok, .monthly, used: 20, resetIn: 15 * 86_400, duration: 30 * 86_400,
+                             observed: now.addingTimeInterval(-40), now: now, bucket: "grok_monthly")], warnings: []
+        )
+        return base + [grok]
     }
 }
 #endif
