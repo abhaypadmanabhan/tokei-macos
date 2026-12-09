@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Inspect final signed bytes, not build settings: release code must not carry
+# com.apple.security.get-task-allow, including an explicitly false value.
+# Called only for hardened releases by verify-app.sh; also usable on ad-hoc
+# fixtures without requiring a Developer ID identity or a Keychain profile.
+set -euo pipefail
+
+fail() { echo "check-no-gta: FAIL — $*" >&2; exit 1; }
+[ "$#" = 1 ] || fail 'usage: check-no-gta.sh /path/to/Tokei.app'
+[ -d "$1/Contents" ] || fail "no app bundle at $1"
+APP="$(cd "$1" && pwd)"
+
+# Every nested bundle's signature is on its principal Mach-O file. Inspect all
+# Mach-O files as well as the outer bundle, including dylibs and files without
+# execute permission. Do not follow framework aliases and check them twice.
+FILES="$(mktemp -t tokei-code-items)"
+trap 'rm -f "$FILES"' EXIT
+find "$APP/Contents" -type f -print0 >"$FILES" || fail 'cannot enumerate nested code'
+ITEMS=("$APP")
+while IFS= read -r -d '' ITEM; do
+  TYPE="$(file -b "$ITEM")" || fail "cannot identify code: ${ITEM#"$APP/"}"
+  case "$TYPE" in *Mach-O*) ITEMS+=("$ITEM") ;; esac
+done <"$FILES"
+
+for ITEM in "${ITEMS[@]}"; do
+  NAME="${ITEM#"$APP/"}"
+  [ "$ITEM" != "$APP" ] || NAME='app bundle'
+  ENTITLEMENTS="$(codesign -d --entitlements - --xml "$ITEM" 2>/dev/null)" || \
+    fail "cannot read entitlements: $NAME"
+  # codesign succeeds with empty stdout when a signed item has no entitlements.
+  [ -n "$ENTITLEMENTS" ] || continue
+  python3 -c '
+import plistlib
+import sys
+
+name = sys.argv[1]
+try:
+    entitlements = plistlib.loads(sys.stdin.buffer.read())
+    if not isinstance(entitlements, dict):
+        raise ValueError("entitlements are not a dictionary")
+except (ValueError, plistlib.InvalidFileException) as error:
+    sys.exit(f"check-no-gta: FAIL — invalid entitlements: {name}: {error}")
+if "com.apple.security.get-task-allow" in entitlements:
+    sys.exit(f"check-no-gta: FAIL — get-task-allow: {name}")
+' "$NAME" <<<"$ENTITLEMENTS"
+done
+
+echo "check-no-gta: PASS no get-task-allow in ${#ITEMS[@]} code item(s)"

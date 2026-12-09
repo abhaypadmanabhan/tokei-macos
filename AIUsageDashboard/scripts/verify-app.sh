@@ -95,6 +95,13 @@ APP_RUNTIME="$(runtime_from "$APP_DESC")"
 APP_TS="$(timestamp_from "$APP_DESC")"
 echo "verify-app: app TeamIdentifier=$APP_TEAM hardened_runtime=$APP_RUNTIME timestamp=$APP_TS"
 
+# HARDENED=YES in build-app.sh sets this flag on the final staged signature.
+# Inspect the outer bundle and every nested Mach-O before any launch or profile
+# check; notarization must never be the first place a debug entitlement fails.
+if [ "$APP_RUNTIME" = "YES" ]; then
+  bash "$ROOT/scripts/check-no-gta.sh" "$APP"
+fi
+
 # An ad-hoc signature carries no Team ID, so hardened runtime can never be
 # satisfied. Check this first: it is the root cause of the unlaunchable build,
 # and its error message is far clearer than the per-item mismatch below.
