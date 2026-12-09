@@ -26,10 +26,18 @@ extension ParseCacheSchemaTests {
         try process.run()
         let output = try XCTUnwrap(String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8))
         process.waitUntilExit()
-        print(output)
+        FileHandle.standardError.write(Data(output.utf8))
+        // The child has no Xcode result recorder. Preserve its successful reading
+        // in the parent's result bundle even when xcodebuild -quiet hides output.
+        XCTContext.runActivity(named: "\(name) footprint reading") { activity in
+            let attachment = XCTAttachment(string: output)
+            attachment.name = "\(name) footprint reading"
+            attachment.lifetime = .keepAlways
+            activity.add(attachment)
+        }
         XCTAssertTrue(output.contains("Executed 1 test,") && output.contains(" \(name)]'"),
                       "The fresh process must execute exactly the requested memory test.")
-        XCTAssertEqual(process.terminationStatus, 0, "Fresh-process memory test failed: \(selection)")
+        XCTAssertEqual(process.terminationStatus, 0, "Fresh-process memory test failed: \(selection)\n\(output)")
         return false
     }
 
