@@ -36,7 +36,7 @@ public actor CursorProvider: UsageProvider {
         self.stateDatabaseURL = stateDatabaseURL ?? fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
         self.parser = parser
-        self.usageClient = usageClient
+        self.usageClient = usageClient ?? CursorUsageClientImpl()
         self.limitsClient = limitsClient
         self.calendar = calendar
         self.now = now
@@ -50,13 +50,19 @@ public actor CursorProvider: UsageProvider {
     }
 
     public func authenticate() async throws -> AuthStatus {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let state = await parser.parse(
+            stateDatabaseURL: stateDatabaseURL,
+            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        )
         if state.isAuthenticated { return .authenticated }
         return await limitsClient.hasCredentials() ? .unknown : .unauthenticated
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let state = await parser.parse(
+            stateDatabaseURL: stateDatabaseURL,
+            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        )
         var warnings = state.warnings
 
         // Offline baseline: the state DB carries only accepted code-line counts, never
@@ -104,7 +110,7 @@ public actor CursorProvider: UsageProvider {
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
-                    message: "Cursor online usage is enabled but no Cursor session could be read.",
+                    message: "Open Cursor and sign in to see usage.",
                     level: .warning
                 ))
             case .failure(let failure):
@@ -116,12 +122,7 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        let cliLimits = await fetchCLILimits()
-        if let cliLimits {
-            quotaWindows = cliLimits.windows
-            quotaState = cliLimits.state
-            warnings += cliLimits.warnings
-        }
+        await mergeCLILimits(windows: &quotaWindows, state: &quotaState, warnings: &warnings)
 
         return ProviderSnapshot(
             providerID: id,
@@ -142,23 +143,24 @@ public actor CursorProvider: UsageProvider {
         )
     }
 
-    private struct CLILimitsFetch {
-        let windows: [QuotaWindow]
-        let warnings: [ProviderWarning]
-        let state: QuotaFetchState
-    }
-
-    private func fetchCLILimits() async -> CLILimitsFetch? {
-        guard usageClient == nil, userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
+    /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
+    private func mergeCLILimits(
+        windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
+    ) async {
+        guard userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"),
+              await limitsClient.hasCredentials() else { return }
         let message: String
         let status: AccountQuotaStatus
         switch await limitsClient.fetch() {
-        case .available(let windows):
-            return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
+        case .available(let cliWindows):
+            if windows.isEmpty {
+                windows = cliWindows
+                state = QuotaFetchState(status: .eligible)
+            }
+            return
         case .signInRequired:
             status = .expiredCredentials
-            message = "Sign in with the Cursor CLI to see plan limits. "
-                + "Start Tokei’s executable from a terminal with CURSOR_AUTH_TOKEN or CURSOR_API_KEY set."
+            message = "Cursor CLI credentials were rejected"
         case .unsupported:
             status = .noQuotaSource
             message = "This Cursor account does not report plan limits."
@@ -166,8 +168,8 @@ public actor CursorProvider: UsageProvider {
             status = .requestFailed
             message = "Cursor could not read plan limits."
         }
-        return CLILimitsFetch(windows: [], warnings: [.init(message: message, level: .warning)],
-                              state: QuotaFetchState(status: status))
+        warnings.append(ProviderWarning(message: message, level: .warning))
+        if state.status == .disabled { state = QuotaFetchState(status: status) }
     }
 
     // MARK: - Online usage

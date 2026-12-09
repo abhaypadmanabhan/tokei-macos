@@ -230,3 +230,67 @@ final class DesignRefinementTests: XCTestCase {
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+
+extension DesignRefinementTests {
+    func testExpandedShortProviderWarningStartsAtLeadingEdge() throws {
+        let detail = try source("UI/ProviderDetail/ProviderDetailView.swift")
+        let start = try XCTUnwrap(detail.range(of: "    private var nonInfoWarnings:"))
+        let end = try XCTUnwrap(detail.range(of: "    private var statsFlow:"))
+        // Render the production disclosure, with only its input and expanded state supplied here.
+        let disclosure = String(detail[start.lowerBound..<end.lowerBound])
+        let code = try source("UI/Components/PadzyTheme.swift")
+            + warningRenderScript.replacingOccurrences(of: "$DISCLOSURE", with: disclosure)
+        let positions = try runSwift(code).split(separator: "\n").compactMap { Double($0) }
+        XCTAssertEqual(positions.count, 2)
+        for leading in positions {
+            XCTAssertLessThan(leading, 40, "Expanded warning ink must start near the leading edge")
+        }
+    }
+
+    private var warningRenderScript: String {
+        """
+
+        struct ProviderWarning {
+            enum Level { case info, warning }
+            let level: Level = .warning
+            let message = "Short warning."
+        }
+        struct Snapshot { let warnings = [ProviderWarning()] }
+        struct WarningProbe: View {
+            let snapshot = Snapshot()
+            let reduceMotion = true
+            @State private var warningsExpanded = true
+            var body: some View { warningDisclosure }
+        $DISCLOSURE
+        }
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let host = NSHostingView(rootView: WarningProbe()
+                .frame(width: 600, height: 120, alignment: .topLeading)
+                .background(PadzyTheme.ground))
+            host.appearance = NSAppearance(named: appearance)
+            let panel = NSPanel(contentRect: NSRect(x: -3000, y: -3000, width: 600, height: 120),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            panel.contentView = host
+            panel.orderBack(nil)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+            var leading = bitmap.pixelsWide
+            for y in Int(50 * scale)..<Int(90 * scale) {
+                for x in 0..<bitmap.pixelsWide {
+                    let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                    let isInk = appearance == .darkAqua
+                        ? color.redComponent > 0.75 : color.redComponent < 0.3
+                    if isInk { leading = min(leading, x) }
+                }
+            }
+            print(Double(leading) / Double(scale))
+            panel.orderOut(nil)
+        }
+        """
+    }
+}

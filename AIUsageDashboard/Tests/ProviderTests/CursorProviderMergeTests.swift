@@ -1,0 +1,221 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+extension CursorProviderTests {
+    private enum OnlineCase: CaseIterable {
+        case success, encrypted, missing, failure
+
+        var warning: String? {
+            switch self {
+            case .success: return nil
+            case .encrypted:
+                return "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
+                    + "can't read Cursor usage online."
+            case .missing: return "Open Cursor and sign in to see usage."
+            case .failure: return "Could not read Cursor online usage. Falling back to offline data."
+            }
+        }
+
+        var status: AccountQuotaStatus {
+            switch self {
+            case .success: return .eligible
+            case .encrypted: return .disabled
+            case .missing: return .expiredCredentials
+            case .failure: return .requestFailed
+            }
+        }
+    }
+
+    private enum CLICase: CaseIterable {
+        case available, noCredentials, rejected, unsupported, unavailable
+
+        var environment: [String: String] {
+            switch self {
+            case .available: return ["CURSOR_API_KEY": "test-key"]
+            case .noCredentials: return [:]
+            case .rejected: return ["CURSOR_AUTH_TOKEN": "rejected"]
+            case .unsupported: return ["CURSOR_AUTH_TOKEN": "unsupported"]
+            case .unavailable: return ["CURSOR_AUTH_TOKEN": "unavailable"]
+            }
+        }
+
+        var warning: String? {
+            switch self {
+            case .available, .noCredentials: return nil
+            case .rejected: return "Cursor CLI credentials were rejected"
+            case .unsupported: return "This Cursor account does not report plan limits."
+            case .unavailable: return "Cursor could not read plan limits."
+            }
+        }
+
+        var status: AccountQuotaStatus {
+            switch self {
+            case .available: return .eligible
+            case .noCredentials: return .disabled
+            case .rejected: return .expiredCredentials
+            case .unsupported: return .noQuotaSource
+            case .unavailable: return .requestFailed
+            }
+        }
+    }
+
+    func testNetworkOffReusesTokenFreeParseForAuthenticationAndSnapshot() async throws {
+        let stateDB = tempDirectory.appendingPathComponent("state.vscdb")
+        try createStateDatabase(at: stateDB, rows: offlineRows(tabAccepted: 0, composerAccepted: 0))
+        let fileManager = CountingFileManager()
+        let parser = CursorStateDBParser(fileManager: fileManager, calendar: Calendar(identifier: .gregorian))
+        let offline = await parser.parse(stateDatabaseURL: stateDB, includeAccessToken: false)
+        XCTAssertNil(offline.accessToken)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UnexpectedCursorRequestProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let provider = CursorProvider(
+            stateDatabaseURL: stateDB, parser: parser, usageClient: UnexpectedCursorUsageClient(),
+            limitsClient: .init(session: session, environment: { ["CURSOR_API_KEY": "test-key"] }),
+            userDefaults: userDefaults
+        )
+
+        let auth = try await provider.authenticate()
+        let snapshot = try await provider.fetchSnapshot()
+
+        XCTAssertEqual(auth, .authenticated)
+        XCTAssertEqual(snapshot.authStatus, .authenticated)
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .disabled)
+        XCTAssertEqual(snapshot.warnings.map(\.message), offline.warnings.map(\.message))
+        // A token-reading parse has a different cache key and would make a second copy.
+        XCTAssertEqual(fileManager.cursorSnapshotDirectories.count, 1,
+                       "Both entry points must reuse the token-free parse while network usage is off")
+    }
+
+    func testOnlineAndCLIResultsMergeAdditively() async throws {
+        for online in OnlineCase.allCases {
+            for cli in CLICase.allCases {
+                let context = "online=\(online), CLI=\(cli)"
+                let snapshot = try await mergedSnapshot(online: online, cli: cli)
+                let usesCLI = online != .success && cli == .available
+                let expectedStatus = usesCLI || online == .encrypted ? cli.status : online.status
+                XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expectedStatus, context)
+                XCTAssertEqual(snapshot.authStatus,
+                               online == .missing && !usesCLI ? .unauthenticated : .authenticated, context)
+                XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), online == .success
+                               ? ["cursor_auto", "cursor_api"]
+                               : usesCLI ? ["autoPercentUsed", "apiPercentUsed", "totalPercentUsed"] : [], context)
+                XCTAssertEqual(snapshot.quotaWindows.map(\.used), online == .success
+                               ? [40, 45] : usesCLI ? [12.5, 43, 100] : [], context)
+                let expectedWarnings = ["Plan: Pro (active)"] + [online.warning, cli.warning].compactMap { $0 }
+                XCTAssertEqual(snapshot.warnings.map(\.message), expectedWarnings, context)
+                XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count,
+                               expectedWarnings.count - 1, context)
+                XCTAssertEqual(snapshot.todayUsage.totalTokens, online == .success ? 1500 : nil, context)
+                XCTAssertEqual(snapshot.costUsage?.amount, online == .success ? 1234.62 : nil, context)
+                if online == .encrypted && cli == .noCredentials {
+                    XCTAssertNotEqual(snapshot.accounts?.first?.quotaStatus, .expiredCredentials)
+                    XCTAssertFalse(snapshot.warnings.contains {
+                        $0.message.localizedCaseInsensitiveContains("sign in")
+                    })
+                }
+            }
+        }
+    }
+
+    func testCLIAvailableKeepsOnlineSuperGrokPoolAndUsage() async throws {
+        let summary = CursorFixtures.usageSummary.replacingOccurrences(of: "\"pro\"", with: "\"super\"")
+        let snapshot = try await mergedSnapshot(online: .success, cli: .available, membership: "super",
+                                                summary: .success(Data(summary.utf8)))
+        XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), [SharedQuotaPool.superGrokBucketKey])
+        XCTAssertEqual(snapshot.quotaWindows.map(\.label), [SharedQuotaPool.superGrokLabel])
+        XCTAssertEqual(snapshot.quotaWindows.map(\.used), [42.5])
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
+        XCTAssertEqual(snapshot.authStatus, .authenticated)
+        XCTAssertEqual(snapshot.todayUsage.totalTokens, 1500)
+        XCTAssertEqual(snapshot.costUsage?.amount, 1234.62)
+        XCTAssertEqual(snapshot.warnings.map(\.message), ["Plan: Super (active)"])
+    }
+
+    func testCLIAvailableFillsMissingOnlineSummaryWithoutLosingUsage() async throws {
+        let snapshot = try await mergedSnapshot(online: .success, cli: .available,
+                                                summary: .failure(CursorUsageError.httpStatus(500)))
+        XCTAssertEqual(snapshot.quotaWindows.map(\.used), [12.5, 43, 100])
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
+        XCTAssertEqual(snapshot.todayUsage.totalTokens, 1500)
+        XCTAssertEqual(snapshot.costUsage?.amount, 1234.62)
+        XCTAssertEqual(snapshot.warnings.map(\.message), ["Plan: Pro (active)"])
+    }
+
+    func testCLIUnavailablePreservesOnlineAuthAndCooldownStates() async throws {
+        let cases: [(CursorUsageError, AccountQuotaStatus)] = [
+            (.httpStatus(401), .expiredCredentials), (.rateLimited(retryAfter: 60), .cooldown)
+        ]
+        for (error, expected) in cases {
+            let snapshot = try await mergedSnapshot(online: .failure, cli: .unavailable,
+                                                    csv: .failure(error))
+            XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
+            XCTAssertEqual(snapshot.warnings.map(\.message), [
+                "Plan: Pro (active)",
+                "Could not read Cursor online usage. Falling back to offline data.",
+                "Cursor could not read plan limits."
+            ])
+        }
+    }
+
+    func testMissingCLIAuthPreservesCorruptDatabaseWarning() async throws {
+        let stateDB = tempDirectory.appendingPathComponent("corrupt.vscdb")
+        try Data("synthetic corrupt SQLite fixture".utf8).write(to: stateDB)
+        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
+        let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
+        XCTAssertTrue(snapshot.warnings.contains {
+            $0.level == .warning && $0.message.hasPrefix("Cursor local state database could not be read:")
+        })
+        XCTAssertEqual(snapshot.warnings.last?.message, "Open Cursor and sign in to see usage.")
+        XCTAssertEqual(snapshot.warnings.count, 2)
+    }
+
+    private func mergedSnapshot(
+        online: OnlineCase,
+        cli: CLICase,
+        membership: String = "pro",
+        csv: Result<String, Error>? = nil,
+        summary: Result<Data, Error> = .success(Data(CursorFixtures.usageSummary.utf8))
+    ) async throws -> ProviderSnapshot {
+        let stateDB = tempDirectory.appendingPathComponent(UUID().uuidString + ".vscdb")
+        var rows = offlineRows(tabAccepted: 0, composerAccepted: 0)
+        rows["cursorAuth/stripeMembershipType"] = membership
+        if online == .encrypted { rows["cursorAuth/accessToken"] = Self.encryptedToken }
+        if online == .missing { rows.removeValue(forKey: "cursorAuth/accessToken") }
+        try createStateDatabase(at: stateDB, rows: rows)
+        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = cli == .noCredentials
+            ? [UnexpectedCursorRequestProtocol.self] : [CursorLimitsFixtureProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = referenceNow
+        let client: CursorUsageClient = online == .encrypted || online == .missing
+            ? UnexpectedCursorUsageClient()
+            : MockCursorUsageClient(csv: csv ?? (online == .failure
+                ? .failure(CursorUsageError.httpStatus(500)) : .success(CursorFixtures.usageEventsCSV)),
+                summary: summary)
+        let provider = CursorProvider(
+            stateDatabaseURL: stateDB, usageClient: client,
+            limitsClient: CursorCLILimitsClient(session: session, environment: { cli.environment }),
+            calendar: calendar, now: { now }, userDefaults: userDefaults
+        )
+        return try await provider.fetchSnapshot()
+    }
+}
+
+/// Offline fixtures must never silently acquire the production network client.
+struct UnexpectedCursorUsageClient: CursorUsageClient {
+    func fetchUsageEventsCSV(cookie: String) async throws -> String {
+        XCTFail("Unexpected Cursor online CSV request")
+        throw CursorUsageError.unexpectedResponse
+    }
+
+    func fetchUsageSummary(cookie: String) async throws -> Data {
+        XCTFail("Unexpected Cursor online summary request")
+        throw CursorUsageError.unexpectedResponse
+    }
+}

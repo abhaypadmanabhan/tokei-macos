@@ -157,7 +157,9 @@ final class CursorProviderTests: XCTestCase {
         // D11: an online failure leaves token history unavailable, not code-line totals.
         XCTAssertNil(snapshot.dailyTotals)
         XCTAssertEqual(snapshot.warnings.last?.level, .warning)
-        XCTAssertTrue(snapshot.warnings.last?.message.contains("Falling back") == true)
+        XCTAssertEqual(snapshot.warnings.last?.message,
+                       "Could not read Cursor online usage. Falling back to offline data.")
+        XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count, 1)
     }
 
     func testD11EmptyOnlineCSVProducesEmptyTokenHistory() async throws {
@@ -197,26 +199,11 @@ final class CursorProviderTests: XCTestCase {
         })
     }
 
-    func testFlagOnWithOnlyDesktopSessionAsksForCLISignIn() async throws {
-        let stateDB = tempDirectory.appendingPathComponent("state.vscdb")
-        try createStateDatabase(at: stateDB, rows: [
-            "cursorAuth/stripeMembershipType": CursorFixtures.proMembership,
-            "cursorAuth/accessToken": CursorFixtures.jwt(sub: "1234567890") // no normalizable id
-        ])
-        let provider = CursorProvider(stateDatabaseURL: stateDB,
-                                      limitsClient: .init(environment: { [:] }), userDefaults: userDefaults)
-        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
-        let snapshot = try await provider.fetchSnapshot()
-        XCTAssertTrue(snapshot.quotaWindows.isEmpty)
-        XCTAssertEqual(snapshot.warnings.last?.level, .warning)
-        XCTAssertTrue(snapshot.warnings.last?.message.contains("CURSOR_AUTH_TOKEN or CURSOR_API_KEY") == true)
-        XCTAssertTrue(snapshot.warnings.last?.message.contains("executable from a terminal") == true)
-    }
     // MARK: - Helpers
 
     func makeProvider(
         stateDB: URL,
-        client: CursorUsageClient? = nil,
+        client: CursorUsageClient = UnexpectedCursorUsageClient(),
         fileManager: FileManager = .default
     ) -> CursorProvider {
         let fixedNow = referenceNow
@@ -225,6 +212,7 @@ final class CursorProviderTests: XCTestCase {
             stateDatabaseURL: stateDB,
             parser: CursorStateDBParser(fileManager: fileManager, calendar: calendar),
             usageClient: client,
+            limitsClient: .init(environment: { [:] }),
             calendar: calendar,
             now: { fixedNow },
             userDefaults: userDefaults
@@ -308,6 +296,7 @@ extension CursorProviderTests {
         let provider = CursorProvider(
             stateDatabaseURL: stateDB,
             usageClient: client,
+            limitsClient: .init(environment: { [:] }),
             calendar: calendar,
             now: { clock.value },
             userDefaults: userDefaults
@@ -327,7 +316,7 @@ extension CursorProviderTests {
     }
 }
 
-private final class CountingFileManager: FileManager, @unchecked Sendable {
+final class CountingFileManager: FileManager, @unchecked Sendable {
     private let lock = NSLock()
     private var snapshotDirectories: [URL] = []
 

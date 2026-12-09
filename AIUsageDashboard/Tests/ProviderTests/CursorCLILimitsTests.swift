@@ -15,6 +15,7 @@ final class CursorCLILimitsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(true, forKey: "cursorNetworkUsageEnabled")
         let provider = CursorProvider(stateDatabaseURL: URL(fileURLWithPath: "/nonexistent"),
+                                      usageClient: UnexpectedCursorUsageClient(),
                                       limitsClient: client, userDefaults: defaults)
         let snapshot = try await provider.fetchSnapshot()
         XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
@@ -27,15 +28,15 @@ final class CursorCLILimitsTests: XCTestCase {
         XCTAssertEqual(export.providers.first?.windows.map(\.usedPercent), [12.5, 43, 100])
     }
 
-    func testCLIQuotaFailuresKeepTheirAccountStatus() async throws {
+    func testCLIQuotaFailuresPreserveMissingSessionStatus() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [CursorLimitsFixtureProtocol.self]
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         let cases: [([String: String], AccountQuotaStatus)] = [
             ([:], .expiredCredentials),
-            (["CURSOR_AUTH_TOKEN": "unsupported"], .noQuotaSource),
-            (["CURSOR_AUTH_TOKEN": "unavailable"], .requestFailed)
+            (["CURSOR_AUTH_TOKEN": "unsupported"], .expiredCredentials),
+            (["CURSOR_AUTH_TOKEN": "unavailable"], .expiredCredentials)
         ]
         for (environment, expected) in cases {
             let suite = UUID().uuidString
@@ -44,17 +45,24 @@ final class CursorCLILimitsTests: XCTestCase {
             defaults.set(true, forKey: "cursorNetworkUsageEnabled")
             let client = CursorCLILimitsClient(session: session, environment: { environment })
             let provider = CursorProvider(stateDatabaseURL: URL(fileURLWithPath: "/nonexistent"),
+                                          usageClient: UnexpectedCursorUsageClient(),
                                           limitsClient: client, userDefaults: defaults)
             let snapshot = try await provider.fetchSnapshot()
             XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
             XCTAssertTrue(snapshot.quotaWindows.isEmpty)
-            XCTAssertFalse(snapshot.warnings.isEmpty)
+            let warnings = snapshot.warnings.filter { $0.level == .warning }
+            XCTAssertEqual(warnings.count, environment.isEmpty ? 2 : 3)
+            XCTAssertTrue(warnings.first?.message.hasPrefix("Cursor local state database could not be read:") == true)
         }
     }
 
     func testMissingAndCustomEndpointAuthAreUnavailable() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UnexpectedCursorRequestProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
         for environment in [[:], ["CURSOR_API_ENDPOINT": "https://different.test", "CURSOR_API_KEY": "test-key"]] {
-            let client = CursorCLILimitsClient(environment: { environment })
+            let client = CursorCLILimitsClient(session: session, environment: { environment })
             guard case .signInRequired = await client.fetch() else {
                 return XCTFail("Expected the CLI sign-in message")
             }
@@ -62,7 +70,7 @@ final class CursorCLILimitsTests: XCTestCase {
     }
 }
 
-private final class CursorLimitsFixtureProtocol: URLProtocol {
+final class CursorLimitsFixtureProtocol: URLProtocol {
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
@@ -74,6 +82,7 @@ private final class CursorLimitsFixtureProtocol: URLProtocol {
         }
         let authorization = request.value(forHTTPHeaderField: "Authorization")
         let responseBody: String
+        var statusCode = 200
         switch url.path {
         case "/auth/exchange_user_api_key" where authorization == "Bearer test-key":
             responseBody = #"{"accessToken":"test-access"}"#
@@ -86,11 +95,21 @@ private final class CursorLimitsFixtureProtocol: URLProtocol {
                 {"billingCycleStart":1800000000000,"billingCycleEnd":"1802592000000",
                  "planUsage":{"autoPercentUsed":12.5,"apiPercentUsed":43,"totalPercentUsed":102}}
                 """
+        case "/aiserver.v1.DashboardService/GetCurrentPeriodUsage" where authorization == "Bearer rejected":
+            responseBody = "{}"
+            statusCode = 401
+        case "/aiserver.v1.DashboardService/GetCurrentPeriodUsage"
+            where authorization == "Bearer unavailable":
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
         default:
+            XCTFail("Unexpected Cursor CLI fixture request")
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
+        guard let response = HTTPURLResponse(
+            url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil
+        ) else {
             return
         }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -98,5 +117,15 @@ private final class CursorLimitsFixtureProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 
+    override func stopLoading() {}
+}
+
+final class UnexpectedCursorRequestProtocol: URLProtocol {
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        XCTFail("Unexpected Cursor HTTP request")
+        client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+    }
     override func stopLoading() {}
 }

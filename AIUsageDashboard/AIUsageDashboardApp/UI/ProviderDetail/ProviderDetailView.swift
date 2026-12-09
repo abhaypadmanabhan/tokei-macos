@@ -347,6 +347,8 @@ struct ProviderDetailView: View {
                                 .foregroundColor(PadzyTheme.ink)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
                     .padding(.top, 2)
                 } label: {
                     Text(warningsExpanded ? "Hide" : "Show")
