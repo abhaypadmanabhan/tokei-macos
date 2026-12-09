@@ -52,6 +52,12 @@ signing_settings=(
   CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGNING_ALLOWED=YES
   ENABLE_HARDENED_RUNTIME="$HARDENED"
 )
+# Xcode injects com.apple.security.get-task-allow on `build` (not `archive`)
+# whenever an entitlements file is set; notarization rejects it. Signed releases
+# must never carry it.
+if [ "$HARDENED" = "YES" ]; then
+  signing_settings+=(CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO)
+fi
 if [ "$SIGN_ID" = "-" ]; then
   signing_settings+=(
     CODE_SIGN_ENTITLEMENTS= PROVISIONING_PROFILE_SPECIFIER=
