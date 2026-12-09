@@ -18,6 +18,7 @@ trap 'rm -f "$FILES"' EXIT
 find "$APP/Contents" -type f -print0 >"$FILES" || fail 'cannot enumerate nested code'
 ITEMS=("$APP")
 while IFS= read -r -d '' ITEM; do
+  [ -r "$ITEM" ] || fail "cannot read nested file: ${ITEM#"$APP/"}"
   TYPE="$(file -b "$ITEM")" || fail "cannot identify code: ${ITEM#"$APP/"}"
   case "$TYPE" in *Mach-O*) ITEMS+=("$ITEM") ;; esac
 done <"$FILES"

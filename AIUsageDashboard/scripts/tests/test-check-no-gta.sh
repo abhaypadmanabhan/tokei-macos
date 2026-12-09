@@ -10,7 +10,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CHECK="$SCRIPT_DIR/check-no-gta.sh"
 VERIFY="$SCRIPT_DIR/verify-app.sh"
 SCRATCH="$(mktemp -d)"
-trap 'rm -rf "$SCRATCH"' EXIT
+trap '
+  if [ -n "${CLI:-}" ] && [ -f "$CLI" ]; then
+    chmod u+r "$CLI"
+  fi
+  rm -rf "${SCRATCH:?}"
+' EXIT
 # The version gate needs a Git worktree. Supply disposable metadata so the
 # same test reaches signing checks in prove-red's metadata-free source archive.
 git init --quiet "$SCRATCH/repository"
@@ -104,6 +109,9 @@ run_case 'the forbidden key is rejected even when false' 1 'FAIL — get-task-al
 
 sign --entitlements "$SCRATCH/debug.plist" "$CLI"
 sign "$APP"
+chmod 000 "$CLI"
+run_case 'unreadable nested debug helper fails closed' 1 'cannot read nested file' bash "$CHECK" "$APP"
+chmod 755 "$CLI"
 run_case 'nested loose helper debug entitlement' 1 'FAIL — get-task-allow: Contents/Helpers/tokei' bash "$CHECK" "$APP"
 sign "$CLI"
 sign --entitlements "$SCRATCH/debug.plist" "$HELPER_APP"
