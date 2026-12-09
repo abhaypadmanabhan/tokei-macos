@@ -46,15 +46,40 @@ extension CursorProviderTests {
         XCTAssertTrue(snapshot.warnings.filter { $0.level == .warning }.isEmpty)
     }
 
-    func testMissingCLIAuthAfterOnlineFailureShowsOneActionableWarning() async throws {
+    func testMissingCLIAuthPreservesOnlineFailureAndQuotaState() async throws {
         let snapshot = try await mergedSnapshot(environment: [:], csv: .failure(CursorUsageError.httpStatus(500)))
         let warnings = snapshot.warnings.filter { $0.level == .warning }
         XCTAssertEqual(warnings.count, 1)
-        let message = "Open Cursor and sign in to see usage. "
-            + "CLI plan limits need CURSOR_API_KEY in Tokei’s environment."
-        XCTAssertEqual(warnings.first?.message, message)
+        XCTAssertEqual(warnings.first?.message,
+                       "Could not read Cursor online usage. Falling back to offline data.")
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .requestFailed)
+        XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+    }
+
+    func testMissingSessionAndCLIAuthShowOneSignInWarning() async throws {
+        let stateDB = tempDirectory.appendingPathComponent("state.vscdb")
+        try createStateDatabase(at: stateDB, rows: [:])
+        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
+
+        let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
+
+        XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.map(\.message), [
+            "Open Cursor and sign in to see usage. CLI plan limits need CURSOR_API_KEY in Tokei’s environment."
+        ])
         XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .expiredCredentials)
         XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+    }
+
+    func testMissingCLIAuthPreservesCorruptDatabaseWarning() async throws {
+        let stateDB = tempDirectory.appendingPathComponent("corrupt.vscdb")
+        try Data("synthetic corrupt SQLite fixture".utf8).write(to: stateDB)
+        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
+
+        let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
+
+        XCTAssertTrue(snapshot.warnings.contains {
+            $0.level == .warning && $0.message.hasPrefix("Cursor local state database could not be read:")
+        })
     }
 
     func testAvailableCLILimitsStillWorkWhenOnlineUsageFails() async throws {

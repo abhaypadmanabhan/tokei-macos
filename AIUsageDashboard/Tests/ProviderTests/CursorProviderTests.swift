@@ -157,7 +157,8 @@ final class CursorProviderTests: XCTestCase {
         // D11: an online failure leaves token history unavailable, not code-line totals.
         XCTAssertNil(snapshot.dailyTotals)
         XCTAssertEqual(snapshot.warnings.last?.level, .warning)
-        XCTAssertTrue(snapshot.warnings.last?.message.contains("CURSOR_API_KEY") == true)
+        XCTAssertEqual(snapshot.warnings.last?.message,
+                       "Could not read Cursor online usage. Falling back to offline data.")
         XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count, 1)
     }
 

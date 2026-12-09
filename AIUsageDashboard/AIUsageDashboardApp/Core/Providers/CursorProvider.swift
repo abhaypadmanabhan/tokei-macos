@@ -72,6 +72,7 @@ public actor CursorProvider: UsageProvider {
         var dailyCacheReads: [Date: Int]?
         var hourlyTotals: [Date: Int]?
         var onlineSucceeded = false
+        var needsSession = false
         var encryptedSessionMessage: String?
 
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
@@ -96,12 +97,14 @@ public actor CursorProvider: UsageProvider {
                     )
                 }
             case .encryptedSession:
+                needsSession = true
                 let pool = CursorUsageSummary.isSuperGrokPlan(state.membershipType)
                     ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
                     : ""
                 encryptedSessionMessage = "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
                     + "can't read Cursor usage online." + pool
             case .missingSession:
+                needsSession = true
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
                     message: "Cursor online usage is enabled but no Cursor session could be read.",
@@ -116,16 +119,15 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        let cliLimits = await fetchCLILimits(onlineSucceeded: onlineSucceeded)
+        let cliLimits = await fetchCLILimits(onlineSucceeded: onlineSucceeded, needsSession: needsSession)
         if let cliLimits {
             quotaWindows = cliLimits.windows
             quotaState = cliLimits.state
-            // One actionable result: a missing CLI login must not stack with an
-            // online failure, and working CLI limits need no online warning.
-            warnings = state.warnings.filter { $0.level == .info } + cliLimits.warnings
+            // Replace only provider fetch warnings; parser diagnostics always survive.
+            warnings = state.warnings + cliLimits.warnings
             if cliLimits.state.status == .expiredCredentials, let encryptedSessionMessage,
                let signInWarning = cliLimits.warnings.first {
-                warnings = state.warnings.filter { $0.level == .info } + [ProviderWarning(
+                warnings = state.warnings + [ProviderWarning(
                     message: signInWarning.message + " " + encryptedSessionMessage, level: .warning
                 )]
             }
@@ -156,7 +158,7 @@ public actor CursorProvider: UsageProvider {
         let state: QuotaFetchState
     }
 
-    private func fetchCLILimits(onlineSucceeded: Bool) async -> CLILimitsFetch? {
+    private func fetchCLILimits(onlineSucceeded: Bool, needsSession: Bool) async -> CLILimitsFetch? {
         guard userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
         let message: String
         let status: AccountQuotaStatus
@@ -164,6 +166,7 @@ public actor CursorProvider: UsageProvider {
         case .available(let windows):
             return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
         case .signInRequired:
+            guard needsSession else { return nil }
             status = .expiredCredentials
             message = "Open Cursor and sign in to see usage. "
                 + "CLI plan limits need CURSOR_API_KEY in Tokei’s environment."

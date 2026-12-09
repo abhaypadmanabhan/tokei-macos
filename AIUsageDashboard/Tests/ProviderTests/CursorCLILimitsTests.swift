@@ -48,7 +48,9 @@ final class CursorCLILimitsTests: XCTestCase {
             let snapshot = try await provider.fetchSnapshot()
             XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
             XCTAssertTrue(snapshot.quotaWindows.isEmpty)
-            XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count, 1)
+            let warnings = snapshot.warnings.filter { $0.level == .warning }
+            XCTAssertEqual(warnings.count, 2)
+            XCTAssertTrue(warnings.first?.message.hasPrefix("Cursor local state database could not be read:") == true)
         }
     }
 
