@@ -72,13 +72,15 @@ enum SavedAgeCopy {
     /// completion for five seconds only when a visible refresh supplied its completion
     /// time. A newer reading alone is a silent refresh, not something to announce.
     static func refreshLine(
-        dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool, completedAt: Date? = nil
+        dataAt: Date?, now: Date, updating: Bool, refreshingAfterUpdate: Bool, completedAt: Date? = nil,
+        showingSaved: Bool = false, refreshWindow: TimeInterval = 300
     ) -> String? {
         if refreshingAfterUpdate { return "Refreshing after update…" }
         if updating { return "Updating…" }
         guard let dataAt else { return "Not updated yet" }
-        let age = max(0, now.timeIntervalSince(dataAt))
-        if age > 300 { return updatedLine(dataAt: dataAt, now: now) }
+        if isStale(dataAt: dataAt, showingSaved: showingSaved, now: now, refreshWindow: refreshWindow) {
+            return updatedLine(dataAt: dataAt, now: now)
+        }
         guard let completedAt else { return nil }
         let completionAge = max(0, now.timeIntervalSince(completedAt))
         return completionAge < 5 ? "Updated just now" : nil

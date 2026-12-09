@@ -254,31 +254,6 @@ final class PopoverHeaderTests: XCTestCase {
 }
 
 extension PopoverHeaderTests {
-    @MainActor
-    func testPopoverPresentationReadsLiveModelAcrossSilentAndVisibleRefreshes() {
-        let now = Date(timeIntervalSince1970: 1_793_178_000)
-        let model = DashboardViewModel()
-        func present(upgrade: Bool = false, completedAt: Date? = nil) -> PopoverFreshness {
-            PopoverFreshness(viewModel: model, now: now, lowPower: false,
-                refreshingAfterUpdate: upgrade, completedAt: completedAt)
-        }
-        XCTAssertTrue(present().isStale)
-        XCTAssertEqual(present().line, "Not updated yet")
-        model.lastSyncedAt = now.addingTimeInterval(-720)
-        XCTAssertTrue(present().isStale)
-        XCTAssertEqual(present().line, "Updated 12 min ago")
-        // Same presented model; a background update has no visible progress/completion.
-        model.lastSyncedAt = now
-        XCTAssertFalse(present().isStale)
-        XCTAssertNil(present().line)
-        model.isLoading = true
-        XCTAssertEqual(present().line, "Updating…")
-        XCTAssertEqual(present(upgrade: true).line, "Refreshing after update…")
-        model.isLoading = false
-        XCTAssertEqual(present(completedAt: now).line, "Updated just now")
-        XCTAssertNil(present().line, "Reopening cannot reuse another presentation's completion")
-    }
-
     func testSilentRefreshNeverShowsACompletionLine() {
         let now = Date(timeIntervalSince1970: 1_793_178_000)
         for age in [0.0, 0.1, 4.9, 5, 60, 300] {

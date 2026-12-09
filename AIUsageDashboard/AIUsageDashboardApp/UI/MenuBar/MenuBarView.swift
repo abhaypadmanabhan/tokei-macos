@@ -234,7 +234,7 @@ struct MenuBarView: View {
         .task {
             while !Task.isCancelled {
                 clock = Date()
-                try? await Task.sleep(for: .seconds(15))
+                try? await Task.sleep(for: .seconds(PopoverFreshness.clockInterval))
             }
         }
         // Expire the brief completion line on time, without a continuously fast clock.
