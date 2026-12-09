@@ -188,14 +188,17 @@ extension Font {
 }
 
 public struct TokenFormatter {
-    /// Compact token count matching the mockup's `fmtTok`: `2.31B` · `533M` (≥100M
-    /// drops decimals) · `8.90M` · `620K` · raw. `nil` = unknown → `—` (never `0`).
+    /// Compact token count: `2.31B` · `1.0B` · `533M` (≥100M drops decimals) ·
+    /// `8.90M` · `620K` · raw. Promote units before rounding to 1000.
+    /// `nil` = unknown → `—` (never `0`).
     public static func format(_ value: Int?) -> String {
         guard let val = value else { return "—" }
         let num = Double(val)
-        if num >= 1_000_000_000 {
-            return String(format: "%.2fB", num / 1_000_000_000)
-        } else if num >= 1_000_000 {
+        if num >= 999_500_000 {
+            let billions = String(format: "%.2fB", num / 1_000_000_000)
+            // Compact the one-billion rollover while retaining existing precision elsewhere.
+            return billions == "1.00B" ? "1.0B" : billions
+        } else if num >= 999_500 {
             let m = num / 1_000_000
             return (m >= 100 ? String(format: "%.0fM", m) : String(format: "%.2fM", m))
         } else if num >= 1_000 {
