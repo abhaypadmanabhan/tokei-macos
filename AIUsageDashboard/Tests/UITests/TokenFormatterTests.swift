@@ -1,6 +1,17 @@
 import XCTest
 
 final class TokenFormatterTests: XCTestCase {
+    func testMillionsDropDecimalsBeforeRoundingToOneHundred() {
+        let cases: [(Int, String)] = [
+            (99_994_999, "99.99M"),
+            (99_995_000, "100M"),
+            (99_999_999, "100M")
+        ]
+        for (tokens, expected) in cases {
+            XCTAssertEqual(TokenFormatter.format(tokens), expected, "\(tokens) tokens")
+        }
+    }
+
     func testMillionsPromoteBeforeRoundingToOneThousand() {
         let cases: [(Int, String)] = [
             (999_499_999, "999M"),
