@@ -126,33 +126,25 @@ struct MenuBarView: View {
 
     // MARK: Freshness and provider status (issue #96)
 
-    /// When the numbers on screen were read: the saved snapshot's time before the first live
-    /// sync, else the last sync.
-    private var dataAt: Date? {
-        viewModel.showingSavedSnapshots
-            ? viewModel.savedSnapshotsDate
-            : SavedAgeCopy.dataAt(
-                lastSyncedAt: viewModel.lastSyncedAt,
-                snapshots: viewModel.snapshots.filter { !ProviderVisibility.isHidden($0.providerID) }
-            )
+    private var freshness: PopoverFreshness {
+        PopoverFreshness(viewModel: viewModel, now: clock,
+            lowPower: lowPowerMode,
+            refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt)
     }
 
-    private var refreshWindow: TimeInterval {
-        SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-    }
-
-    /// Older than the refresh window, or an earlier run's saved numbers: the numbers stay,
-    /// dimmed, under an "Updated …" line. Re-read on `clock`'s tick, not only on a redraw.
-    private var isStale: Bool {
-        SavedAgeCopy.isStale(
-            dataAt: dataAt, showingSaved: viewModel.showingSavedSnapshots, now: clock, refreshWindow: refreshWindow
-        )
+    private var lowPowerMode: Bool {
+        #if DEBUG
+        if DemoFixture.isActive, let value = UserDefaults.standard.string(forKey: "TokeiProofLowPower") {
+            return value == "YES"
+        }
+        #endif
+        return ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     /// Ticks every 15 s while the panel is open, so staleness and "Updated …" age on screen.
     @State private var clock = Date()
 
-    private var numberInk: Color { isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
+    private var numberInk: Color { freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
 
     private func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
         ProviderStatusLine.line(for: snapshot, now: clock)
@@ -283,10 +275,7 @@ struct MenuBarView: View {
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if let refreshLine = SavedAgeCopy.refreshLine(
-                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
-                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt
-            ) {
+            if let refreshLine = freshness.line {
                 Text(refreshLine)
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
@@ -502,7 +491,7 @@ struct MenuBarView: View {
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))
                 .monospacedDigit()
-                .foregroundColor(isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
+                .foregroundColor(freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
         // Retain the old 18pt row when its artwork shrinks to 12pt, so changing

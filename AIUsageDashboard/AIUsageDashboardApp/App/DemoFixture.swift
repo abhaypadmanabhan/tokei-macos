@@ -7,7 +7,11 @@ private let demoProofStartedAt = Date()
 private func demoReadingTime() -> Date {
     let now = Date()
     let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
-    return staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor ? now.addingTimeInterval(-720) : now
+    let initialAge = UserDefaults.standard.double(forKey: "TokeiProofInitialAge")
+    if staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor {
+        return initialAge > 0 ? demoProofStartedAt.addingTimeInterval(-initialAge) : now.addingTimeInterval(-720)
+    }
+    return now
 }
 
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data

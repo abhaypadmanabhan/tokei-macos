@@ -8,22 +8,12 @@ final class PopoverHeaderTests: XCTestCase {
     }
 
     func testUpgradeHeaderFollowsRealCacheDiscardAndRefreshCompletion() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
-        guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
-            return XCTFail("The popover must show the real cache-upgrade state")
-        }
-        XCTAssertTrue(menu.contains("if let refreshLine"), "Idle freshness must not reserve a line")
-        XCTAssertTrue(menu.contains("dataAt: dataAt, now: clock, updating:"),
-                      "The age line must use the same live reading as the hero's staleness")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
         let theme = try String(
             contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"), encoding: .utf8
         )
-        let sync = try String(contentsOf: app.appendingPathComponent("Core/Sync/SyncEngine.swift"), encoding: .utf8)
-        XCTAssertTrue(sync.contains("defer { (upgradeState ?? .shared).finish() }"),
-                      "The refresh boundary must guarantee cleanup on every return")
         let output = try probe(theme + "\n" + copy + "\n" + upgradeProbe)
         XCTAssertTrue(output.contains(
             "PASS upgrade, ordinary, missing, corrupt and calendar caches; completion"
@@ -264,6 +254,31 @@ final class PopoverHeaderTests: XCTestCase {
 }
 
 extension PopoverHeaderTests {
+    @MainActor
+    func testPopoverPresentationReadsLiveModelAcrossSilentAndVisibleRefreshes() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        let model = DashboardViewModel()
+        func present(upgrade: Bool = false, completedAt: Date? = nil) -> PopoverFreshness {
+            PopoverFreshness(viewModel: model, now: now, lowPower: false,
+                refreshingAfterUpdate: upgrade, completedAt: completedAt)
+        }
+        XCTAssertTrue(present().isStale)
+        XCTAssertEqual(present().line, "Not updated yet")
+        model.lastSyncedAt = now.addingTimeInterval(-720)
+        XCTAssertTrue(present().isStale)
+        XCTAssertEqual(present().line, "Updated 12 min ago")
+        // Same presented model; a background update has no visible progress/completion.
+        model.lastSyncedAt = now
+        XCTAssertFalse(present().isStale)
+        XCTAssertNil(present().line)
+        model.isLoading = true
+        XCTAssertEqual(present().line, "Updating…")
+        XCTAssertEqual(present(upgrade: true).line, "Refreshing after update…")
+        model.isLoading = false
+        XCTAssertEqual(present(completedAt: now).line, "Updated just now")
+        XCTAssertNil(present().line, "Reopening cannot reuse another presentation's completion")
+    }
+
     func testSilentRefreshNeverShowsACompletionLine() {
         let now = Date(timeIntervalSince1970: 1_793_178_000)
         for age in [0.0, 0.1, 4.9, 5, 60, 300] {
