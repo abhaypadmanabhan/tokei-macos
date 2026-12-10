@@ -185,15 +185,18 @@ struct OnlineOfferLine: View {
         switch quota.onlineOffer(for: providerID) {
         case .enable:
             Button(action: action) {
+                // Secondary, not the view's one accent: an ink outline at the theme's 3:1
+                // non-text floor in both modes (border2 is a hairline, too faint on dark).
                 Text(label)
                     .font(.mono(size: 12.5, weight: .semibold))
-                    .foregroundColor(PadzyTheme.ground)
+                    .foregroundColor(PadzyTheme.ink)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 9)
-                    .background(
+                    .overlay(
                         RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
-                            .fill(PadzyTheme.accent)
+                            .stroke(PadzyTheme.ink4, lineWidth: 1)
                     )
+                    .contentShape(RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous))
             }
             .buttonStyle(.plain)
         case .waiting:
