@@ -71,6 +71,20 @@ enum ProviderMetadata {
         }
     }
 
+    /// Each live switch's value before the person touches it, as the app registers it at
+    /// launch. A connector whose key is not listed reads an unset switch as off.
+    static let liveUsageDefaults = CodexProvider.liveQuotaDefaults.merging(networkDefaultsOn) { $1 }
+
+    /// Whether a provider's live (online) usage is switched on, read from the same key and
+    /// default its connector reads. `nil` when Settings has no live switch for it: Claude
+    /// reports through its status line, and Gemini's `geminiNetworkUsageEnabled` (default
+    /// on) only gates an injected quota client, which the shipped registry never supplies.
+    static func liveUsageEnabled(for providerID: ProviderID, in defaults: UserDefaults = .standard) -> Bool? {
+        guard let key = liveQuotaEnabledKey(for: providerID) else { return nil }
+        guard defaults.object(forKey: key) != nil else { return liveUsageDefaults[key] ?? false }
+        return defaults.bool(forKey: key)
+    }
+
     /// Exact local path(s) this provider reads from, for the "we only read this"
     /// disclosure. Sourced from each provider's real default file location
     /// (verified against Core/Providers/*.swift and the Patch Bible's machine-

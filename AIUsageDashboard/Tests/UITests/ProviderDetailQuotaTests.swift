@@ -50,6 +50,47 @@ final class ProviderDetailQuotaTests: XCTestCase {
         XCTAssertEqual(cursorDetail.readingConfidence, .unavailable)
     }
 
+    func testEveryLiveSwitchDecidesTheOfferWhenThereIsNoReading() throws {
+        let suite = "ProviderDetailQuotaTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let switched = ProviderID.allCases.filter { ProviderMetadata.liveQuotaEnabledKey(for: $0) != nil }
+        XCTAssertEqual(Set(switched), [.codex, .cursor, .antigravity, .grok, .copilot, .opencode])
+
+        for id in switched {
+            let key = try XCTUnwrap(ProviderMetadata.liveQuotaEnabledKey(for: id))
+            let empty = snapshot(id, windows: [])
+            let detail = ProviderDetailQuota(snapshot: empty, snapshots: [empty], now: now)
+            defaults.set(true, forKey: key)
+            XCTAssertEqual(detail.onlineOffer(for: id, in: defaults), .waiting, "\(id) on: note, no button")
+            defaults.set(false, forKey: key)
+            XCTAssertEqual(detail.onlineOffer(for: id, in: defaults), .enable, "\(id) off: button")
+            defaults.removeObject(forKey: key)
+            // Unset reads like the connector: Codex is on by default, every other switch off.
+            XCTAssertEqual(detail.onlineOffer(for: id, in: defaults), id == .codex ? .waiting : .enable,
+                           "\(id) unset")
+        }
+    }
+
+    func testOfferIsAbsentWithAReadingAndKeptWithoutALiveSwitch() throws {
+        let suite = "ProviderDetailQuotaTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let grok = snapshot(.grok, windows: [pool(.grok, used: 1)])
+        defaults.set(false, forKey: GrokProvider.networkUsageEnabledKey)
+        XCTAssertNil(ProviderDetailQuota(snapshot: grok, snapshots: [grok], now: now)
+            .onlineOffer(for: .grok, in: defaults))
+
+        // Gemini's network flag only gates an injected client; Settings has no switch for it.
+        defaults.set(true, forKey: "geminiNetworkUsageEnabled")
+        for id in [ProviderID.gemini, .claudeCode] {
+            let empty = snapshot(id, windows: [])
+            XCTAssertNil(ProviderMetadata.liveUsageEnabled(for: id, in: defaults))
+            XCTAssertEqual(ProviderDetailQuota(snapshot: empty, snapshots: [empty], now: now)
+                .onlineOffer(for: id, in: defaults), .enable)
+        }
+    }
+
     private func snapshot(_ provider: ProviderID, windows: [QuotaWindow]) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: provider.rawValue, authStatus: .authenticated,
                          quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable)

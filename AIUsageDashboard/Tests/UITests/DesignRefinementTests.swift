@@ -232,40 +232,14 @@ final class DesignRefinementTests: XCTestCase {
 }
 
 extension DesignRefinementTests {
-    func testCursorEnableOnlineActionFollowsLiveUsageSetting() throws {
+    func testPlanOfferObservesEachProvidersLiveUsageSetting() throws {
         let plan = try source("UI/ProviderDetail/ProviderDetailView+Plan.swift")
-        let conditionLine = try XCTUnwrap(plan.split(separator: "\n").first {
-            $0.contains("if quota.showsEnableOnline")
-        })
-        let condition = conditionLine.trimmingCharacters(in: .whitespaces)
-            .dropFirst(3).dropLast(2)
-        // Execute the production button predicate, supplying only its plain inputs.
-        let code = """
-        enum ProviderID { case cursor, grok }
-        struct Snapshot { let providerID: ProviderID }
-        struct Quota { let showsEnableOnline: Bool }
-        for provider in [ProviderID.cursor, .grok] {
-            let snapshot = Snapshot(providerID: provider)
-            for cursorNetworkUsageEnabled in [false, true] {
-                for unavailable in [true, false] {
-                    let quota = Quota(showsEnableOnline: unavailable)
-                    var visible = false
-                    if \(condition) { visible = true }
-                    print(visible)
-                }
-            }
-        }
-        """
-        let visible = try runSwift(code).split(separator: "\n")
-            .filter { $0 == "true" || $0 == "false" }.map(String.init)
-        XCTAssertEqual(visible, ["true", "false", "false", "false", "true", "false", "true", "false"],
-                       "Cursor's enable action must hide while live usage is already on")
-    }
-
-    func testCursorLiveUsageSettingIsObservedByTheDetail() throws {
-        let detail = try source("UI/ProviderDetail/ProviderDetailView.swift")
-        XCTAssertTrue(detail.contains("@AppStorage(ProviderMetadata.liveQuotaEnabledKey(for: .cursor)!)"),
-                      "The button must observe Cursor's shared live-usage setting")
+        // ProviderDetailQuotaTests covers the decision; this pins the view to it.
+        XCTAssertTrue(plan.contains("OnlineOfferLine(providerID: snapshot.providerID, quota: quota"))
+        XCTAssertTrue(plan.contains("switch quota.onlineOffer(for: providerID)"))
+        XCTAssertTrue(plan.contains("ProviderMetadata.liveQuotaEnabledKey(for: providerID)"),
+                      "The line must observe the provider's own live-usage setting")
+        XCTAssertFalse(plan.contains("showsEnableOnline"), "The offer must not bypass the live-usage setting")
     }
 
     func testExpandedShortProviderWarningStartsAtLeadingEdge() throws {
