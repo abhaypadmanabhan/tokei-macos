@@ -87,25 +87,8 @@ extension ProviderDetailView {
                     .foregroundColor(PadzyTheme.border2)
             )
 
-            if quota.showsEnableOnline && !(snapshot.providerID == .cursor && cursorNetworkUsageEnabled) {
-                Button(action: onEnableOnline) {
-                    Text(enableOnlineLabel)
-                        .font(.mono(size: 12.5, weight: .semibold))
-                        .foregroundColor(PadzyTheme.ground)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
-                                .fill(PadzyTheme.accent)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
+            OnlineOfferLine(providerID: snapshot.providerID, quota: quota, action: onEnableOnline)
         }
-    }
-
-    private var enableOnlineLabel: String {
-        snapshot.providerID == .cursor ? "Enable online in Settings" : "Enable online sync \u{2192}"
     }
 
     private func planStatBlock(caption: String, value: String, numeric: Double? = nil) -> some View {
@@ -175,5 +158,54 @@ extension ProviderDetailView {
         }
 
         return nil
+    }
+}
+
+/// The plan section's line in place of a reading: the Enable action while the provider's
+/// live usage is off, a plain note while it is already on (its own warning above says why
+/// nothing has landed).
+struct OnlineOfferLine: View {
+    let providerID: ProviderID
+    let quota: ProviderDetailQuota
+    let action: () -> Void
+    /// Observed so the line redraws when Settings flips the switch; `onlineOffer` reads it.
+    @AppStorage private var liveSwitch: Bool
+
+    init(providerID: ProviderID, quota: ProviderDetailQuota, action: @escaping () -> Void) {
+        self.providerID = providerID
+        self.quota = quota
+        self.action = action
+        _liveSwitch = AppStorage(
+            wrappedValue: false,
+            ProviderMetadata.liveQuotaEnabledKey(for: providerID) ?? "detail.noLive.\(providerID.rawValue)"
+        )
+    }
+
+    var body: some View {
+        switch quota.onlineOffer(for: providerID) {
+        case .enable:
+            Button(action: action) {
+                Text(label)
+                    .font(.mono(size: 12.5, weight: .semibold))
+                    .foregroundColor(PadzyTheme.ground)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: PadzyRadius.control, style: .continuous)
+                            .fill(PadzyTheme.accent)
+                    )
+            }
+            .buttonStyle(.plain)
+        case .waiting:
+            Text("Online sync is on. No reading yet.")
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink3)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private var label: String {
+        providerID == .cursor ? "Enable online in Settings" : "Enable online sync \u{2192}"
     }
 }
