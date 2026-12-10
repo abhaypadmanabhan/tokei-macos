@@ -39,6 +39,8 @@ struct ProviderDetailView: View {
     /// `DashboardView`; a no-op by default.
     var onEnableOnline: () -> Void = {}
 
+    @AppStorage("cursorNetworkUsageEnabled") var cursorNetworkUsageEnabled = false
+
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dashboardVisible) var dashboardVisible
     /// Warning messages stay collapsed; the count above is the only always-visible line.

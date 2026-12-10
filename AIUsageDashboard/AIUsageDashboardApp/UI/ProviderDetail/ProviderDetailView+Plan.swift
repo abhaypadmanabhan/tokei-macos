@@ -87,7 +87,7 @@ extension ProviderDetailView {
                     .foregroundColor(PadzyTheme.border2)
             )
 
-            if quota.showsEnableOnline {
+            if quota.showsEnableOnline && !(snapshot.providerID == .cursor && cursorNetworkUsageEnabled) {
                 Button(action: onEnableOnline) {
                     Text(enableOnlineLabel)
                         .font(.mono(size: 12.5, weight: .semibold))

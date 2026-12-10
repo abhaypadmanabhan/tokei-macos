@@ -160,7 +160,7 @@ public actor CursorProvider: UsageProvider {
             return
         case .signInRequired:
             status = .expiredCredentials
-            message = "Cursor CLI credentials were rejected"
+            message = "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again."
         case .unsupported:
             status = .noQuotaSource
             message = "This Cursor account does not report plan limits."

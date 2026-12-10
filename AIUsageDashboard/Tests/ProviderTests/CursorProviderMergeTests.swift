@@ -42,7 +42,7 @@ extension CursorProviderTests {
         var warning: String? {
             switch self {
             case .available, .noCredentials: return nil
-            case .rejected: return "Cursor CLI credentials were rejected"
+            case .rejected: return "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again."
             case .unsupported: return "This Cursor account does not report plan limits."
             case .unavailable: return "Cursor could not read plan limits."
             }
