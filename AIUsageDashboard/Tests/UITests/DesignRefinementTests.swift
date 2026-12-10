@@ -264,8 +264,8 @@ extension DesignRefinementTests {
 
     func testCursorLiveUsageSettingIsObservedByTheDetail() throws {
         let detail = try source("UI/ProviderDetail/ProviderDetailView.swift")
-        XCTAssertTrue(detail.contains("@AppStorage(\"cursorNetworkUsageEnabled\")"),
-                      "The button must update when the setting changes")
+        XCTAssertTrue(detail.contains("@AppStorage(ProviderMetadata.liveQuotaEnabledKey(for: .cursor)!)"),
+                      "The button must observe Cursor's shared live-usage setting")
     }
 
     func testExpandedShortProviderWarningStartsAtLeadingEdge() throws {
@@ -273,21 +273,22 @@ extension DesignRefinementTests {
         XCTAssertEqual(measurements.count, 8)
         for measurement in measurements {
             XCTAssertGreaterThan(measurement.pixels, 0, "The warning must contribute visible ink")
-            XCTAssertLessThan(measurement.leading, 40, "Expanded warning ink must start near the leading edge")
+            for leading in measurement.leadingEdges {
+                XCTAssertLessThan(leading, 40, "Centred warning line (wrapped: \(measurement.wrapped))")
+            }
             if measurement.tallLabel {
                 XCTAssertGreaterThan(measurement.top, 90, "A tall label must move the warning past the old band")
             }
             if measurement.wrapped {
-                XCTAssertGreaterThan(measurement.bands, 1, "The fixture must wrap onto multiple lines")
+                XCTAssertGreaterThan(measurement.leadingEdges.count, 1, "The fixture must wrap onto multiple lines")
             }
         }
     }
 
     private struct WarningMeasurement {
-        let leading: Double
+        let leadingEdges: [Double]
         let top: Double
         let pixels: Int
-        let bands: Int
         let tallLabel: Bool
         let wrapped: Bool
     }
@@ -309,10 +310,11 @@ extension DesignRefinementTests {
             + warningRenderScript.replacingOccurrences(of: "$DISCLOSURE", with: disclosure)
         return try runSwift(code).split(separator: "\n").compactMap { line in
             let parts = line.split(separator: " ")
-            guard parts.count == 6, let leading = Double(parts[0]), let top = Double(parts[1]),
-                  let pixels = Int(parts[2]), let bands = Int(parts[3]) else { return nil }
-            return WarningMeasurement(leading: leading, top: top, pixels: pixels, bands: bands,
-                                      tallLabel: parts[4] == "true", wrapped: parts[5] == "true")
+            guard parts.count == 5, let top = Double(parts[1]), let pixels = Int(parts[2]) else { return nil }
+            let leadingEdges = parts[0].split(separator: ",").compactMap { Double($0) }
+            guard !leadingEdges.isEmpty else { return nil }
+            return WarningMeasurement(leadingEdges: leadingEdges, top: top, pixels: pixels,
+                                      tallLabel: parts[3] == "true", wrapped: parts[4] == "true")
         }
     }
 
@@ -364,10 +366,9 @@ extension DesignRefinementTests {
                     let visible = render(hidden: false)
                     let hidden = render(hidden: true)
                     let scale = Double(visible.pixelsWide) / 600
-                    var leading = visible.pixelsWide
+                    var leadingEdges: [Int] = []
                     var top = visible.pixelsHigh
                     var pixels = 0
-                    var bands = 0
                     var previousRowHadInk = false
                     for y in 0..<visible.pixelsHigh {
                         var rowHasInk = false
@@ -378,16 +379,18 @@ extension DesignRefinementTests {
                                                  abs(lhs.greenComponent - rhs.greenComponent),
                                                  abs(lhs.blueComponent - rhs.blueComponent))
                             if difference > 0.2 {
-                                leading = min(leading, x)
+                                if !rowHasInk && !previousRowHadInk { leadingEdges.append(x) }
+                                let band = leadingEdges.count - 1
+                                leadingEdges[band] = min(leadingEdges[band], x)
                                 top = min(top, y)
                                 pixels += 1
                                 rowHasInk = true
                             }
                         }
-                        if rowHasInk && !previousRowHadInk { bands += 1 }
                         previousRowHadInk = rowHasInk
                     }
-                    print(Double(leading) / scale, Double(top) / scale, pixels, bands, tallLabel, wrapped)
+                    let leading = leadingEdges.map { String(Double($0) / scale) }.joined(separator: ",")
+                    print(leading, Double(top) / scale, pixels, tallLabel, wrapped)
                 }
             }
         }

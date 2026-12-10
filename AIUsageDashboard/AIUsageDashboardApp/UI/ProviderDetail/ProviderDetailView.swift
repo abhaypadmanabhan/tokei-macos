@@ -39,7 +39,7 @@ struct ProviderDetailView: View {
     /// `DashboardView`; a no-op by default.
     var onEnableOnline: () -> Void = {}
 
-    @AppStorage("cursorNetworkUsageEnabled") var cursorNetworkUsageEnabled = false
+    @AppStorage(ProviderMetadata.liveQuotaEnabledKey(for: .cursor)!) var cursorNetworkUsageEnabled = false
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dashboardVisible) var dashboardVisible
