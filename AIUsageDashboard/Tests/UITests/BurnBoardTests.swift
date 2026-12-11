@@ -31,7 +31,7 @@ final class BurnBoardTests: XCTestCase {
         XCTAssertEqual(fixed.today.goal?.unit, .tokens)
         XCTAssertEqual(fixed.today.tokens, 999_900_000)
         XCTAssertEqual(BurnCopy.todayAmount(fixed.today) + " " + BurnCopy.stripCaption(fixed.today),
-                       "1.0B new tokens today")
+                       "1.00B new tokens today")
     }
 
     func testFollowsTheViewModelsBurn() {

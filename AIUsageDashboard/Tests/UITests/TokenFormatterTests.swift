@@ -15,10 +15,10 @@ final class TokenFormatterTests: XCTestCase {
     func testMillionsPromoteBeforeRoundingToOneThousand() {
         let cases: [(Int, String)] = [
             (999_499_999, "999M"),
-            (999_500_000, "1.0B"),
-            (999_949_999, "1.0B"),
-            (999_950_000, "1.0B"),
-            (1_000_000_000, "1.0B"),
+            (999_500_000, "1.00B"),
+            (999_949_999, "1.00B"),
+            (999_950_000, "1.00B"),
+            (1_000_000_000, "1.00B"),
             (1_250_000_000, "1.25B")
         ]
         for (tokens, expected) in cases {
@@ -32,6 +32,18 @@ final class TokenFormatterTests: XCTestCase {
             (999_500, "1.00M"),
             (999_950, "1.00M"),
             (1_000_000, "1.00M")
+        ]
+        for (tokens, expected) in cases {
+            XCTAssertEqual(TokenFormatter.format(tokens), expected, "\(tokens) tokens")
+        }
+    }
+
+    func testRolloversUseTheNewUnitsNormalPrecision() {
+        let cases: [(Int, String)] = [
+            (999_500, "1.00M"),
+            (999_500_000, "1.00B"),
+            (1_000_000, "1.00M"),
+            (1_000_000_000, "1.00B")
         ]
         for (tokens, expected) in cases {
             XCTAssertEqual(TokenFormatter.format(tokens), expected, "\(tokens) tokens")

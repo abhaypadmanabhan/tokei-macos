@@ -106,7 +106,7 @@ final class PopoverHeaderTests: XCTestCase {
                     if cost == nil {
                         precondition(caption == "today")
                         if tokens == 999_900_000 {
-                            precondition(amount == "1.0B new tokens")
+                            precondition(amount == "1.00B new tokens")
                         }
                     } else {
                         precondition(caption == "on your plans today", "priced burn keeps its plan context")
