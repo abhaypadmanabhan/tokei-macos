@@ -89,13 +89,11 @@ struct RouteNextView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(expanded ? "Hide the other plans" : moreLabel)
+        .accessibilityLabel(expanded ? "Hide the rest" : moreLabel)
     }
 
     private var moreLabel: String {
-        let count = suggestion.others.count
-        if suggestion.state != .recommend { return count == 1 ? "Show the plan" : "Show the \(count) plans" }
-        return count == 1 ? "Show the next plan" : "Show the next \(count)"
+        RouteSuggestion.moreLabel(state: suggestion.state, count: suggestion.others.count)
     }
 
     private func line(for line: RouteSuggestion.Line) -> some View {
