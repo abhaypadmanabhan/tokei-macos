@@ -28,6 +28,15 @@ final class RouteSuggestionTests: XCTestCase {
         return (RouteSuggestion.make(plan, snapshots: snapshots, now: now), plan)
     }
 
+    func testDisclosureCopyNamesMoreOnlyWhenARecommendationIsShown() {
+        XCTAssertEqual(RouteSuggestion.moreLabel(state: .recommend, count: 1), "Show 1 more")
+        XCTAssertEqual(RouteSuggestion.moreLabel(state: .recommend, count: 2), "Show 2 more")
+        for state: RouteSuggestion.State in [.onlyOne, .none, .waiting, .allNearlyUsedUp] {
+            XCTAssertEqual(RouteSuggestion.moreLabel(state: state, count: 1), "Show 1 plan")
+            XCTAssertEqual(RouteSuggestion.moreLabel(state: state, count: 3), "Show 3 plans")
+        }
+    }
+
     func testARecommendationNamesThePlanItsWindowAndReasonAndTheNextTwo() {
         let (route, plan) = suggestion([
             snapshot(.claudeCode, used: 40),

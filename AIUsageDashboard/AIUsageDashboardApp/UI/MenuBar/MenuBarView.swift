@@ -410,7 +410,7 @@ struct MenuBarView: View {
         .padding(8)
     }
 
-    /// Same native disclosure as “Show the next 2” above: Tab focus and Space activation.
+    /// Same native disclosure as “Show 2 more” above: Tab focus and Space activation.
     private var quotaDisclosure: some View {
         Button {
             withAnimation(reduceMotion ? nil : PadzyMotion.quick) { quotaExpanded.toggle() }
@@ -427,7 +427,7 @@ struct MenuBarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(quotaExpanded ? "Hide the other quota rows" : "Show \(quotaHiddenCount) more")
+        .accessibilityLabel(quotaExpanded ? "Hide the rest" : "Show \(quotaHiddenCount) more")
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

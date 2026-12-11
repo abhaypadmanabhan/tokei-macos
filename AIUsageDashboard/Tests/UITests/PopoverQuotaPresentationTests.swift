@@ -11,6 +11,22 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 
+    func testDisclosureAccessibilityLabelsMatchTheirVisibleText() throws {
+        for (path, signature) in [
+            ("UI/Components/RouteNextView.swift", "private var disclosure:"),
+            ("UI/MenuBar/MenuBarView.swift", "private var quotaDisclosure:")
+        ] {
+            let button = try declaration(signature, in: source(path))
+            let textStart = try XCTUnwrap(button.range(of: "Text("))
+            let textEnd = try XCTUnwrap(button[textStart.upperBound...].firstIndex(of: "\n"))
+            let visible = String(button[textStart.upperBound..<textEnd]).trimmingCharacters(in: .whitespaces)
+            let labelStart = try XCTUnwrap(button.range(of: ".accessibilityLabel("))
+            let labelEnd = try XCTUnwrap(button[labelStart.upperBound...].firstIndex(of: "\n"))
+            let spoken = String(button[labelStart.upperBound..<labelEnd]).trimmingCharacters(in: .whitespaces)
+            XCTAssertEqual(spoken, visible, "Voice Control must be able to say the visible disclosure text: \(path)")
+        }
+    }
+
     func testPopoverEmitsOneQuotaReadingFromItsRouteRecommendation() throws {
         let now = Date(timeIntervalSince1970: 1_794_582_000)
         let snapshots = DemoFixture.snapshots(now: now)
