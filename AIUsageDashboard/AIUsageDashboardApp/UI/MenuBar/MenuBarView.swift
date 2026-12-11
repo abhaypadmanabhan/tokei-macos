@@ -882,7 +882,7 @@ private func popoverVM() -> DashboardViewModel {
 
 extension DashboardViewModel {
     /// The words after a today headline: cache reads named as their own number, never
-    /// folded into it (issue #80). Shared by the menu bar and Overview. After midnight the
+    /// folded into it (issue #80). Used by the menu bar. After midnight the
     /// saved counts are yesterday's, so no number is shown while the headline is hidden.
     var todayCacheReadPhrase: String {
         let reads = todayIsUnknown ? 0 : menuBarTodayCacheReads

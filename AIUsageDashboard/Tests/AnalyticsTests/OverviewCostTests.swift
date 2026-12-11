@@ -264,6 +264,49 @@ extension OverviewCostTests {
         }
     }
 
+    /// Usage must keep the headline, animation and subtitle on the selected window.
+    func testOverviewUsageHeadlineBindsToTheRangeInsteadOfToday() throws {
+        let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: project.appendingPathComponent(
+            "AIUsageDashboardApp/UI/Overview/OverviewViewData.swift"
+        ), encoding: .utf8)
+        for function in ["heroNumber", "heroNumericValue", "heroSubtitle"] {
+            let body = try XCTUnwrap(source.components(
+                separatedBy: "func \(function)(cost: CostSummary?)"
+            ).dropFirst().first)
+            let usageBranch = try XCTUnwrap(body.components(separatedBy: "case .usage:").dropFirst().first)
+                .components(separatedBy: "case .cost:")[0]
+            if function == "heroSubtitle" {
+                XCTAssertTrue(usageBranch.contains("AnalyticsFormat.rangePhrase(viewModel.range)"))
+                XCTAssertTrue(usageBranch.contains("activeInRange.count"))
+                XCTAssertTrue(usageBranch.contains("viewModel.rangedCacheReads(for:"))
+                XCTAssertTrue(usageBranch.contains("viewModel.isAvailable"))
+                XCTAssertTrue(usageBranch.contains("SavedAgeCopy.statusLine"))
+                XCTAssertFalse(usageBranch.contains("tokens today"))
+                XCTAssertFalse(usageBranch.contains("todayCacheReadPhrase"))
+                XCTAssertFalse(usageBranch.contains("dayPhrase"))
+            } else {
+                XCTAssertTrue(usageBranch.contains("overviewRangedTotal"), "\(function) must use the selected range")
+                XCTAssertFalse(usageBranch.contains("mergedToday"), "\(function) must not use today's tokens")
+            }
+        }
+    }
+
+    func testOverviewUsageDeltaStaysUnderTheHeroWithoutASecondTotal() throws {
+        let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: project.appendingPathComponent(
+            "AIUsageDashboardApp/UI/Overview/OverviewView.swift"
+        ), encoding: .utf8)
+        let chart = try XCTUnwrap(source.components(separatedBy: "private func mainChart(").dropFirst().first)
+        let usage = try XCTUnwrap(chart.components(separatedBy: "case .usage:").dropFirst().first)
+            .components(separatedBy: "case .cost:")[0]
+        XCTAssertTrue(usage.contains("if let delta = viewModel.overviewDelta { deltaLine(delta) }"))
+        XCTAssertFalse(source.contains("Text(TokenFormatter.format(viewModel.overviewRangedTotal))"))
+        XCTAssertTrue(source.contains(".rollingNumber(Double(activeInRange.count), reduceMotion: reduceMotion)"))
+    }
+
     /// Decoding the dated fixture also exercises old saved snapshots: an older reader
     /// ignores dailyAmounts and incorrectly repeats the same lifetime amount in all ranges.
     func testReportedCostsDifferAcrossAllThreeRollingWindows() throws {
