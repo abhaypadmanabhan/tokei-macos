@@ -120,7 +120,7 @@ struct OverviewView: View {
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink4)
                 .fixedSize(horizontal: false, vertical: true)
-                .rollingNumber(Double(activeAgentCount), reduceMotion: reduceMotion)
+                .rollingNumber(Double(activeInRange.count), reduceMotion: reduceMotion)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -151,7 +151,8 @@ struct OverviewView: View {
     private func mainChart(trendHeight: CGFloat, cost: CostSummary?) -> some View {
         switch metric {
         case .usage:
-            rangedComparison
+            // D12: the delta belongs directly under the selected range's hero.
+            if let delta = viewModel.overviewDelta { deltaLine(delta) }
             ProviderUsageChart(days: viewModel.overviewProviderTrend, providerName: displayName)
                 .frame(height: trendHeight)
                 .transition(.opacity)
@@ -232,25 +233,6 @@ struct OverviewView: View {
                     .help("Open Value (⌘2)")
             }
         }
-    }
-
-    /// D12: the ranged delta sits beside the ranged total it was computed from.
-    @ViewBuilder
-    private var rangedComparison: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(TokenFormatter.format(viewModel.overviewRangedTotal))
-                .font(.mono(size: 15, weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
-                .rollingNumber(Double(viewModel.overviewRangedTotal), reduceMotion: reduceMotion)
-            Text("tokens \(AnalyticsFormat.rangePhrase(viewModel.range))")
-                .font(.sans(size: 15))
-                .foregroundColor(PadzyTheme.ink4)
-            if let delta = viewModel.overviewDelta {
-                deltaLine(delta)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Blank canvas

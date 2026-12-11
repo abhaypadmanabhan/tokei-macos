@@ -147,11 +147,11 @@ extension OverviewView {
 
     // MARK: Hero copy
 
-    /// The hero's headline figure for the active lens. "—" when the lens has nothing
-    /// honest to show — never a 0 standing in for absent data.
+    /// The selected range's tokens or cost, or the tightest current quota.
+    /// Cost and quota show "—" when there is no reading.
     func heroNumber(cost: CostSummary?) -> String {
         switch metric {
-        case .usage: return mergedToday.totalTokens.map { TokenFormatter.format($0) } ?? "—"
+        case .usage: return TokenFormatter.format(viewModel.overviewRangedTotal)
         case .cost: return cost?.rangeUSD.map { MaxxerMath.formatUSD($0) } ?? "—"
         case .quota:
             guard let reading = viewModel.tightestAccountPressure else { return "—" }
@@ -161,7 +161,7 @@ extension OverviewView {
 
     func heroNumericValue(cost: CostSummary?) -> Double? {
         switch metric {
-        case .usage: return mergedToday.totalTokens.map(Double.init)
+        case .usage: return Double(viewModel.overviewRangedTotal)
         case .cost: return cost?.rangeUSD
         case .quota: return viewModel.tightestAccountPressure?.usedPercent
         }
@@ -170,17 +170,19 @@ extension OverviewView {
     func heroSubtitle(cost: CostSummary?) -> String {
         switch metric {
         case .usage:
-            let count = activeAgentCount
-            let agents = "\(count) active agent\(count == 1 ? "" : "s")"
-            let cache = viewModel.todayCacheReadPhrase
-            guard viewModel.showingSavedSnapshots else { return "tokens today across \(agents) · \(cache)" }
-            // Saved numbers: name the day they describe and say they are being refreshed.
-            let now = Date()
-            let day = SavedAgeCopy.dayPhrase(savedAt: viewModel.savedSnapshotsDate, now: now)
+            let count = activeInRange.count
+            let agents = "\(count) agent\(count == 1 ? "" : "s")"
+            let range = AnalyticsFormat.rangePhrase(viewModel.range)
+            let reads = visibleProviders.filter { viewModel.isAvailable($0) }
+                .map { viewModel.rangedCacheReads(for: $0) }.reduce(0, +)
+            let cache = reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : "excl. cache reads"
+            let subtitle = "tokens \(range) across \(agents) · \(cache)"
+            guard viewModel.showingSavedSnapshots else { return subtitle }
+            // Saved range totals keep their age and refresh status.
             let age = SavedAgeCopy.statusLine(
-                savedAt: viewModel.savedSnapshotsDate, updating: viewModel.isLoading, now: now
+                savedAt: viewModel.savedSnapshotsDate, updating: viewModel.isLoading, now: Date()
             )
-            return "tokens \(day) across \(agents) · \(cache) · \(age.prefix(1).lowercased())\(age.dropFirst())"
+            return "\(subtitle) · \(age.prefix(1).lowercased())\(age.dropFirst())"
         case .cost:
             return cost.map { AnalyticsFormat.costSubtitle($0, range: viewModel.range) } ?? ""
         case .quota:
@@ -208,27 +210,6 @@ extension OverviewView {
 
     func displayName(_ id: ProviderID) -> String {
         viewModel.snapshot(for: id)?.displayName ?? fallbackName(id)
-    }
-
-    /// Today's per-metric usage merged across the visible + available providers —
-    /// the same Core merge the `01 / OVERVIEW` tab pill uses, so hero and pill can
-    /// never disagree. (Preserved verbatim from the prior pane.)
-    var mergedToday: TokenUsage {
-        MaxxerMath.mergedTodayUsage(in: ProviderVisibility.visible(viewModel.snapshots).filter {
-            viewModel.isAvailable($0.providerID)
-        })
-    }
-
-    /// Visible providers that actually report token data today — the hero's "N
-    /// active agents" (Antigravity/Gemini with no token data are excluded).
-    var activeAgentCount: Int {
-        ProviderVisibility.visible(viewModel.snapshots)
-            // Same set `mergedToday` sums. Without the availability filter, a provider
-            // that is unavailable but still reports today's tokens was counted in
-            // "across N active agents" while contributing nothing to the number above it.
-            .filter { viewModel.isAvailable($0.providerID) }
-            .filter { $0.todayUsage.totalTokens != nil }
-            .count
     }
 
     /// Published windows of visible providers only (D13). The quota hero does not use this
