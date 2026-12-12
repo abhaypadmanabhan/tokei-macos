@@ -255,16 +255,6 @@ enum DemoFixture {
         )
     }
 
-    /// A believable day of work: quieter at weekends, busier mid-week, never two days alike.
-    /// The quiet days sit three and four days back, not on real weekends, so today always
-    /// reads as a working day.
-    private static func dayWeight(_ offset: Int, seed: Int) -> Double {
-        let wave = 0.72 + 0.28 * sin(Double(offset * 3 + seed) * 0.9)
-        let jitter = 0.85 + 0.3 * abs(sin(Double(offset * 7 + seed * 13) * 1.7))
-        let weekend = offset % 7 == 3 || offset % 7 == 4 ? 0.35 : 1.0
-        return wave * jitter * weekend
-    }
-
     private static func provider(
         _ id: ProviderID, _ name: String, now: Date, calendar: Calendar, dailyScale: Double, seed: Int,
         models: [(String, Double)], windows: [QuotaWindow], warnings: [ProviderWarning]
@@ -323,6 +313,16 @@ enum DemoFixture {
     }
 }
 extension DemoFixture {
+    /// A believable day of work: quieter at weekends, busier mid-week, never two days alike.
+    /// The quiet days sit three and four days back, not on real weekends, so today always
+    /// reads as a working day.
+    private static func dayWeight(_ offset: Int, seed: Int) -> Double {
+        let wave = 0.72 + 0.28 * sin(Double(offset * 3 + seed) * 0.9)
+        let jitter = 0.85 + 0.3 * abs(sin(Double(offset * 7 + seed * 13) * 1.7))
+        let weekend = offset % 7 == 3 || offset % 7 == 4 ? 0.35 : 1.0
+        return wave * jitter * weekend
+    }
+
     private enum ProviderOrder {
         static var demo: [ProviderID] {
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
