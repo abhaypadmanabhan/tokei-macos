@@ -43,6 +43,15 @@ struct LiveQuotaSettingsSection: View {
                         if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
                             LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
                         }
+                        if id == .grok {
+                            Text("""
+                                To keep this current, Tokei runs `grok models` to renew the Grok CLI's \
+                                sign-in when it expires.
+                                """)
+                                .font(.sans(size: 11))
+                                .foregroundColor(PadzyTheme.ink5)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if let signIn = OfficialSignIn(providerID: id) {
                             OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                         }

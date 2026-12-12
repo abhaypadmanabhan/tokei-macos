@@ -4,10 +4,10 @@ import XCTest
 /// SuperGrok pool via the Grok CLI's billing call. Fixtures are the shapes from
 /// xai-org/grok-build `extensions/billing.rs` tests; every key and id here is fake.
 final class GrokProviderTests: XCTestCase {
-    private var home: URL!
+    var home: URL!
     private var defaults: UserDefaults!
     private let suite = "com.AIUsageDashboard.GrokProviderTests"
-    private let now = Date(timeIntervalSince1970: 1_780_000_000) // 2026-05-28
+    let now = Date(timeIntervalSince1970: 1_780_000_000) // 2026-05-28
 
     override func setUp() {
         super.setUp()
@@ -242,7 +242,7 @@ final class GrokProviderTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func writeAuth(expiresAt: String) throws {
+    func writeAuth(expiresAt: String) throws {
         let store = """
         {"https://auth.x.ai::b1a00492-073a-47ea-816f-4c329264a828":
           {"key":"fake-key","user_id":"u-fake","auth_mode":"oidc","expires_at":"\(expiresAt)"}}
@@ -250,17 +250,20 @@ final class GrokProviderTests: XCTestCase {
         try Data(store.utf8).write(to: home.appendingPathComponent("auth.json"))
     }
 
-    private func makeClient() -> GrokBillingClientImpl {
+    func makeClient(
+        refresher: any GrokLoginRefresher = NoopGrokLoginRefresher(), referenceDate: Date? = nil
+    ) -> GrokBillingClientImpl {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GrokStubProtocol.self]
-        let fixedNow = now
+        let fixedNow = referenceDate ?? now
         return GrokBillingClientImpl(
             grokHome: home, urlSession: URLSession(configuration: configuration),
-            cooldownURL: home.appendingPathComponent("cooldown.json"), now: { fixedNow }, sleep: { _ in }
+            cooldownURL: home.appendingPathComponent("cooldown.json"), refresher: refresher,
+            now: { fixedNow }, sleep: { _ in }
         )
     }
 
-    private func makeProvider(client: any GrokBillingClient) -> GrokProvider {
+    func makeProvider(client: any GrokBillingClient) -> GrokProvider {
         let fixedNow = now
         return GrokProvider(grokHome: home, client: client, now: { fixedNow }, userDefaults: defaults)
     }
@@ -271,21 +274,39 @@ private struct FixedGrokClient: GrokBillingClient {
     func fetchBilling() async throws -> Data { try result.get() }
 }
 
-private final class GrokStubProtocol: URLProtocol {
-    nonisolated(unsafe) static var response: (Data, Int)?
-    nonisolated(unsafe) static var requests: [URLRequest] = []
+final class GrokStubProtocol: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var storedResponse: (Data, Int)?
+    nonisolated(unsafe) private static var storedResponses: [(Data, Int)] = []
+    nonisolated(unsafe) private static var storedRequests: [URLRequest] = []
+
+    static var response: (Data, Int)? {
+        get { lock.withLock { storedResponse } }
+        set { lock.withLock { storedResponse = newValue } }
+    }
+    static var responses: [(Data, Int)] {
+        get { lock.withLock { storedResponses } }
+        set { lock.withLock { storedResponses = newValue } }
+    }
+    static var requests: [URLRequest] { lock.withLock { storedRequests } }
 
     static func reset() {
-        response = nil
-        requests = []
+        lock.withLock {
+            storedResponse = nil
+            storedResponses = []
+            storedRequests = []
+        }
     }
 
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        Self.requests.append(request)
-        guard let (data, status) = Self.response, let url = request.url,
+        let response = Self.lock.withLock {
+            Self.storedRequests.append(request)
+            return Self.storedResponses.isEmpty ? Self.storedResponse : Self.storedResponses.removeFirst()
+        }
+        guard let (data, status) = response, let url = request.url,
               let http = HTTPURLResponse(
                 url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil
               ) else {
