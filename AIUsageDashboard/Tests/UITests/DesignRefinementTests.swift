@@ -1,6 +1,5 @@
 import AppKit
 import XCTest
-
 final class DesignRefinementTests: XCTestCase {
     private var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -60,6 +59,19 @@ final class DesignRefinementTests: XCTestCase {
     }
 
     func testPrimaryButtonDoesNotInheritTheContainersFocusRing() throws {
+        let sessionOutput = Pipe()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["managername"]
+        process.standardOutput = sessionOutput
+        try process.run()
+        let data = sessionOutput.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            return XCTFail("launchctl managername failed; cannot determine GUI session")
+        }
+        guard let managerName = String(bytes: data, encoding: .utf8) else { return XCTFail("Invalid session UTF-8") }
+        try requireFocusRingAquaSession(managerName: managerName)
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
         let overview = try source("UI/Overview/OverviewView.swift")
@@ -73,6 +85,21 @@ final class DesignRefinementTests: XCTestCase {
         XCTAssertEqual(values[1], 1, "The container must really have focus")
         XCTAssertGreaterThan(values[2], 100, "The actual accent-filled button must be rendered")
         XCTAssertEqual(values[3], 0, "Container focus must not draw accent pixels outside the button fill")
+    }
+
+    func testFocusRingSessionRequirementRejectsBackgroundAndAllowsAqua() throws {
+        // SSH can reach the window server, so a non-nil CGSession dictionary
+        // does not imply that the focus-rendering assertions can run (#180).
+        XCTAssertThrowsError(try requireFocusRingAquaSession(managerName: "Background\n")) { error in
+            XCTAssertTrue(error is XCTSkip, "Background must skip the GUI-only pixel test")
+        }
+        try requireFocusRingAquaSession(managerName: "Aqua\n")
+    }
+
+    private func requireFocusRingAquaSession(managerName: String) throws {
+        guard managerName.trimmingCharacters(in: .whitespacesAndNewlines) == "Aqua" else {
+            throw XCTSkip("needs an Aqua launchd session for focus rendering (#180)")
+        }
     }
 
     func testRealPrimaryButtonReceivesClicksInItsPaddingAndKeepsTextContrast() throws {

@@ -8,9 +8,18 @@ import XCTest
 final class KeychainPolicyTests: XCTestCase {
     private var service = ""
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         service = "ai.AIUsageDashboard.tests.\(UUID().uuidString)"
+        // Probe the login keychain used by the migration fixtures, without prompting.
+        let probe = KeychainLocation(service: service, dataProtection: false).query(account: "probe")
+        defer { SecItemDelete(probe as CFDictionary) }
+        var add = probe
+        add[kSecValueData as String] = Data("probe".utf8)
+        add[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
+        if SecItemAdd(add as CFDictionary, nil) == errSecInteractionNotAllowed {
+            throw XCTSkip("needs a GUI login session: Keychain returns -25308 (#180)")
+        }
     }
 
     override func tearDown() {
