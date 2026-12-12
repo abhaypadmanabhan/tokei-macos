@@ -155,7 +155,8 @@ struct AgentQuotaBars: View {
 
     private func nameLabel(_ row: AgentQuotaRow) -> some View {
         HStack(spacing: PadzySpace.s) {
-            ProviderBrandMark.tinted(row.id, size: 16)
+            ProviderIcon(provider: row.id, size: 16)
+                .accessibilityHidden(true)
             Text(row.name)
                 .font(.sans(size: 12, weight: .medium))
                 .foregroundColor(PadzyTheme.ink2)
