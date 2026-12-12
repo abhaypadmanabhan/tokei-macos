@@ -79,10 +79,10 @@ final class ProviderIconTests: XCTestCase {
                 }
                 var columns = Set<Int>()
                 var rows = Set<Int>()
-                for x in 0..<pixels {
-                    for y in 0..<pixels where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 {
-                        columns.insert(x)
-                        rows.insert(y)
+                for column in 0..<pixels {
+                    for row in 0..<pixels where (bitmap.colorAt(x: column, y: row)?.alphaComponent ?? 0) > 0.1 {
+                        columns.insert(column)
+                        rows.insert(row)
                     }
                 }
                 let width = (columns.max() ?? -1) - (columns.min() ?? 0) + 1
@@ -168,15 +168,6 @@ final class ProviderIconTests: XCTestCase {
             contentsOf: app.appendingPathComponent("UI/Components/ProviderMetadata.swift"), encoding: .utf8
         )
         XCTAssertTrue(metadata.contains("private static let monograms: [ProviderID: String]"))
-    }
-
-    private func scalar(named name: String, in source: String) throws -> CGFloat? {
-        let pattern = "static let " + name + ": CGFloat = ([0-9.]+)"
-        let regex = try NSRegularExpression(pattern: pattern)
-        guard let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
-              let range = Range(match.range(at: 1), in: source),
-              let value = Double(source[range]) else { return nil }
-        return CGFloat(value)
     }
 
     func testUnknownProviderHasAFallbackAndSpokenName() {
@@ -275,4 +266,13 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 2)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
     }
+}
+
+private func scalar(named name: String, in source: String) throws -> CGFloat? {
+    let pattern = "static let " + name + ": CGFloat = ([0-9.]+)"
+    let regex = try NSRegularExpression(pattern: pattern)
+    guard let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+          let range = Range(match.range(at: 1), in: source),
+          let value = Double(source[range]) else { return nil }
+    return CGFloat(value)
 }
