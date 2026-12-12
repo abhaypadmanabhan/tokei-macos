@@ -59,9 +59,10 @@ public actor CursorProvider: UsageProvider {
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
+        let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
         let state = await parser.parse(
             stateDatabaseURL: stateDatabaseURL,
-            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+            includeAccessToken: networkUsageEnabled
         )
         var warnings = state.warnings
 
@@ -78,7 +79,7 @@ public actor CursorProvider: UsageProvider {
         var dailyCacheReads: [Date: Int]?
         var hourlyTotals: [Date: Int]?
 
-        if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
+        if networkUsageEnabled, let usageClient {
             switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
                 quotaState = QuotaFetchState(status: .eligible)
@@ -122,7 +123,10 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        await mergeCLILimits(windows: &quotaWindows, state: &quotaState, warnings: &warnings)
+        await mergeCLILimits(
+            networkUsageEnabled: networkUsageEnabled,
+            windows: &quotaWindows, state: &quotaState, warnings: &warnings
+        )
 
         return ProviderSnapshot(
             providerID: id,
@@ -145,9 +149,10 @@ public actor CursorProvider: UsageProvider {
 
     /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
     private func mergeCLILimits(
+        networkUsageEnabled: Bool,
         windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
     ) async {
-        guard userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"),
+        guard networkUsageEnabled,
               await limitsClient.hasCredentials() else { return }
         let message: String
         let status: AccountQuotaStatus
