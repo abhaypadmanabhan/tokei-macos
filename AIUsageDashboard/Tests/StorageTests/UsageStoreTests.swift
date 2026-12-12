@@ -50,6 +50,21 @@ final class UsageStoreTests: XCTestCase {
         XCTAssertEqual(loaded?.lifetimeUsage?.inputTokens, 1000)
     }
 
+    func testSavedSnapshotWithoutAvailabilityDefaultsToInstalled() throws {
+        var snapshot = makeSnapshot(todayInput: 10, lifetimeInput: 1000)
+        snapshot.availability = .notInstalled
+        let data = try JSONEncoder().encode(snapshot)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(json["availability"], "Saved snapshots retain the legacy format without installation state")
+
+        let restored = try JSONDecoder().decode(ProviderSnapshot.self, from: data)
+
+        XCTAssertEqual(restored.availability, .installed)
+        XCTAssertEqual(restored.providerID, .claudeCode)
+        XCTAssertEqual(restored.todayUsage.inputTokens, 10)
+        XCTAssertEqual(restored.lifetimeUsage?.inputTokens, 1000)
+    }
+
     func testRoundTripPreservesHourlyTotals() async {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
