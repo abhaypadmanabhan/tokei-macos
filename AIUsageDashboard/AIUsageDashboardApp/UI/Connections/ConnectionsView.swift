@@ -19,7 +19,6 @@ struct ConnectionsView: View {
     private var agents: [ProviderID] {
         ConnectionsList.agents(
             snapshots: viewModel.snapshots,
-            isInstalled: { AgentDetection.isInstalled($0) },
             isAdded: { AddAgentModel.isAdded($0) }
         )
     }

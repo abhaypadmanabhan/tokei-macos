@@ -62,7 +62,8 @@ enum SyncErrorCarryForward {
                 guard let previous = aged.accounts?.first(where: { $0.id == current.id }) else { return current }
                 return unreachable(previous, failure: current, sameDay: sameDay, lastReading: lastReading)
             } ?? aged.accounts?.map { unreachable($0, sameDay: sameDay, lastReading: lastReading) },
-            headlineAccountID: aged.headlineAccountID
+            headlineAccountID: aged.headlineAccountID,
+            availability: failure.availability
         )
     }
 

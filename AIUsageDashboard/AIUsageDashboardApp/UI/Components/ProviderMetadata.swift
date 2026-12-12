@@ -22,8 +22,8 @@ enum ProviderCapabilityTier {
         }
     }
 
-    static func classify(_ snapshot: ProviderSnapshot?, installed: Bool) -> ProviderCapabilityTier {
-        guard installed, let snapshot else { return .notInstalled }
+    static func classify(_ snapshot: ProviderSnapshot?) -> ProviderCapabilityTier {
+        guard let snapshot, snapshot.availability == .installed else { return .notInstalled }
 
         let hasTokenData = snapshot.todayUsage.confidence != .unavailable
             || snapshot.weekUsage.confidence != .unavailable

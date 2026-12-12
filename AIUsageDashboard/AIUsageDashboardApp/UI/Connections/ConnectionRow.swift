@@ -57,7 +57,7 @@ struct ConnectionRow: View {
     }
 
     private var capability: ProviderCapabilityTier {
-        ProviderCapabilityTier.classify(snapshot, installed: AgentDetection.isInstalled(providerID))
+        ProviderCapabilityTier.classify(snapshot)
     }
 
     private var connectable: Bool {

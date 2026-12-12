@@ -1,14 +1,15 @@
 import AIUsageDashboardCore
 
 /// Connected agents must be detected locally or added by the person. Snapshot
-/// presence alone is not detection: even an absent provider returns a snapshot.
+/// availability comes from the provider: even an absent provider returns a snapshot.
 enum ConnectionsList {
     static func agents(
         snapshots: [ProviderSnapshot],
-        isInstalled: (ProviderID) -> Bool,
         isAdded: (ProviderID) -> Bool
     ) -> [ProviderID] {
-        let providers = Set(snapshots.map(\.providerID))
-        return ProviderID.allCases.filter { providers.contains($0) && (isInstalled($0) || isAdded($0)) }
+        let providers = Set(snapshots.filter {
+            $0.availability == .installed || isAdded($0.providerID)
+        }.map(\.providerID))
+        return ProviderID.allCases.filter { providers.contains($0) }
     }
 }

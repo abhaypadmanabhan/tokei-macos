@@ -56,7 +56,8 @@ enum SavedSnapshotAging {
             },
             headlineAccountID: snapshot.headlineAccountID,
             dailyCacheReadTotals: snapshot.dailyCacheReadTotals,
-            dailyAllKindTotals: snapshot.dailyAllKindTotals
+            dailyAllKindTotals: snapshot.dailyAllKindTotals,
+            availability: snapshot.availability
         )
     }
 

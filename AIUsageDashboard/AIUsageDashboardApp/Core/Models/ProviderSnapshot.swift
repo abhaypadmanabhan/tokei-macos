@@ -4,6 +4,8 @@ public struct ProviderSnapshot: Sendable, Identifiable {
     public var id: ProviderID { providerID }
     public let providerID: ProviderID
     public let displayName: String
+    /// Provider-reported installation state, refreshed by the registry.
+    public var availability: ProviderAvailability
     public let authStatus: AuthStatus
     public let quotaWindows: [QuotaWindow]
     public let todayUsage: TokenUsage
@@ -85,10 +87,12 @@ public struct ProviderSnapshot: Sendable, Identifiable {
         accounts: [ProviderAccountUsage]? = nil,
         headlineAccountID: String? = nil,
         dailyCacheReadTotals: [Date: Int]? = nil,
-        dailyAllKindTotals: [Date: Int]? = nil
+        dailyAllKindTotals: [Date: Int]? = nil,
+        availability: ProviderAvailability = .installed
     ) {
         self.providerID = providerID
         self.displayName = displayName
+        self.availability = availability
         self.authStatus = authStatus
         self.quotaWindows = quotaWindows
         self.todayUsage = todayUsage
