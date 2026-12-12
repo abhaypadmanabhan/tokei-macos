@@ -70,7 +70,9 @@ struct AddAgentDrawer: View {
         let path = ProviderMetadata.localPaths(for: id).first ?? "\u{2014}"
 
         return HStack(spacing: 12) {
-            ProviderBrandMark.tinted(id, size: 24)
+            ProviderIcon(provider: id, size: 16)
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(displayName(id))
