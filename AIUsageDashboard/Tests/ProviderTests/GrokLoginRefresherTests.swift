@@ -27,12 +27,12 @@ final class GrokLoginRefresherTests: XCTestCase {
 
     func testResolverRejectsWritableFileOrParentAndNonExecutable() throws {
         for mode in [0o722, 0o770, 0o600] {
-            try FileManager.default.setAttributes([.posixPermissions: mode], atPath: binary.path)
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: binary.path)
             XCTAssertNil(CLIGrokLoginRefresher.resolveBinary(candidates: [binary]))
         }
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], atPath: binary.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o777],
-                                             atPath: binary.deletingLastPathComponent().path)
+                                             ofItemAtPath: binary.deletingLastPathComponent().path)
         XCTAssertNil(CLIGrokLoginRefresher.resolveBinary(candidates: [binary]))
     }
 
@@ -73,13 +73,13 @@ final class GrokLoginRefresherTests: XCTestCase {
 
     func testRunnerRechecksTrustBeforeLaunch() async throws {
         let refresher = CLIGrokLoginRefresher(home: home, environment: [:], candidates: [binary])
-        try FileManager.default.setAttributes([.posixPermissions: 0o777], atPath: binary.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: binary.path)
         let result = await refresher.refresh()
         XCTAssertFalse(result)
     }
 
     private func installFixture(_ script: String) throws {
         try Data((script + "\n").utf8).write(to: binary)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], atPath: binary.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
     }
 }

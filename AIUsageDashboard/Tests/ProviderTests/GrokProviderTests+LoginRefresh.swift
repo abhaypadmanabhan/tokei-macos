@@ -66,7 +66,7 @@ extension GrokProviderTests {
         let client = makeClient(refresher: refresher)
         await assertExpired(client)
         try FileManager.default.setAttributes(
-            [.modificationDate: now.addingTimeInterval(30)], atPath: home.appendingPathComponent("auth.json").path
+            [.modificationDate: now.addingTimeInterval(30)], ofItemAtPath: home.appendingPathComponent("auth.json").path
         )
         await assertExpired(client)
         let calls = await refresher.calls
