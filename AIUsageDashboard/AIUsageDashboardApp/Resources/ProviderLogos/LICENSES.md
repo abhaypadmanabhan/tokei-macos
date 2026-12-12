@@ -1,5 +1,7 @@
 # Provider identity artwork
 
+Permission basis: Abhay directed Tokei to use real provider logos and official marks, following each provider’s usage rules, in [GitHub #114 on Dec 7, 2026 at 18:53Z](https://github.com/abhaypadmanabhan/tokei-macos/issues/114#issuecomment-7492753487). The Factory Lead confirmed that direction as the basis for this use on Dec 12 in Paperclip TOK-23 (comment `96eb8893-21b6-48dc-8a72-898265ea1e2d`).
+
 Checked 2026-12-11. Marks belong to their respective owners. Tokei uses them only
 as secondary identifiers of the source being tracked, without endorsement or
 partnership. Asset SVG paths and colours come from official downloads, rendered as original
