@@ -12,10 +12,10 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let assets: [ProviderID: String] = [
             .claudeCode: "provider_claude", .codex: "provider_openai", .cursor: "provider_cursor",
-            .cline: "provider_cline"
+            .cline: "provider_cline", .antigravity: "provider_antigravity"
         ]
         let monograms: [ProviderID: String] = [
-            .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+            .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
         ]
         XCTAssertEqual(Set(monograms.values).count, monograms.count)
         var identifiers = Set<String>()
@@ -93,9 +93,9 @@ final class ProviderIconTests: XCTestCase {
         }
     }
 
-    func testAntigravityUsesMonogramUntilFiltersCanBeRendered() {
+    func testAntigravityUsesOfficialRenderedMarkAtEverySize() {
         for size in [12.0, 16, 20, 40] {
-            XCTAssertEqual(ProviderMetadata.iconSource(for: .antigravity, size: size), .monogram("Ag"))
+            XCTAssertEqual(ProviderMetadata.iconSource(for: .antigravity, size: size), .asset("provider_antigravity"))
         }
     }
 

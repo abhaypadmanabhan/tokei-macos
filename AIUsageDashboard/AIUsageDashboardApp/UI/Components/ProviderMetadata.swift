@@ -276,7 +276,6 @@ enum ConfidenceSource {
     }
 
     /// Estimated quota replays a provider reading; name its age beyond the refresh window.
-    /// The popover omits the provider name; other surfaces supply it.
     static func quotaCaption(
         _ confidence: MetricConfidence, provider: String = "", observedAt: Date?, now: Date, refreshWindow: TimeInterval
     ) -> String? {
@@ -391,6 +390,7 @@ extension ProviderMetadata {
         case .codex: return .asset("provider_openai")
         case .cursor: return .asset("provider_cursor")
         case .cline: return .asset("provider_cline")
+        case .antigravity: return .asset("provider_antigravity")
         // At smaller sizes the official 16×20 minimum and clear space cannot fit.
         case .opencode where size >= 40: return .asset("provider_opencode")
         default:

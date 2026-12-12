@@ -10,9 +10,10 @@ unchanged paths: 134 134 448 448 within the original 716×716 artboard. This lea
 approximately 45 units of internal margin around the 358-unit mark; the row slot
 and gap provide additional surrounding space. D&Q must verify spacing in context.
 The catalog preserves vectors and selects supplied light/dark artwork. Claude's kit supplies one Clay Spark SVG; the same
-original is used for both appearances. Antigravity's full-colour SVG loses blur
-filters in the asset compiler, so ProviderIcon uses Ag in both appearances until renderable official art exists.
-The original full-colour/white SVGs remain archived in the catalog, unused.
+original is used for both appearances. Antigravity's official marks are used unmodified.
+Every surface that uses ProviderIcon forces dark, so users see the white mark.
+The light full-colour SVG compiles without its blur and is not shown. If a light
+appearance is ever added, revisit it (#190).
 
 Available renderable marks appear at every ProviderIcon size except OpenCode,
 whose minimum 16×20 mark plus clear space needs a 40pt slot. Monograms use ordinary text in
@@ -23,7 +24,7 @@ plain ink2 at a fixed 10pt system semibold font in an 18pt minimum slot.
 | Claude Code | https://www.anthropic.com/press-kit ; https://www.anthropic.com/legal/trademark-guidelines | Official Claude Spark, not the Anthropic letter symbol. Guidelines require prior approval of materials; Abhay's Dec 7 direction on #114 and Factory Lead confirmation recorded in TOK-23 are the basis for this use. |
 | Codex / OpenAI | https://openai.com/brand/ ; https://cdn.openai.com/brand/openai-logos.zip | Official black/white Blossom with tighter viewport and unchanged paths; secondary identification of OpenAI, no claim of a Codex-specific mark. |
 | Cursor | https://cursor.com/brand | Official standalone 2D cube, supplied light/dark variants. |
-| Antigravity | https://antigravity.google/press/ | Keep Ag: asset compilation drops the full-colour SVG blur filters. Original full-colour/white icons are retained for provenance, not selected. |
+| Antigravity | https://antigravity.google/press/ | Official marks used unmodified. Every surface using ProviderIcon forces dark, so users see the white mark. The light full-colour SVG compiles without its blur and is not shown; revisit if a light appearance is added (#190). |
 | Cline | https://cline.bot/brand | Official standalone Bot, supplied light/dark variants. |
 | OpenCode | https://opencode.ai/brand | Original logo requires 16×20 minimum, 4:5 aspect, 4px steps and two strokes of clear space; retained at ≥40pt. Smaller slots keep Oc because the minimum and clear space cannot fit. |
 | Gemini | https://about.google/brand-resource-center/products-and-services/ | No downloadable Gemini standalone kit established in the published product resources; keep Gm. Do not extract a website/app icon or substitute other art. |
