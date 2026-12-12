@@ -96,6 +96,8 @@ public actor GrokBillingClientImpl: GrokBillingClient {
     private var refreshFailure: RefreshFailure?
     private var lastSuccessfulRefresh: Date?
     private var refreshTask: Task<GrokLogin?, Never>?
+    // Observable internally so concurrency tests can wait for a fetch to join the renewal.
+    private(set) var refreshWaiterCount = 0
 
     private struct RefreshFailure: Codable {
         let until: Date
@@ -209,12 +211,17 @@ public actor GrokBillingClientImpl: GrokBillingClient {
     /// relaunch cannot turn a broken CLI into repeated login attempts.
     private func refreshLogin(rejectedKey: String? = nil) async -> GrokLogin? {
         guard !cooldownStore.isActive(at: now()) else { return nil }
-        if let refreshTask { return await refreshTask.value }
+        if let refreshTask {
+            refreshWaiterCount += 1
+            defer { refreshWaiterCount -= 1 }
+            return await refreshTask.value
+        }
         // Another fetch (or an interactive CLI) may already have renewed the rejected key.
         if let rejectedKey, let current = try? usableLogin(), current.key != rejectedKey { return current }
         let date = now()
         // The CLI can rewrite the login while this URL retains cached resource values.
-        let modified = (try? FileManager.default.attributesOfItem(atPath: authFileURL.path))?[.modificationDate] as? Date
+        let attributes = try? FileManager.default.attributesOfItem(atPath: authFileURL.path)
+        let modified = attributes?[.modificationDate] as? Date
         let failure = refreshFailure ?? (try? Data(contentsOf: refreshBackoffURL)).flatMap {
             try? JSONDecoder().decode(RefreshFailure.self, from: $0)
         }

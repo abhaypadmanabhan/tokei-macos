@@ -79,10 +79,23 @@ extension GrokProviderTests {
         GrokStubProtocol.response = (Data(Self.creditsBody.utf8), 200)
         let client = makeClient(refresher: refresher)
         let first = Task { try await client.fetchBilling() }
-        await refresher.waitUntilCalled()
+        guard await refresher.waitUntilCalled() else {
+            await refresher.release()
+            _ = try? await first.value
+            XCTFail("The first fetch did not start login refresh within 10 seconds")
+            return
+        }
         let second = Task { try await client.fetchBilling() }
+        // Task creation does not guarantee the second fetch has read the expired login.
+        // Keep the fixture rewrite paused until that fetch is awaiting the shared renewal.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while await client.refreshWaiterCount == 0, ContinuousClock.now < deadline {
+            do { try await Task.sleep(nanoseconds: 1_000_000) } catch { break }
+        }
+        let waiters = await client.refreshWaiterCount
         await refresher.release()
         let bodies = try await [first.value, second.value]
+        XCTAssertEqual(waiters, 1, "The second fetch must join before refresh is released")
         XCTAssertTrue(bodies.allSatisfy { GrokBillingSummary.decode($0)?.usedPercent == 7.25 })
         let calls = await refresher.calls
         XCTAssertEqual(calls, 1)
@@ -204,7 +217,6 @@ extension GrokProviderTests {
 actor StubGrokLoginRefresher: GrokLoginRefresher {
     private let action: @Sendable () -> Bool
     private var paused: Bool
-    private var started: CheckedContinuation<Void, Never>?
     private var resume: CheckedContinuation<Void, Never>?
     private(set) var calls = 0
 
@@ -215,14 +227,16 @@ actor StubGrokLoginRefresher: GrokLoginRefresher {
 
     func refresh() async -> Bool {
         calls += 1
-        started?.resume()
-        started = nil
         if paused { await withCheckedContinuation { resume = $0 } }
         return action()
     }
 
-    func waitUntilCalled() async {
-        if calls == 0 { await withCheckedContinuation { started = $0 } }
+    func waitUntilCalled() async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+        while calls == 0, ContinuousClock.now < deadline {
+            do { try await Task.sleep(nanoseconds: 1_000_000) } catch { return false }
+        }
+        return calls > 0
     }
 
     func release() {
