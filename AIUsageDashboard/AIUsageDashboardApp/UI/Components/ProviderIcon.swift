@@ -3,7 +3,7 @@ import SwiftUI
 import AIUsageDashboardCore
 
 /// Provider identity, never a data-series tint. Official vectors retain their
-/// original colours and clear space; an unpermitted mark uses a distinct monogram.
+/// original colours and clear space; an unavailable mark uses a distinct monogram.
 /// Standalone icons speak their provider name. Hide decorative instances when the
 /// parent already names the provider, so VoiceOver does not repeat it.
 struct ProviderIcon: View {

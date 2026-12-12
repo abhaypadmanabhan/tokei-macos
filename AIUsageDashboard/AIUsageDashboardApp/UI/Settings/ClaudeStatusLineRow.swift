@@ -13,7 +13,7 @@ struct ClaudeStatusLineRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.xs) {
             HStack(spacing: 10) {
-                ProviderBrandMark.tinted(.claudeCode, size: 18)
+                ProviderIcon(provider: .claudeCode, size: 16)
                 Text("Claude Code")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink2)
