@@ -191,20 +191,13 @@ final class ProviderIconTests: XCTestCase {
             let data = try Data(contentsOf: folder.appendingPathComponent("Contents.json"))
             let contents = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
             let properties = try XCTUnwrap(contents["properties"] as? [String: Any])
-            let raster = name == "provider_antigravity"
-            XCTAssertEqual(properties["preserves-vector-representation"] as? Bool, raster ? nil : true)
+            XCTAssertEqual(properties["preserves-vector-representation"] as? Bool, true)
             XCTAssertEqual(properties["template-rendering-intent"] as? String, "original")
             let images = try XCTUnwrap(contents["images"] as? [[String: Any]])
-            XCTAssertEqual(images.count, raster ? 6 : 2)
-            if raster {
-                for dark in [false, true] {
-                    let variants = images.filter { ($0["appearances"] != nil) == dark }
-                    XCTAssertEqual(Set(variants.compactMap { $0["scale"] as? String }), ["1x", "2x", "3x"])
-                }
-            }
+            XCTAssertEqual(images.count, 2)
             for image in images {
                 let filename = try XCTUnwrap(image["filename"] as? String)
-                XCTAssertEqual(URL(fileURLWithPath: filename).pathExtension, raster ? "png" : "svg")
+                XCTAssertEqual(URL(fileURLWithPath: filename).pathExtension, "svg")
                 XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(filename).path))
             }
             let dark = try XCTUnwrap(images.last?["appearances"] as? [[String: String]])
