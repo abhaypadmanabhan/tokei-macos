@@ -95,13 +95,14 @@ public actor CursorProvider: UsageProvider {
         await mergeCLILimits(
             networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
+        let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
             providerID: id,
             displayName: displayName,
             authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
-            todayUsage: onlineUsage?.today ?? .unavailable,
+            todayUsage: today,
             weekUsage: onlineUsage?.week ?? .unavailable,
             monthUsage: onlineUsage?.month,
             costUsage: onlineUsage?.cost,
@@ -109,7 +110,7 @@ public actor CursorProvider: UsageProvider {
             lastSyncedAt: Date(),
             dailyTotals: onlineUsage.flatMap { $0.dailyTotals.isEmpty ? nil : $0.dailyTotals },
             hourlyTotals: onlineUsage?.hourlyTotals,
-            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: onlineUsage?.today ?? .unavailable)],
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: today)],
             dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
     }
