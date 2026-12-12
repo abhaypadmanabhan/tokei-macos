@@ -213,8 +213,8 @@ public actor GrokBillingClientImpl: GrokBillingClient {
         // Another fetch (or an interactive CLI) may already have renewed the rejected key.
         if let rejectedKey, let current = try? usableLogin(), current.key != rejectedKey { return current }
         let date = now()
-        let modified = (try? authFileURL.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate
+        // The CLI can rewrite the login while this URL retains cached resource values.
+        let modified = (try? FileManager.default.attributesOfItem(atPath: authFileURL.path))?[.modificationDate] as? Date
         let failure = refreshFailure ?? (try? Data(contentsOf: refreshBackoffURL)).flatMap {
             try? JSONDecoder().decode(RefreshFailure.self, from: $0)
         }

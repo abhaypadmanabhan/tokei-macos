@@ -45,7 +45,7 @@ final class GrokLoginRefresherTests: XCTestCase {
         try installFixture("""
         #!/bin/sh
         [ "$#" -eq 1 ] && [ "$1" = models ] || exit 10
-        [ "$PWD" = "$HOME" ] || exit 11
+        [ "$(pwd -P)" = "$(cd "$HOME" && pwd -P)" ] || exit 11
         [ "$PATH" = /usr/bin:/bin:/usr/sbin:/sbin ] || exit 12
         [ "$GROK_HOME" = "$HOME/fixture-grok" ] || exit 13
         [ -z "${TOKEI_TEST_SECRET+x}" ] || exit 14
