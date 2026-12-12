@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import XCTest
 
 final class DesignRefinementTests: XCTestCase {
@@ -60,6 +61,9 @@ final class DesignRefinementTests: XCTestCase {
     }
 
     func testPrimaryButtonDoesNotInheritTheContainersFocusRing() throws {
+        guard CGSessionCopyCurrentDictionary() != nil else {
+            throw XCTSkip("needs a GUI login session: no window server (#180)")
+        }
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
         let overview = try source("UI/Overview/OverviewView.swift")
