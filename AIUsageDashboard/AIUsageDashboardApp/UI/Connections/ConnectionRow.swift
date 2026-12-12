@@ -66,6 +66,7 @@ struct ConnectionRow: View {
 
     private var hasLiveData: Bool {
         viewModel.gaugeUtilizations.contains { $0.providerID == providerID }
+            || viewModel.sharedPoolReading(for: providerID) != nil
             // Copilot's billing meters are counts, never a gauge; a provider-reported one is live.
             || (providerID == .copilot && snapshot?.quotaWindows.contains {
                 $0.type == .credits && $0.confidence == .providerReported && $0.observedAt != nil

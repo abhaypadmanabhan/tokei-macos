@@ -11,6 +11,8 @@ public enum SharedQuotaPool {
     public static let superGrokBucketKey = "supergrok_pool"
     public static let superGrokLabel = "SuperGrok pool"
 
+    public static var superGrokNotice: String { notice(for: superGrokBucketKey, keptBy: .grok) }
+
     /// The provider whose row shows each pool when several report it.
     static let owners: [String: ProviderID] = [superGrokBucketKey: .grok]
 
@@ -60,8 +62,8 @@ public enum SharedQuotaPool {
         }
     }
 
-    /// The detail screen can show the canonical pool from the other provider without
-    /// giving it a second window in totals or routing. Cursor must have reported the pool.
+    /// Display surfaces can show the canonical pool from the other provider without
+    /// giving it a second window in totals or routing. Cursor must have reported or named the pool.
     public static func alternateSuperGrokReading(
         for snapshot: ProviderSnapshot, in snapshots: [ProviderSnapshot], now: Date
     ) -> QuotaWindow? {
@@ -72,7 +74,7 @@ public enum SharedQuotaPool {
         switch snapshot.providerID {
         case .grok: other = .cursor
         case .cursor:
-            guard snapshot.warnings.contains(where: { $0.message == notice(for: superGrokBucketKey, keptBy: .grok) })
+            guard snapshot.warnings.contains(where: { $0.message == superGrokNotice })
             else { return nil }
             other = .grok
         default: return nil

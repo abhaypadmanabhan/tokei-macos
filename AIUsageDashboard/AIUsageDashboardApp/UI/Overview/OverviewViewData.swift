@@ -15,6 +15,7 @@ extension OverviewView {
     /// A live reading when the provider has one, else what its row can honestly say.
     func quotaState(for id: ProviderID) -> ProviderQuotaState {
         if let util = tightestByProvider[id] { return .live(util) }
+        if let shared = viewModel.sharedPoolReading(for: id) { return .live(shared) }
         let snapshot = viewModel.snapshot(for: id)
         return .gap(QuotaGap.classify(
             id,
