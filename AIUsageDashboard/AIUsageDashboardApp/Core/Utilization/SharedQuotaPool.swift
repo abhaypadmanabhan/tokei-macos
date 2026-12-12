@@ -119,7 +119,8 @@ extension ProviderSnapshot {
             dailyModelUsage: dailyModelUsage,
             accounts: accounts, headlineAccountID: headlineAccountID,
             dailyCacheReadTotals: dailyCacheReadTotals,
-            dailyAllKindTotals: dailyAllKindTotals
+            dailyAllKindTotals: dailyAllKindTotals,
+            availability: availability
         )
     }
 }

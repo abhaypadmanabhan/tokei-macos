@@ -119,6 +119,8 @@ extension ProviderSnapshot: Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         providerID = try container.decode(ProviderID.self, forKey: .providerID)
         displayName = try container.decode(String.self, forKey: .displayName)
+        // Installation state is refreshed by the registry, not persisted in saved snapshots.
+        availability = .installed
         authStatus = try container.decode(AuthStatus.self, forKey: .authStatus)
         quotaWindows = try container.decode([QuotaWindow].self, forKey: .quotaWindows)
         todayUsage = try container.decode(TokenUsage.self, forKey: .todayUsage)

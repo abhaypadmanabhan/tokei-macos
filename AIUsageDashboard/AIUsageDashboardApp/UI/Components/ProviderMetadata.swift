@@ -1,8 +1,8 @@
 import Foundation
 import AIUsageDashboardCore
 
-/// Honest capability tier for a provider row, derived entirely from the public
-/// `ProviderSnapshot` shape (no access to the provider-side `ProviderCapabilities`
+/// Honest capability tier for a provider row, derived from installation state and
+/// the public `ProviderSnapshot` shape (no access to the provider-side `ProviderCapabilities`
 /// OptionSet, which never crosses into UI). A provider can move between tiers as
 /// its snapshot changes (e.g. Cursor moves from `.planOnly` to `.fullMetrics` the
 /// moment the network-usage toggle starts returning real token data) — the UI
@@ -23,7 +23,7 @@ enum ProviderCapabilityTier {
     }
 
     static func classify(_ snapshot: ProviderSnapshot?) -> ProviderCapabilityTier {
-        guard let snapshot else { return .notInstalled }
+        guard let snapshot, snapshot.availability == .installed else { return .notInstalled }
 
         let hasTokenData = snapshot.todayUsage.confidence != .unavailable
             || snapshot.weekUsage.confidence != .unavailable
@@ -100,7 +100,7 @@ enum ProviderMetadata {
         case .cursor:
             return ["~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"]
         case .antigravity:
-            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb"]
+            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb", "~/.gemini/antigravity"]
         case .opencode:
             return ["~/.local/share/opencode"]
         case .gemini:

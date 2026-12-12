@@ -5,7 +5,7 @@ import AIUsageDashboardCore
 /// L220-268): one management card per connected agent, plus the honest,
 /// local-first framing and the privacy note that anchors the app's whole pitch.
 ///
-/// Every detected agent appears here — including hidden ones (dimmed, so they can
+/// Every detected or added agent appears here — including hidden ones (dimmed, so they can
 /// be un-hidden) — ordered by the canonical provider order for stability. Each
 /// card owns its own visibility, rescan, and live-quota bindings (`ConnectionRow`);
 /// this view only lays them out and carries the framing copy.
@@ -14,10 +14,13 @@ struct ConnectionsView: View {
     /// Opens the shell's Add-agent drawer (overlaid on the whole window).
     var onAddAgent: () -> Void = {}
 
-    /// Every provider that produced a snapshot this run, in canonical order.
+    /// Detected or added providers with a snapshot this run, in canonical order.
     /// Includes hidden providers so the Show toggle can bring them back.
     private var agents: [ProviderID] {
-        ProviderID.allCases.filter { viewModel.snapshot(for: $0) != nil }
+        ConnectionsList.agents(
+            snapshots: viewModel.snapshots,
+            isAdded: { AddAgentModel.isAdded($0) }
+        )
     }
 
     var body: some View {
