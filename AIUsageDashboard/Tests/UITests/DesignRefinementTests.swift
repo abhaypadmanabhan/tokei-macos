@@ -1,7 +1,5 @@
 import AppKit
-import CoreGraphics
 import XCTest
-
 final class DesignRefinementTests: XCTestCase {
     private var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -72,7 +70,8 @@ final class DesignRefinementTests: XCTestCase {
         guard process.terminationReason == .exit, process.terminationStatus == 0 else {
             return XCTFail("launchctl managername failed; cannot determine GUI session")
         }
-        try requireFocusRingAquaSession(managerName: String(decoding: data, as: UTF8.self))
+        guard let managerName = String(bytes: data, encoding: .utf8) else { return XCTFail("Invalid session UTF-8") }
+        try requireFocusRingAquaSession(managerName: managerName)
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
         let overview = try source("UI/Overview/OverviewView.swift")
