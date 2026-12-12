@@ -198,6 +198,12 @@ struct AgentQuotaBars: View {
                     .foregroundColor(PadzyTheme.ink)
                     .rollingNumber(util.usedPercent, reduceMotion: reduceMotion)
             }
+            if util.bucketKey == SharedQuotaPool.superGrokBucketKey {
+                Text("Shared SuperGrok pool · counted once")
+                    .font(.sans(size: 12))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             track(util, pace: row.pace)
             if let pace = row.pace {
                 PaceLine(pace: pace, resetAt: row.resetAt)

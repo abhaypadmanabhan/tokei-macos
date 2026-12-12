@@ -99,6 +99,9 @@ public actor CursorProvider: UsageProvider {
                     )
                 }
             case .encryptedSession:
+                if CursorUsageSummary.isSuperGrokPlan(state.membershipType) {
+                    warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
+                }
                 let pool = CursorUsageSummary.isSuperGrokPlan(state.membershipType)
                     ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
                     : ""

@@ -1,5 +1,5 @@
 import XCTest
-import AIUsageDashboardCore
+@testable import AIUsageDashboardCore
 
 final class ProviderDetailQuotaTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_796_160_000)
@@ -89,6 +89,40 @@ final class ProviderDetailQuotaTests: XCTestCase {
             XCTAssertEqual(ProviderDetailQuota(snapshot: empty, snapshots: [empty], now: now)
                 .onlineOffer(for: id, in: defaults), .enable)
         }
+    }
+
+    @MainActor
+    func testEncryptedSuperDisplayReadingDoesNotChangeAggregateOrTightest() throws {
+        let cursor = ProviderSnapshot(
+            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
+            warnings: [ProviderWarning(
+                message: "Quota: SuperGrok pool, shared with Grok; counted once there.", level: .info
+            )]
+        )
+        let grok = snapshot(.grok, windows: [pool(.grok, used: 33)])
+        let model = DashboardViewModel(now: { self.now })
+        model.snapshots = [cursor, grok]
+        let before = model.tightestAccountPressure
+        let reading = try XCTUnwrap(model.sharedPoolReading(for: .cursor))
+        XCTAssertEqual(reading.usedPercent, 33)
+        XCTAssertEqual(reading.providerID, .grok)
+        XCTAssertEqual(reading.bucketKey, "supergrok_pool")
+        XCTAssertEqual(model.gaugeUtilizations.map(\.providerID), [.grok])
+        XCTAssertEqual(model.tightestAccountPressure, before)
+        XCTAssertEqual(UtilizationEngine.aggregate(from: model.snapshots)?.coveredProviders, [.grok])
+        let detail = ProviderDetailQuota(snapshot: cursor, snapshots: model.snapshots, now: now)
+        XCTAssertEqual(detail.windows.first?.used, 33)
+        XCTAssertFalse(detail.showsEnableOnline)
+
+        for windows in [[], [pool(.grok, used: 33, resetAt: now)]] {
+            model.snapshots = [cursor, snapshot(.grok, windows: windows)]
+            XCTAssertNil(model.sharedPoolReading(for: .cursor))
+            XCTAssertEqual(QuotaGap.reason(for: cursor),
+                           "uses the shared SuperGrok pool; turn on Grok usage and sign in to Grok")
+        }
+        model.snapshots = [snapshot(.cursor, windows: []), grok]
+        XCTAssertNil(model.sharedPoolReading(for: .cursor), "Non-Super must not borrow the pool")
     }
 
     private func snapshot(_ provider: ProviderID, windows: [QuotaWindow]) -> ProviderSnapshot {

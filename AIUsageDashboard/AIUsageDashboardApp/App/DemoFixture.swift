@@ -40,6 +40,7 @@ enum DemoFixture {
             "maxxer.planCost.cursor": 20.0,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
+            "grokNetworkUsageEnabled": true,
             "antigravityOnlineQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
@@ -181,7 +182,9 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        let snapshots = quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar)
+        let snapshots = superPoolVariant(
+            quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar), now: now
+        )
         return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
 
@@ -323,7 +326,38 @@ extension DemoFixture {
     private enum ProviderOrder {
         static var demo: [ProviderID] {
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
-            return UserDefaults.standard.string(forKey: "TokeiDemoQuotaRows") == "five" ? base + [.grok] : base
+            let pool = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool")
+            return UserDefaults.standard.string(forKey: "TokeiDemoQuotaRows") == "five" || pool != nil
+                ? base + [.grok] : base
+        }
+    }
+
+    /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
+    private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
+        return snapshots.map { snapshot in
+            switch snapshot.providerID {
+            case .cursor:
+                return ProviderSnapshot(
+                    providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
+                    warnings: [
+                        ProviderWarning(message: "Plan: Super (active)", level: .info),
+                        ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info)
+                    ], lastSyncedAt: now
+                )
+            case .grok:
+                let windows = variant == "missing" ? [] : [window(
+                    .grok, .weekly, used: 33, resetIn: 86_400, duration: 7 * 86_400,
+                    observed: now, now: now, bucket: SharedQuotaPool.superGrokBucketKey,
+                    label: SharedQuotaPool.superGrokLabel
+                )]
+                return provider(
+                    .grok, "Grok", now: now, calendar: .current, dailyScale: 600_000, seed: 13,
+                    models: [("grok-code-fast-1", 1)], windows: windows, warnings: []
+                )
+            default: return snapshot
+            }
         }
     }
 

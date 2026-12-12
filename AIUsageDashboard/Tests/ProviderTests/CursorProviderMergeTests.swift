@@ -119,6 +119,40 @@ extension CursorProviderTests {
         }
     }
 
+    func testEncryptedSuperUsesGrokPoolWithoutAddingASecondWindow() async throws {
+        let cursor = try await mergedSnapshot(online: .encrypted, cli: .noCredentials, membership: "super")
+        XCTAssertTrue(cursor.warnings.contains {
+            $0.level == .info && $0.message == "Quota: SuperGrok pool, shared with Grok; counted once there."
+        })
+        XCTAssertTrue(cursor.quotaWindows.isEmpty)
+        XCTAssertEqual(cursor.accounts?.first?.quotaStatus, .disabled)
+        let now = referenceNow
+        let grok = ProviderSnapshot(
+            providerID: .grok, displayName: "Grok", authStatus: .authenticated,
+            quotaWindows: [QuotaWindow(
+                providerID: .grok, type: .weekly, used: 33, limit: 100,
+                resetAt: now.addingTimeInterval(86_400), confidence: .providerReported, source: "fixture",
+                label: "SuperGrok pool", bucketKey: "supergrok_pool", observedAt: now
+            )], todayUsage: .unavailable, weekUsage: .unavailable
+        )
+        let snapshots = SharedQuotaPool.deduplicated([cursor, grok], now: now)
+        let reading = SharedQuotaPool.alternateSuperGrokReading(for: cursor, in: snapshots, now: now)
+        XCTAssertEqual(reading?.used, 33)
+        XCTAssertEqual(reading?.providerID, .grok)
+        XCTAssertEqual(snapshots.flatMap(\.quotaWindows).count, 1)
+        XCTAssertEqual(UtilizationEngine.aggregate(from: snapshots)?.coveredProviders, [.grok])
+        XCTAssertEqual(UtilizationEngine.aggregate(from: snapshots)?.usedPercent, 33)
+        XCTAssertEqual(UtilizationEngine.utilizations(from: snapshots).map(\.providerID), [.grok])
+        XCTAssertEqual(cursor.todayUsage.totalTokens, nil)
+    }
+
+    func testEncryptedNonSuperDoesNotBorrowGrokPool() async throws {
+        let cursor = try await mergedSnapshot(online: .encrypted, cli: .noCredentials)
+        XCTAssertFalse(cursor.warnings.contains { $0.message.contains("SuperGrok") })
+        XCTAssertTrue(cursor.quotaWindows.isEmpty)
+        XCTAssertEqual(cursor.accounts?.first?.quotaStatus, .disabled)
+    }
+
     func testCLIAvailableKeepsOnlineSuperGrokPoolAndUsage() async throws {
         let summary = CursorFixtures.usageSummary.replacingOccurrences(of: "\"pro\"", with: "\"super\"")
         let snapshot = try await mergedSnapshot(online: .success, cli: .available, membership: "super",
