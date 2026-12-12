@@ -45,7 +45,7 @@ struct RouteNextView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let target = suggestion.target {
                     ProviderIcon(provider: target, size: 16)
-                        .frame(width: 18, height: 18)
+                        .frame(width: compact ? 16 : 18, height: compact ? 16 : 18)
                         .accessibilityHidden(true)
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                 }
