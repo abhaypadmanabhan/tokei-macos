@@ -362,8 +362,6 @@ enum StatusRows {
     }
 }
 
-/// An original official asset or a distinct monogram when no usable standalone mark
-/// is available at this size. Pure selection covers all provider cases.
 enum ProviderIconSource: Equatable {
     case asset(String), monogram(String)
 }
@@ -383,7 +381,6 @@ extension ProviderMetadata {
         }
     }
 
-    // Antigravity SVG blur filters do not survive asset compilation; use Ag until renderable art exists.
     private static let monograms: [ProviderID: String] = [
         .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
     ]

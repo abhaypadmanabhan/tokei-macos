@@ -100,20 +100,19 @@ final class ProviderIconTests: XCTestCase {
     }
 
     func testAgentsAndLiveQuotaUseOriginalProviderIcons() throws {
-        for path in ["UI/Connections/ConnectionRow.swift", "UI/Settings/ClaudeStatusLineRow.swift"] {
-            let source = try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertTrue(source.contains("ProviderIcon("), path)
-            XCTAssertFalse(source.contains("ProviderBrandMark"), path)
-        }
         let agents = try String(
             contentsOf: app.appendingPathComponent("UI/Connections/ConnectionRow.swift"), encoding: .utf8
         )
-        XCTAssertTrue(agents.contains("ProviderIcon(provider: providerID, size: 20)"))
+        let gemini = "if providerID == .gemini {\n                ProviderBrandMark.tinted(.gemini, size: 28)"
+        XCTAssertTrue(agents.contains(gemini))
+        XCTAssertEqual(agents.components(separatedBy: "ProviderBrandMark").count, 2)
+        XCTAssertTrue(agents.contains("} else {\n                ProviderIcon(provider: providerID, size: 20)"))
         XCTAssertTrue(agents.contains(".frame(width: 28, height: 28)"))
         let quota = try String(
             contentsOf: app.appendingPathComponent("UI/Settings/ClaudeStatusLineRow.swift"), encoding: .utf8
         )
         XCTAssertTrue(quota.contains("ProviderIcon(provider: .claudeCode, size: 16)"))
+        XCTAssertFalse(quota.contains("ProviderBrandMark"))
     }
 
     func testEveryMonogramFitsEveryRenderedSlotAtTheProductionFont() throws {
