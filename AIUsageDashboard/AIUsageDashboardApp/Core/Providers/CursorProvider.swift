@@ -65,39 +65,18 @@ public actor CursorProvider: UsageProvider {
         )
         var warnings = state.warnings
 
-        // Offline baseline: the state DB carries only accepted code-line counts, never
-        // token counts. These stay as the fallback if the online path is off or fails.
+        // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
+        // The export may not span all history, so lifetime usage always remains unavailable.
         var quotaWindows: [QuotaWindow] = []
         var quotaState = QuotaFetchState(status: .disabled)
-        var todayUsage: TokenUsage = .unavailable
-        var weekUsage: TokenUsage = .unavailable
-        var monthUsage: TokenUsage?
-        var lifetimeUsage: TokenUsage?
-        var costUsage: CostUsage?
-        var dailyTotals: [Date: Int]?
-        var dailyCacheReads: [Date: Int]?
-        var hourlyTotals: [Date: Int]?
+        var onlineUsage: OnlineUsage?
 
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
             switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
                 quotaState = QuotaFetchState(status: .eligible)
-                // Real token usage supersedes the offline code-line stats.
-                todayUsage = online.today
-                weekUsage = online.week
-                monthUsage = online.month
-                lifetimeUsage = nil // the export may not span all history — don't claim lifetime.
-                costUsage = online.cost
-                dailyTotals = online.dailyTotals.isEmpty ? nil : online.dailyTotals
-                dailyCacheReads = online.dailyCacheReads
-                hourlyTotals = online.hourlyTotals
-                if let summary = online.summary {
-                    quotaWindows = summary.quotaWindows(
-                        observedAt: online.summaryObservedAt,
-                        fallbackLabel: state.planLabel,
-                        planMembership: state.membershipType
-                    )
-                }
+                onlineUsage = online
+                quotaWindows = online.quotaWindows(planLabel: state.planLabel, membershipType: state.membershipType)
             case .encryptedSession:
                 warnings += encryptedSessionWarnings(membershipType: state.membershipType)
             case .missingSession:
@@ -122,17 +101,16 @@ public actor CursorProvider: UsageProvider {
             displayName: displayName,
             authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
-            todayUsage: todayUsage,
-            weekUsage: weekUsage,
-            monthUsage: monthUsage,
-            lifetimeUsage: lifetimeUsage,
-            costUsage: costUsage,
+            todayUsage: onlineUsage?.today ?? .unavailable,
+            weekUsage: onlineUsage?.week ?? .unavailable,
+            monthUsage: onlineUsage?.month,
+            costUsage: onlineUsage?.cost,
             warnings: warnings,
             lastSyncedAt: Date(),
-            dailyTotals: dailyTotals,
-            hourlyTotals: hourlyTotals,
-            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)],
-            dailyCacheReadTotals: dailyCacheReads
+            dailyTotals: onlineUsage.flatMap { $0.dailyTotals.isEmpty ? nil : $0.dailyTotals },
+            hourlyTotals: onlineUsage?.hourlyTotals,
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: onlineUsage?.today ?? .unavailable)],
+            dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
     }
 
@@ -201,6 +179,14 @@ public actor CursorProvider: UsageProvider {
         let hourlyTotals: [Date: Int]?
         let summary: CursorUsageSummary?
         let summaryObservedAt: Date?
+
+        func quotaWindows(planLabel: String?, membershipType: String?) -> [QuotaWindow] {
+            summary?.quotaWindows(
+                observedAt: summaryObservedAt,
+                fallbackLabel: planLabel,
+                planMembership: membershipType
+            ) ?? []
+        }
     }
 
     private func fetchOnlineUsage(accessToken: String?, usageClient: CursorUsageClient) async -> OnlineFetch {
