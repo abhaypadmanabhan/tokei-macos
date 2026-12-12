@@ -44,7 +44,7 @@ final class SecondTicker: ObservableObject {
         now = clock()
         let interval: TimeInterval = 1
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            DispatchQueue.main.async { [weak self] in self?.tick() }
         }
         timer.tolerance = interval / 5
         self.timer = timer
@@ -57,6 +57,8 @@ final class SecondTicker: ObservableObject {
     #endif
 
     private func tick() {
+        // Hiding may invalidate the timer while its main-queue hop is still pending.
+        guard timer != nil else { return }
         fires += 1
         #if DEBUG
         Self.processFires += 1
