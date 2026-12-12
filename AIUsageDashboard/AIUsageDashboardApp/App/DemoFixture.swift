@@ -75,8 +75,11 @@ enum DemoFixture {
     /// shows the demo again; nothing reads the real logs and nothing writes the real files.
     @MainActor
     static func viewModel() -> DashboardViewModel {
-        let name = UserDefaults.standard.string(forKey: "TokeiDemoStore")
-            ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
+        // This variant must never inherit a successful Cursor reading from an earlier run.
+        let firstSyncFailed = UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "firstSyncFailed"
+        let name = firstSyncFailed ? "tokei-demo-\(UUID().uuidString)"
+            : UserDefaults.standard.string(forKey: "TokeiDemoStore")
+                ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
             URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
         )
@@ -103,7 +106,8 @@ enum DemoFixture {
         )
     }
 
-    /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
+    /// One demo agent. The initial stale interval proves silent recovery; `firstSyncFailed`
+    /// throws only for Cursor so the real sync path combines fresh and missing readings.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
         var displayName: String { id.rawValue }
@@ -114,7 +118,8 @@ enum DemoFixture {
             if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
                 try await Task.sleep(for: .seconds(1))
             }
-            if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
+            let status = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
+            if status == "offline" || (status == "firstSyncFailed" && id == .cursor) {
                 throw URLError(.notConnectedToInternet)
             }
             let now = demoReadingTime()
