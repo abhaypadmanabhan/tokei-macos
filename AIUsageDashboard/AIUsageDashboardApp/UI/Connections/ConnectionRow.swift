@@ -108,12 +108,8 @@ struct ConnectionRow: View {
 
     private var identityRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            if providerID == .gemini {
-                ProviderBrandMark.tinted(.gemini, size: 28)
-            } else {
-                ProviderIcon(provider: providerID, size: 20)
-                    .frame(width: 28, height: 28)
-            }
+            ProviderIcon(provider: providerID, size: 20)
+                .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {

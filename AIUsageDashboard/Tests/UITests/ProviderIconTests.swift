@@ -8,14 +8,14 @@ final class ProviderIconTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("AIUsageDashboardApp")
 
-    func testEveryProviderHasADistinctOfficialMarkOrMonogram() {
+    func testEveryProviderHasADistinctOfficialMarkSymbolOrMonogram() {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let assets: [ProviderID: String] = [
             .claudeCode: "provider_claude", .codex: "provider_openai", .cursor: "provider_cursor",
             .cline: "provider_cline"
         ]
         let monograms: [ProviderID: String] = [
-            .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+            .antigravity: "Ag", .copilot: "Cp", .grok: "Gk", .opencode: "Oc"
         ]
         XCTAssertEqual(Set(monograms.values).count, monograms.count)
         var identifiers = Set<String>()
@@ -29,10 +29,41 @@ final class ProviderIconTests: XCTestCase {
             case .monogram(let monogram):
                 XCTAssertEqual(monogram, monograms[provider])
                 XCTAssertTrue(identifiers.insert(monogram).inserted, "Duplicate identity for \(provider)")
+            default:
+                // Keep the test compilable on dev, where the symbol case does not exist yet.
+                XCTAssertEqual(provider, .gemini)
+                XCTAssertEqual(
+                    String(describing: ProviderMetadata.iconSource(for: provider, size: 16)), "symbol(\"sparkle\")"
+                )
+                XCTAssertTrue(identifiers.insert("sparkle").inserted)
             }
         }
         XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .asset("provider_openai"))
         XCTAssertEqual(identifiers.count, 9)
+    }
+
+    func testEveryProviderMarkResolvesThroughProviderIcon() throws {
+        let files = try XCTUnwrap(FileManager.default.enumerator(
+            at: app, includingPropertiesForKeys: nil
+        ))
+        var checkedFiles = 0
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertFalse(source.contains("ProviderBrandMark"), file.path)
+            XCTAssertFalse(source.contains("ProviderMark("), file.path)
+            checkedFiles += 1
+        }
+        XCTAssertGreaterThan(checkedFiles, 0)
+        let route = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/RouteNextView.swift"), encoding: .utf8
+        )
+        XCTAssertTrue(route.contains("ProviderIcon(provider: target"))
+        XCTAssertFalse(route.contains(".tinted("))
+        for size in [16.0, 20, 28] {
+            let source = ProviderMetadata.iconSource(for: .gemini, size: size)
+            XCTAssertNotEqual(source, .monogram("Gm"))
+            XCTAssertEqual(String(describing: source), "symbol(\"sparkle\")")
+        }
     }
 
     func testOfficialLogosRenderAtSettingsAndAgentsSizes() throws {
@@ -103,10 +134,9 @@ final class ProviderIconTests: XCTestCase {
         let agents = try String(
             contentsOf: app.appendingPathComponent("UI/Connections/ConnectionRow.swift"), encoding: .utf8
         )
-        let gemini = "if providerID == .gemini {\n                ProviderBrandMark.tinted(.gemini, size: 28)"
-        XCTAssertTrue(agents.contains(gemini))
-        XCTAssertEqual(agents.components(separatedBy: "ProviderBrandMark").count, 2)
-        XCTAssertTrue(agents.contains("} else {\n                ProviderIcon(provider: providerID, size: 20)"))
+        XCTAssertFalse(agents.contains("ProviderBrandMark"))
+        XCTAssertFalse(agents.contains("if providerID == .gemini"))
+        XCTAssertTrue(agents.contains("ProviderIcon(provider: providerID, size: 20)"))
         XCTAssertTrue(agents.contains(".frame(width: 28, height: 28)"))
         let quota = try String(
             contentsOf: app.appendingPathComponent("UI/Settings/ClaudeStatusLineRow.swift"), encoding: .utf8

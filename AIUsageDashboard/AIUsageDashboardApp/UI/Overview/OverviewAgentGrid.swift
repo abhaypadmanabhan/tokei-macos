@@ -98,7 +98,9 @@ struct AgentGridCell: View {
         } label: {
             VStack(alignment: .leading, spacing: PadzySpace.m) {
                 HStack(alignment: .top, spacing: PadzySpace.s) {
-                    ProviderBrandMark.tinted(model.providerID, size: 20)
+                    ProviderIcon(provider: model.providerID, size: 16)
+                        .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
                     Text(model.name)
                         .font(.sans(size: 12, weight: .medium))
                         .foregroundColor(PadzyTheme.ink2)

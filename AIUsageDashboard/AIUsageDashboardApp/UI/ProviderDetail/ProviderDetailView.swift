@@ -158,7 +158,9 @@ struct ProviderDetailView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
-            ProviderBrandMark.tinted(snapshot.providerID, size: 40)
+            ProviderIcon(provider: snapshot.providerID, size: 28)
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {

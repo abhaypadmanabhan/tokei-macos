@@ -3,7 +3,8 @@ import SwiftUI
 import AIUsageDashboardCore
 
 /// Provider identity, never a data-series tint. Official vectors retain their
-/// original colours and clear space; an unavailable mark uses a distinct monogram.
+/// original colours and clear space; Gemini uses a shared symbol, and an unavailable
+/// mark uses a distinct monogram.
 /// Standalone icons speak their provider name. Hide decorative instances when the
 /// parent already names the provider, so VoiceOver does not repeat it.
 struct ProviderIcon: View {
@@ -34,6 +35,12 @@ struct ProviderIcon: View {
                 } else {
                     monogramView("?")
                 }
+            case .symbol(let name):
+                Image(systemName: name)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: size, height: size)
+                    .foregroundStyle(PadzyTheme.ink2)
             case .monogram(let monogram):
                 monogramView(monogram)
             }

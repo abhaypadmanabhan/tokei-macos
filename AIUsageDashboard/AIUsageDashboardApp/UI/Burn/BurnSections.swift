@@ -50,7 +50,9 @@ private struct ExpiringRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ProviderBrandMark.tinted(headroom.providerID, size: 24)
+            ProviderIcon(provider: headroom.providerID, size: 16)
+                .frame(width: 24, height: 24)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(BurnCopy.windowName(headroom))
                     .font(.sans(size: 14, weight: .medium))
@@ -142,7 +144,9 @@ struct LeaderboardSection: View {
                 .monospacedDigit()
                 .foregroundColor(entry.rank == 1 ? PadzyTheme.ink : BurnTone.caption)
                 .frame(width: 18, alignment: .leading)
-            ProviderBrandMark.tinted(entry.providerID, size: 22)
+            ProviderIcon(provider: entry.providerID, size: 16)
+                .frame(width: 22, height: 22)
+                .accessibilityHidden(true)
             Text(BurnCopy.agentName(entry.providerID))
                 .font(.sans(size: 14, weight: entry.rank == 1 ? .semibold : .regular))
                 .foregroundColor(PadzyTheme.ink)
@@ -229,7 +233,9 @@ struct LeftOnTableSection: View {
                 VStack(spacing: 0) {
                     ForEach(snapshot.recentWindows.prefix(6)) { outcome in
                         HStack(spacing: 12) {
-                            ProviderBrandMark.tinted(outcome.providerID, size: 20)
+                            ProviderIcon(provider: outcome.providerID, size: 16)
+                                .frame(width: 20, height: 20)
+                                .accessibilityHidden(true)
                             Text("\(BurnCopy.agentName(outcome.providerID)) \(BurnCopy.windowTypeName(outcome.windowType))")
                                 .font(.sans(size: 13.5))
                                 .foregroundColor(PadzyTheme.ink2)

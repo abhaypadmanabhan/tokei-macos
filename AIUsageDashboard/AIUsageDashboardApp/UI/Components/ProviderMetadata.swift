@@ -363,7 +363,7 @@ enum StatusRows {
 }
 
 enum ProviderIconSource: Equatable {
-    case asset(String), monogram(String)
+    case asset(String), monogram(String), symbol(String)
 }
 extension ProviderMetadata {
     static func iconName(for provider: ProviderID?) -> String {
@@ -382,7 +382,7 @@ extension ProviderMetadata {
     }
 
     private static let monograms: [ProviderID: String] = [
-        .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+        .antigravity: "Ag", .copilot: "Cp", .grok: "Gk", .opencode: "Oc"
     ]
 
     static func iconSource(for provider: ProviderID?, size: CGFloat) -> ProviderIconSource {
@@ -391,6 +391,7 @@ extension ProviderMetadata {
         case .codex: return .asset("provider_openai")
         case .cursor: return .asset("provider_cursor")
         case .cline: return .asset("provider_cline")
+        case .gemini: return .symbol("sparkle")
         // At smaller sizes the official 16×20 minimum and clear space cannot fit.
         case .opencode where size >= 40: return .asset("provider_opencode")
         default:
