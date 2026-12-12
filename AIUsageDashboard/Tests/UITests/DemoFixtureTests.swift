@@ -104,6 +104,27 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    @MainActor
+    func testEncryptedSuperPoolFixtureSupportsLiveAndMissingProof() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        for variant in ["live", "missing"] {
+            var arguments = before
+            arguments["TokeiDemoCursorPool"] = variant
+            store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+            let cursor = try XCTUnwrap(snapshots.first { $0.providerID == .cursor })
+            XCTAssertTrue(cursor.quotaWindows.isEmpty)
+            XCTAssertTrue(cursor.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice })
+            XCTAssertEqual(DemoFixture.defaults["provider_hidden_grok"] as? Bool, false)
+            let model = DashboardViewModel(now: { self.now })
+            model.snapshots = snapshots
+            XCTAssertEqual(model.sharedPoolReading(for: .cursor)?.usedPercent, variant == "live" ? 33 : nil)
+            XCTAssertFalse(model.gaugeUtilizations.contains { $0.providerID == .cursor })
+        }
+    }
+
     /// Sync now, a retry or any other refresh during a demo run shows the demo again: the
     /// demo view model's engine reads only the demo agents.
     @MainActor
