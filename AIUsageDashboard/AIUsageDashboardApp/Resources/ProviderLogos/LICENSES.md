@@ -11,8 +11,9 @@ approximately 45 units of internal margin around the 358-unit mark; the row slot
 and gap provide additional surrounding space. D&Q must verify spacing in context.
 The catalog preserves vectors and selects supplied light/dark artwork. Claude's kit supplies one Clay Spark SVG; the same
 original is used for both appearances. Antigravity's full-colour SVG loses blur
-filters in the asset compiler, so ProviderIcon uses Ag in both appearances until renderable official art exists.
-The original full-colour/white SVGs remain archived in the catalog, unused.
+filters in the asset compiler. The Antigravity metadata now selects the official asset,
+but the PNG conversion is pending Design & QA; this draft must not merge with the SVG catalog.
+The original full-colour/white SVGs remain in the catalog until that conversion.
 
 Available renderable marks appear at every ProviderIcon size except OpenCode,
 whose minimum 16×20 mark plus clear space needs a 40pt slot. Monograms use ordinary text in
@@ -23,7 +24,7 @@ plain ink2 at a fixed 10pt system semibold font in an 18pt minimum slot.
 | Claude Code | https://www.anthropic.com/press-kit ; https://www.anthropic.com/legal/trademark-guidelines | Official Claude Spark, not the Anthropic letter symbol. Guidelines require prior approval of materials; Abhay's Dec 7 direction on #114 and Factory Lead confirmation recorded in TOK-23 are the basis for this use. |
 | Codex / OpenAI | https://openai.com/brand/ ; https://cdn.openai.com/brand/openai-logos.zip | Official black/white Blossom with tighter viewport and unchanged paths; secondary identification of OpenAI, no claim of a Codex-specific mark. |
 | Cursor | https://cursor.com/brand | Official standalone 2D cube, supplied light/dark variants. |
-| Antigravity | https://antigravity.google/press/ | Keep Ag: asset compilation drops the full-colour SVG blur filters. Original full-colour/white icons are retained for provenance, not selected. |
+| Antigravity | https://antigravity.google/press/ | Official mark selected; rendered PNGs pending Design & QA. Asset compilation drops the full-colour SVG blur filters; do not merge until the conversion preserves them. |
 | Cline | https://cline.bot/brand | Official standalone Bot, supplied light/dark variants. |
 | OpenCode | https://opencode.ai/brand | Original logo requires 16×20 minimum, 4:5 aspect, 4px steps and two strokes of clear space; retained at ≥40pt. Smaller slots keep Oc because the minimum and clear space cannot fit. |
 | Gemini | https://about.google/brand-resource-center/products-and-services/ | No downloadable Gemini standalone kit established in the published product resources; keep Gm. Do not extract a website/app icon or substitute other art. |
@@ -59,3 +60,12 @@ OpenAI original-download hashes before the viewport adjustment:
 
 - Black: `75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a`
 - White: `01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285`
+
+## Antigravity PNG conversion — pending Design & QA
+
+The Engineer remote render on M4 at origin/dev `86205b59b0094bc7d271220d5899cbb71a81c747` failed because
+`~/.factory/bin/factory-chrome` is absent there. No PNGs were generated or substituted.
+Source SVG SHA-256 values are recorded above. Before merge, replace the catalog SVGs with
+transparent light/dark PNGs at 20/40/60px (1x/2x/3x for 20pt), remove vector preservation,
+and record the successful exact render command and each PNG SHA-256 here.
+The new catalog assertions deliberately require those pending PNGs.
