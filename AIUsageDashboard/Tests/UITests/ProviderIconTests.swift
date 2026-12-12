@@ -10,26 +10,109 @@ final class ProviderIconTests: XCTestCase {
 
     func testEveryProviderHasADistinctOfficialMarkOrMonogram() {
         XCTAssertEqual(ProviderID.allCases.count, 9)
-        let monograms: [ProviderID: String] = [
-            .codex: "Cx", .claudeCode: "CC", .cursor: "Cu", .cline: "Cn", .copilot: "Cp",
-            .gemini: "Gm", .grok: "Gk", .antigravity: "Ag", .opencode: "Oc"
+        let assets: [ProviderID: String] = [
+            .claudeCode: "provider_claude", .codex: "provider_openai", .cursor: "provider_cursor",
+            .cline: "provider_cline"
         ]
-        XCTAssertEqual(Set(monograms.values).count, 9)
+        let monograms: [ProviderID: String] = [
+            .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+        ]
+        XCTAssertEqual(Set(monograms.values).count, monograms.count)
         var identifiers = Set<String>()
         for provider in ProviderID.allCases {
             let name = ProviderMetadata.iconName(for: provider)
             XCTAssertFalse(name.isEmpty)
             switch ProviderMetadata.iconSource(for: provider, size: 16) {
             case .asset(let name):
-                XCTAssertEqual(provider, .codex)
+                XCTAssertEqual(name, assets[provider])
                 XCTAssertTrue(identifiers.insert(name).inserted)
             case .monogram(let monogram):
                 XCTAssertEqual(monogram, monograms[provider])
                 XCTAssertTrue(identifiers.insert(monogram).inserted, "Duplicate identity for \(provider)")
             }
         }
-        XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .monogram("Cx"))
+        XCTAssertEqual(ProviderMetadata.iconSource(for: .codex, size: 16), .asset("provider_openai"))
         XCTAssertEqual(identifiers.count, 9)
+    }
+
+    func testOfficialLogosRenderAtSettingsAndAgentsSizes() throws {
+        for provider in [ProviderID.claudeCode, .codex, .cursor, .cline] {
+            for size in [16.0, 20.0] {
+                guard case .asset(let name) = ProviderMetadata.iconSource(for: provider, size: size) else {
+                    XCTFail("\(provider) must use official artwork at \(size)pt")
+                    continue
+                }
+                let folder = app.appendingPathComponent("Resources/Assets.xcassets/ProviderLogos/\(name).imageset")
+                let data = try Data(contentsOf: folder.appendingPathComponent("Contents.json"))
+                let contents = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                let properties = try XCTUnwrap(contents["properties"] as? [String: Any])
+                XCTAssertEqual(properties["preserves-vector-representation"] as? Bool, true)
+                let images = try XCTUnwrap(contents["images"] as? [[String: Any]])
+                XCTAssertFalse(images.isEmpty)
+                for image in images {
+                    let filename = try XCTUnwrap(image["filename"] as? String)
+                    XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(filename).path))
+                }
+            }
+        }
+    }
+
+    func testOpenAIDrawnMarkFillsCompactSlots() throws {
+        let image = try XCTUnwrap(Bundle(for: Self.self).image(forResource: "provider_openai"))
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let theme = try XCTUnwrap(NSAppearance(named: appearance))
+            for size in [16, 20] {
+                let pixels = size * 2
+                let bitmap = try XCTUnwrap(NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                ))
+                let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+                let rect = NSRect(x: 0, y: 0, width: CGFloat(pixels), height: CGFloat(pixels))
+                theme.performAsCurrentDrawingAppearance {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = context
+                    context.cgContext.clear(rect)
+                    image.draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                var columns = Set<Int>()
+                var rows = Set<Int>()
+                for column in 0..<pixels {
+                    for row in 0..<pixels where (bitmap.colorAt(x: column, y: row)?.alphaComponent ?? 0) > 0.1 {
+                        columns.insert(column)
+                        rows.insert(row)
+                    }
+                }
+                let width = (columns.max() ?? -1) - (columns.min() ?? 0) + 1
+                let height = (rows.max() ?? -1) - (rows.min() ?? 0) + 1
+                XCTAssertGreaterThanOrEqual(Double(width) / Double(pixels), 0.75, "\(appearance), \(size)pt")
+                XCTAssertGreaterThanOrEqual(Double(height) / Double(pixels), 0.75, "\(appearance), \(size)pt")
+            }
+        }
+    }
+
+    func testAntigravityUsesMonogramUntilFiltersCanBeRendered() {
+        for size in [12.0, 16, 20, 40] {
+            XCTAssertEqual(ProviderMetadata.iconSource(for: .antigravity, size: size), .monogram("Ag"))
+        }
+    }
+
+    func testAgentsAndLiveQuotaUseOriginalProviderIcons() throws {
+        let agents = try String(
+            contentsOf: app.appendingPathComponent("UI/Connections/ConnectionRow.swift"), encoding: .utf8
+        )
+        let gemini = "if providerID == .gemini {\n                ProviderBrandMark.tinted(.gemini, size: 28)"
+        XCTAssertTrue(agents.contains(gemini))
+        XCTAssertEqual(agents.components(separatedBy: "ProviderBrandMark").count, 2)
+        XCTAssertTrue(agents.contains("} else {\n                ProviderIcon(provider: providerID, size: 20)"))
+        XCTAssertTrue(agents.contains(".frame(width: 28, height: 28)"))
+        let quota = try String(
+            contentsOf: app.appendingPathComponent("UI/Settings/ClaudeStatusLineRow.swift"), encoding: .utf8
+        )
+        XCTAssertTrue(quota.contains("ProviderIcon(provider: .claudeCode, size: 16)"))
+        XCTAssertFalse(quota.contains("ProviderBrandMark"))
     }
 
     func testEveryMonogramFitsEveryRenderedSlotAtTheProductionFont() throws {
@@ -49,7 +132,9 @@ final class ProviderIconTests: XCTestCase {
             XCTAssertTrue(source.contains(".frame(width: size, height: size)"))
         }
         // Quota adds an outer slot; all Tokens, Settings and compact Route sites use 16pt.
-        for (site, size, outerSlot) in [("Quota", 12.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0)] {
+        for (site, size, outerSlot) in [
+            ("Quota", 12.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0), ("Agents", 20.0, 28.0)
+        ] {
             let fontSize = usesFixedFont ? try XCTUnwrap(fixedFont) : size * 0.8
             XCTAssertEqual(fontSize, 10, "Design GO: fixed 10pt on every compact surface")
             let slot = usesSharedSlot ? max(size, try XCTUnwrap(fixedSlot)) : outerSlot
@@ -84,15 +169,6 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertTrue(metadata.contains("private static let monograms: [ProviderID: String]"))
     }
 
-    private func scalar(named name: String, in source: String) throws -> CGFloat? {
-        let pattern = "static let " + name + ": CGFloat = ([0-9.]+)"
-        let regex = try NSRegularExpression(pattern: pattern)
-        guard let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
-              let range = Range(match.range(at: 1), in: source),
-              let value = Double(source[range]) else { return nil }
-        return CGFloat(value)
-    }
-
     func testUnknownProviderHasAFallbackAndSpokenName() {
         let unknown = ProviderID(rawValue: "future_provider")
         XCTAssertEqual(ProviderMetadata.iconSource(for: unknown, size: 12), .monogram("?"))
@@ -107,7 +183,10 @@ final class ProviderIconTests: XCTestCase {
     }
 
     func testOfficialAssetsKeepVectorsAndBothOriginalAppearances() throws {
-        for name in ["provider_openai", "provider_opencode"] {
+        for name in [
+            "provider_openai", "provider_opencode", "provider_claude", "provider_cursor",
+            "provider_antigravity", "provider_cline"
+        ] {
             let folder = app.appendingPathComponent("Resources/Assets.xcassets/ProviderLogos/\(name).imageset")
             let data = try Data(contentsOf: folder.appendingPathComponent("Contents.json"))
             let contents = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -186,4 +265,13 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 2)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
     }
+}
+
+private func scalar(named name: String, in source: String) throws -> CGFloat? {
+    let pattern = "static let " + name + ": CGFloat = ([0-9.]+)"
+    let regex = try NSRegularExpression(pattern: pattern)
+    guard let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+          let range = Range(match.range(at: 1), in: source),
+          let value = Double(source[range]) else { return nil }
+    return CGFloat(value)
 }

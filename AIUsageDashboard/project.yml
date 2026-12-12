@@ -103,6 +103,9 @@ targets:
         excludes:
           - Fixtures/*.py
           - Fixtures/Zstd/generate.py
+      # Render the production catalog in ProviderIconTests (SVG source alone cannot
+      # catch asset-compiler changes or padded artwork at compact sizes).
+      - path: AIUsageDashboardApp/Resources/Assets.xcassets
       # Pure UI-layer math (pace notch + tightest-window selection) lives under
       # UI/ per the WP-3 scope, but is a dependency-free function over the frozen
       # Core shapes. Compile that single file into this bundle so the pace/tightest
