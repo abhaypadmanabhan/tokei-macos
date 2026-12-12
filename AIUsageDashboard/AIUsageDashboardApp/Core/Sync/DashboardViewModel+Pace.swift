@@ -5,6 +5,14 @@ import Foundation
 // the published state and its analytics; everything here is derived and read-only.
 
 extension DashboardViewModel {
+    /// Display-only fallback: never inserts a second pool into totals, routing or alerts.
+    public func sharedPoolReading(for id: ProviderID) -> Utilization? {
+        guard let snapshot = snapshot(for: id),
+              let window = SharedQuotaPool.alternateSuperGrokReading(for: snapshot, in: snapshots, now: now())
+        else { return nil }
+        return Utilization(window: window, providerID: window.providerID)
+    }
+
     /// Pace of the window behind `tightestAccountPressure`; `nil` when it has no honest pace.
     public var tightestAccountPace: QuotaPace? {
         tightestAccountPeak.flatMap { QuotaPace(window: $0.window, now: now()) }
