@@ -2,33 +2,37 @@
 
 Checked 2026-12-11. Marks belong to their respective owners. Tokei uses them only
 as secondary identifiers of the source being tracked, without endorsement or
-partnership. Asset SVGs are unmodified official downloads, rendered as original
-images (never templates or tinted). The catalog preserves vectors and selects
-supplied light/dark artwork. Claude's kit supplies one Clay Spark SVG; the same
-original is used for both appearances. Antigravity uses its full-colour icon on
-light backgrounds and its supplied white icon on dark backgrounds.
+partnership. Asset SVG paths and colours come from official downloads, rendered as original
+images (never templates or tinted). OpenAI uses a tighter viewport around the
+unchanged paths: 134 134 448 448 within the original 716×716 artboard. This leaves
+approximately 45 units of internal margin around the 358-unit mark; the row slot
+and gap provide additional surrounding space. D&Q must verify spacing in context.
+The catalog preserves vectors and selects supplied light/dark artwork. Claude's kit supplies one Clay Spark SVG; the same
+original is used for both appearances. Antigravity's full-colour SVG loses blur
+filters in the asset compiler, so ProviderIcon uses Ag in both appearances until renderable official art exists.
+The original full-colour/white SVGs remain archived in the catalog, unused.
 
-Official marks appear at every ProviderIcon size except OpenCode, whose minimum
-16×20 mark plus clear space needs a 40pt slot. Monograms use ordinary text in
+Available renderable marks appear at every ProviderIcon size except OpenCode,
+whose minimum 16×20 mark plus clear space needs a 40pt slot. Monograms use ordinary text in
 plain ink2 at a fixed 10pt system semibold font in an 18pt minimum slot.
 
 | Provider | Official source checked | Decision / remaining monogram reason |
 | --- | --- | --- |
 | Claude Code | https://www.anthropic.com/press-kit ; https://www.anthropic.com/legal/trademark-guidelines | Official Claude Spark, not the Anthropic letter symbol. Guidelines require prior approval of materials; Abhay's Dec 7 direction on #114 and Factory Lead confirmation recorded in TOK-23 are the basis for this use. |
-| Codex / OpenAI | https://openai.com/brand/ ; https://cdn.openai.com/brand/openai-logos.zip | Existing unmodified black/white Blossom; secondary identification of OpenAI, no claim of a Codex-specific mark. |
+| Codex / OpenAI | https://openai.com/brand/ ; https://cdn.openai.com/brand/openai-logos.zip | Official black/white Blossom with tighter viewport and unchanged paths; secondary identification of OpenAI, no claim of a Codex-specific mark. |
 | Cursor | https://cursor.com/brand | Official standalone 2D cube, supplied light/dark variants. |
-| Antigravity | https://antigravity.google/press/ | Official standalone full-colour/white icons. |
+| Antigravity | https://antigravity.google/press/ | Keep Ag: asset compilation drops the full-colour SVG blur filters. Original full-colour/white icons are retained for provenance, not selected. |
 | Cline | https://cline.bot/brand | Official standalone Bot, supplied light/dark variants. |
 | OpenCode | https://opencode.ai/brand | Original logo requires 16×20 minimum, 4:5 aspect, 4px steps and two strokes of clear space; retained at ≥40pt. Smaller slots keep Oc because the minimum and clear space cannot fit. |
 | Gemini | https://about.google/brand-resource-center/products-and-services/ | No downloadable Gemini standalone kit established in the published product resources; keep Gm. Do not extract a website/app icon or substitute other art. |
 | Copilot | https://github.com/logos ; https://brand.github.com/brand-identity/copilot ; https://brand.github.com/GitHub_Logos.zip | Keep Cp: current rules require product lockups; standalone logo is deprecated and mascot retired. Previously inspected public ZIP has GitHub assets, no current Copilot lockup. |
 | Grok | https://x.ai/legal/brand-guidelines (redirects to https://spacexsi.com/legal/brand-guidelines) ; https://spacexsi.com/images/brand/spacex-logos-svg.zip | Keep Gk: previously inspected current kit contains SpaceX marks only, no Grok standalone mark. Do not substitute a company mark. |
 
-## Committed originals
+## Committed artwork
 
-The SHA-256 values cover the exact committed SVG bytes, without transformation.
-ZIP entries below were copied byte for byte from the provider download. Existing
-OpenAI and OpenCode originals are retained. No ProviderMarks files, Simple Icons,
+The SHA-256 values cover the exact committed SVG bytes. ZIP entries below were
+copied byte for byte except OpenAI's documented viewport adjustment. OpenCode
+originals are retained. No ProviderMarks files, Simple Icons,
 traced artwork or app-icon extracts are used by ProviderIcon.
 
 | Catalog file | Source URL | ZIP entry / original | SHA-256 |
@@ -41,10 +45,15 @@ traced artwork or app-icon extracts are used by ProviderIcon.
 | `provider_cline.imageset/dark.svg` | https://cline.bot/assets/branding/brand/cline-brand-assets.zip | `cline-brand-assets/General Logos/Bot/SVG/BOT_DARK.svg` | `33a7e760026d2be27a27d6a360111c59014ff88cb50637899a68ccfe8eed131d` |
 | `provider_antigravity.imageset/light.svg` | https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg | `Direct download` | `d775965ea1f8060538c15f758a3e22487317211fcb6051333b5e023f35aa726f` |
 | `provider_antigravity.imageset/dark.svg` | https://antigravity.google/assets/image/brand/antigravity-icon__white.svg | `Direct download` | `5b8121138dcb017642ccf15d9f5cda738e61d8d70a12277c9cf5aeec3e575e81` |
-| `provider_openai.imageset/light.svg` | https://cdn.openai.com/brand/openai-logos.zip | `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` (existing original retained) | `75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a` |
-| `provider_openai.imageset/dark.svg` | https://cdn.openai.com/brand/openai-logos.zip | `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_White.svg` (existing original retained) | `01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285` |
+| `provider_openai.imageset/light.svg` | https://cdn.openai.com/brand/openai-logos.zip | `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_Black.svg` (viewport adjusted; paths unchanged) | `fb7d182a1605da9b2e8875ce397228497d1d565cfd6d6eed2f5b84629470d8e8` |
+| `provider_openai.imageset/dark.svg` | https://cdn.openai.com/brand/openai-logos.zip | `OpenAI-logos/SVGs/OAI_OpenAI-Blossom_White.svg` (viewport adjusted; paths unchanged) | `642b9bbeaa3c0e3e2f181e92f3aad175e3e5db0fa19ee6101972bda5cf23289f` |
 | `provider_opencode.imageset/light.svg` | https://opencode.ai/brand/files/opencode-logo-light.svg | `opencode-logo-light.svg` (existing original retained) | `0192e1384d474d2d2d4fef81c02bf6aa0d75d2d47b28a529e86c01a1664c842a` |
 | `provider_opencode.imageset/dark.svg` | https://opencode.ai/brand/files/opencode-logo-dark.svg | `opencode-logo-dark.svg` (existing original retained) | `c6e736136fe3c57f98ea73228907c6ac7cc1ced6216ddef1feb637d84737a2b5` |
 
 The older ProviderBrandMark sites in Burn, Value, Overview, detail and Add agent
 remain follow-up scope; Agents and the Claude Live quota row now use ProviderIcon.
+
+OpenAI original-download hashes before the viewport adjustment:
+
+- Black: `75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a`
+- White: `01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285`

@@ -12,10 +12,10 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let assets: [ProviderID: String] = [
             .claudeCode: "provider_claude", .codex: "provider_openai", .cursor: "provider_cursor",
-            .antigravity: "provider_antigravity", .cline: "provider_cline"
+            .cline: "provider_cline"
         ]
         let monograms: [ProviderID: String] = [
-            .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+            .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
         ]
         XCTAssertEqual(Set(monograms.values).count, monograms.count)
         var identifiers = Set<String>()
@@ -36,7 +36,7 @@ final class ProviderIconTests: XCTestCase {
     }
 
     func testOfficialLogosRenderAtSettingsAndAgentsSizes() throws {
-        for provider in [ProviderID.claudeCode, .codex, .cursor, .antigravity, .cline] {
+        for provider in [ProviderID.claudeCode, .codex, .cursor, .cline] {
             for size in [16.0, 20.0] {
                 guard case .asset(let name) = ProviderMetadata.iconSource(for: provider, size: size) else {
                     XCTFail("\(provider) must use official artwork at \(size)pt")
@@ -57,16 +57,62 @@ final class ProviderIconTests: XCTestCase {
         }
     }
 
+    func testOpenAIDrawnMarkFillsCompactSlots() throws {
+        let image = try XCTUnwrap(Bundle(for: Self.self).image(forResource: "provider_openai"))
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let theme = try XCTUnwrap(NSAppearance(named: appearance))
+            for size in [16, 20] {
+                let pixels = size * 2
+                let bitmap = try XCTUnwrap(NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                ))
+                let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+                let rect = NSRect(x: 0, y: 0, width: CGFloat(pixels), height: CGFloat(pixels))
+                theme.performAsCurrentDrawingAppearance {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = context
+                    context.cgContext.clear(rect)
+                    image.draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                var columns = Set<Int>()
+                var rows = Set<Int>()
+                for x in 0..<pixels {
+                    for y in 0..<pixels where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 {
+                        columns.insert(x)
+                        rows.insert(y)
+                    }
+                }
+                let width = (columns.max() ?? -1) - (columns.min() ?? 0) + 1
+                let height = (rows.max() ?? -1) - (rows.min() ?? 0) + 1
+                XCTAssertGreaterThanOrEqual(Double(width) / Double(pixels), 0.75, "\(appearance), \(size)pt")
+                XCTAssertGreaterThanOrEqual(Double(height) / Double(pixels), 0.75, "\(appearance), \(size)pt")
+            }
+        }
+    }
+
+    func testAntigravityUsesMonogramUntilFiltersCanBeRendered() {
+        for size in [12.0, 16, 20, 40] {
+            XCTAssertEqual(ProviderMetadata.iconSource(for: .antigravity, size: size), .monogram("Ag"))
+        }
+    }
+
     func testAgentsAndLiveQuotaUseOriginalProviderIcons() throws {
         for path in ["UI/Connections/ConnectionRow.swift", "UI/Settings/ClaudeStatusLineRow.swift"] {
             let source = try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains("ProviderIcon("), path)
             XCTAssertFalse(source.contains("ProviderBrandMark"), path)
         }
-        let agents = try String(contentsOf: app.appendingPathComponent("UI/Connections/ConnectionRow.swift"), encoding: .utf8)
+        let agents = try String(
+            contentsOf: app.appendingPathComponent("UI/Connections/ConnectionRow.swift"), encoding: .utf8
+        )
         XCTAssertTrue(agents.contains("ProviderIcon(provider: providerID, size: 20)"))
         XCTAssertTrue(agents.contains(".frame(width: 28, height: 28)"))
-        let quota = try String(contentsOf: app.appendingPathComponent("UI/Settings/ClaudeStatusLineRow.swift"), encoding: .utf8)
+        let quota = try String(
+            contentsOf: app.appendingPathComponent("UI/Settings/ClaudeStatusLineRow.swift"), encoding: .utf8
+        )
         XCTAssertTrue(quota.contains("ProviderIcon(provider: .claudeCode, size: 16)"))
     }
 

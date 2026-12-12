@@ -85,10 +85,7 @@ enum ProviderMetadata {
         return defaults.bool(forKey: key)
     }
 
-    /// Exact local path(s) this provider reads from, for the "we only read this"
-    /// disclosure. Sourced from each provider's real default file location
-    /// (verified against Core/Providers/*.swift and the Patch Bible's machine-
-    /// verified paths for Cursor/Antigravity) — never a guess.
+    /// Local paths read by the connectors, for the "we only read this" disclosure.
     static func localPaths(for providerID: ProviderID) -> [String] {
         switch providerID {
         case .claudeCode:
@@ -116,11 +113,7 @@ enum ProviderMetadata {
         }
     }
 
-    /// Extracts plan/tier text from a `"Plan: <text>"` info warning. This is a
-    /// convention, not a type — the Cursor/Antigravity connectors (Round 2 WP-1/2)
-    /// are documented in the Bible to surface plan/tier exactly this way since
-    /// `ProviderSnapshot` gets no new stored field this round. Integration-verify
-    /// the literal wording once those packages merge.
+    /// Cursor/Antigravity encode plan text as an info warning: "Plan: <text>".
     static func planText(from warnings: [ProviderWarning]) -> String? {
         for warning in warnings where warning.level == .info {
             if let range = warning.message.range(of: "Plan:", options: [.caseInsensitive]) {
@@ -169,11 +162,8 @@ enum QuotaGap: Equatable {
         return isSyncing ? .checking : .noReading(reason: reason)
     }
 
-    /// The Quota lens has nothing to show when no row has a live reading or a status line
-    /// (a failure to fix or a pause to wait out): every row is a provider with no quota source
-    /// or one whose live quota is switched off (also no source until turned on). Then one
-    /// empty state with "Add a provider" stands in for all of them, instead of a list of
-    /// turned-off rows (issue #96).
+    /// When no row has a reading or status, show "Add a provider" instead of
+    /// turned-off/no-source rows (issue #96).
     static func lensIsEmpty(_ rows: [(gap: QuotaGap?, hasStatus: Bool)]) -> Bool {
         rows.allSatisfy { row in
             !row.hasStatus && (row.gap == .noSource || row.gap == .networkOff)
@@ -198,10 +188,8 @@ enum QuotaGap: Equatable {
     }
 }
 
-/// The one status line a provider row shows (issue #96), worded per account status so the
-/// state reads with the colour removed. `eligible`, `unknown`, `disabled` and `noQuotaSource`
-/// show none: the first three are the normal states, and a provider with no quota source is
-/// named on the "No live quota source" line instead.
+/// One actionable status per row (issue #96), understandable without colour.
+/// Healthy/unknown/disabled states show none; no-source providers have a group line.
 struct ProviderStatusLine: Equatable {
     enum Action: Equatable {
         /// Opens Settings scrolled to this provider's live-quota and sign-in rows.
@@ -220,10 +208,7 @@ struct ProviderStatusLine: Equatable {
     let text: String
     let action: Action?
 
-    /// One line for a row with several accounts: the state that needs the person most wins
-    /// (sign-in, then an unreachable provider, then a pause that clears by itself).
-    /// `retryAt` is when Tokei next asks; `nil` when it is not known. A time already past
-    /// (the sync is overdue) is not named: the line never promises a moment that has gone.
+    /// Expired sign-in wins over failure, then cooldown; omit past/unknown retry times.
     static func line(
         statuses: [AccountQuotaStatus],
         provider: String,
@@ -290,10 +275,8 @@ enum ConfidenceSource {
         }
     }
 
-    /// A quota gauge below high confidence. No quota is estimated from local logs: an
-    /// estimated gauge is the provider's own last reading replayed from a cache (a pause, a
-    /// failed request, a sync carried forward). Past the refresh window, name its age.
-    /// The compact popover omits the provider name; other surfaces supply it.
+    /// Estimated quota replays a provider reading; name its age beyond the refresh window.
+    /// The popover omits the provider name; other surfaces supply it.
     static func quotaCaption(
         _ confidence: MetricConfidence, provider: String = "", observedAt: Date?, now: Date, refreshWindow: TimeInterval
     ) -> String? {
@@ -310,10 +293,7 @@ enum ConfidenceSource {
     }
 }
 
-/// What to do when a provider's sign-in has expired (issue #96): the step that signs in again,
-/// named where "Sign in again" › Open setup lands. `nil` when Tokei has no sign-in to point at.
-/// `configDirectory` is the failing account's own profile: a profile other than the default
-/// one is named in the command, so the step signs in the account that failed.
+/// Sign-in repair for the failing profile (issue #96), or nil without a known step.
 enum SignInSteps {
     static func text(
         for providerID: ProviderID, configDirectory: String? = nil, home: String = NSHomeDirectory()
@@ -403,8 +383,9 @@ extension ProviderMetadata {
         }
     }
 
+    // Antigravity SVG blur filters do not survive asset compilation; use Ag until renderable art exists.
     private static let monograms: [ProviderID: String] = [
-        .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
+        .antigravity: "Ag", .copilot: "Cp", .gemini: "Gm", .grok: "Gk", .opencode: "Oc"
     ]
 
     static func iconSource(for provider: ProviderID?, size: CGFloat) -> ProviderIconSource {
@@ -412,7 +393,6 @@ extension ProviderMetadata {
         case .claudeCode: return .asset("provider_claude")
         case .codex: return .asset("provider_openai")
         case .cursor: return .asset("provider_cursor")
-        case .antigravity: return .asset("provider_antigravity")
         case .cline: return .asset("provider_cline")
         // At smaller sizes the official 16×20 minimum and clear space cannot fit.
         case .opencode where size >= 40: return .asset("provider_opencode")
