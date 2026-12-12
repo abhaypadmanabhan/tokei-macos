@@ -60,10 +60,7 @@ public actor CursorProvider: UsageProvider {
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
-        let state = await parser.parse(
-            stateDatabaseURL: stateDatabaseURL,
-            includeAccessToken: networkUsageEnabled
-        )
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var warnings = state.warnings
 
         // Offline baseline: the state DB carries only accepted code-line counts, never
@@ -124,8 +121,7 @@ public actor CursorProvider: UsageProvider {
         }
 
         await mergeCLILimits(
-            networkUsageEnabled: networkUsageEnabled,
-            windows: &quotaWindows, state: &quotaState, warnings: &warnings
+            networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
 
         return ProviderSnapshot(
