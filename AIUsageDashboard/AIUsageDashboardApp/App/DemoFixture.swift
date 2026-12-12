@@ -76,8 +76,8 @@ enum DemoFixture {
     @MainActor
     static func viewModel() -> DashboardViewModel {
         // This variant must never inherit a successful Cursor reading from an earlier run.
-        let firstSyncFailed = UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "firstSyncFailed"
-        let name = firstSyncFailed ? "tokei-demo-\(UUID().uuidString)" : UserDefaults.standard.string(forKey: "TokeiDemoStore")
+        let newStore = UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "firstSyncFailed"
+        let name = newStore ? "tokei-demo-\(UUID().uuidString)" : UserDefaults.standard.string(forKey: "TokeiDemoStore")
             ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
             URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
