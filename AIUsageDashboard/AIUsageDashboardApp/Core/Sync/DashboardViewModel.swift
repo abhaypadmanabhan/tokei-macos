@@ -22,12 +22,12 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var settingsFocus: ProviderID?
     @Published public private(set) var settingsAccountID: String?
     @Published public var range: UsageRange = .sevenDay
-    /// True while `snapshots` are the ones an earlier run saved and no live sync has landed
-    /// yet. Surfaces say so ("Saved 8 days ago · updating…") instead of passing them off as
-    /// current; cleared the moment live numbers arrive.
+    /// True for an earlier run's snapshots or when a visible provider's live sync failed.
+    /// Surfaces show the saved age instead of passing carried or missing readings off as current.
     @Published public private(set) var showingSavedSnapshots = false
-    /// When the shown saved snapshots were last synced (the newest `lastSyncedAt` among
-    /// them); `nil` when not showing saved numbers or no provider stamped a time.
+    /// Saved launch previews use the newest visible sync time. After a failed live sync,
+    /// use the oldest visible time, or `nil` if any visible provider has never synced.
+    /// Also `nil` when not showing saved numbers.
     @Published public private(set) var savedSnapshotsDate: Date?
     /// The burn game's state for the current snapshots (contract 2026-11-14). WP-A's
     /// `BurnEngine` sets it after each refresh; surfaces only read it.
@@ -130,7 +130,9 @@ public final class DashboardViewModel: ObservableObject {
         showingSavedSnapshots = live.filter { !hiddenProviders.contains($0.providerID) }.contains { snapshot in
             snapshot.authStatus == .error
         }
-        savedSnapshotsDate = showingSavedSnapshots ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
+        // An unknown age is older than a healthy provider's fresh reading.
+        savedSnapshotsDate = showingSavedSnapshots && !visibleSnapshots.contains { $0.lastSyncedAt == nil }
+            ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
         await recomputeBurn(saved: false)
     }
 

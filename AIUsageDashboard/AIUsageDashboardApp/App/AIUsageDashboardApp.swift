@@ -139,7 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #if DEBUG
         // The demo data set replaces every real source (`DemoFixture.viewModel()`): no
-        // first-run seed, no saved store; the one sync reads only the demo providers.
+        // first-run seed, no real saved store; the one sync reads only the demo providers.
+        // `firstSyncFailed` uses a fresh temporary store and presents after that failed sync.
         if DemoFixture.isActive {
             Task {
                 if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {

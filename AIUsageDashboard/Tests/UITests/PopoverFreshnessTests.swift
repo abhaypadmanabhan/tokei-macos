@@ -3,6 +3,67 @@ import XCTest
 
 final class PopoverFreshnessTests: XCTestCase {
     @MainActor
+    func testFailedFirstSyncWithoutEarlierReadingDoesNotClaimJustUpdated() async throws {
+        let model = try await failedSyncModel(savedAt: nil)
+        let freshness = PopoverFreshness(viewModel: model, now: Date(), lowPower: false,
+            refreshingAfterUpdate: false, completedAt: Date())
+        XCTAssertEqual(model.snapshots.count, 2)
+        XCTAssertEqual(model.snapshot(for: .cursor)?.authStatus, .error)
+        XCTAssertNil(model.snapshot(for: .cursor)?.lastSyncedAt)
+        XCTAssertTrue(model.showingSavedSnapshots)
+        XCTAssertNil(model.savedSnapshotsDate)
+        XCTAssertEqual(freshness.line, "Not updated yet")
+        XCTAssertTrue(freshness.isStale)
+        XCTAssertEqual(SavedAgeCopy.statusLine(savedAt: model.savedSnapshotsDate, updating: false, now: Date()),
+            "Saved earlier")
+    }
+
+    @MainActor
+    func testFailedSyncWithEarlierReadingKeepsItsAge() async throws {
+        let now = Date()
+        let earlier = now.addingTimeInterval(-720)
+        let model = try await failedSyncModel(savedAt: earlier)
+        let freshness = PopoverFreshness(viewModel: model, now: now, lowPower: false,
+            refreshingAfterUpdate: false, completedAt: now)
+        XCTAssertTrue(model.showingSavedSnapshots)
+        XCTAssertEqual(model.savedSnapshotsDate, earlier)
+        XCTAssertEqual(model.snapshot(for: .cursor)?.lastSyncedAt, earlier)
+        XCTAssertEqual(freshness.line, "Updated 12 min ago")
+        XCTAssertTrue(freshness.isStale)
+    }
+
+    /// Real registry → sync engine → view model, with a fresh store unless explicitly seeded.
+    @MainActor
+    private func failedSyncModel(savedAt: Date?) async throws -> DashboardViewModel {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "tokei.first-sync." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        for id in [ProviderID.codex, .cursor] {
+            defaults.set(false, forKey: ProviderVisibility.key(for: id))
+        }
+        let store = UsageStore(directory: root)
+        if let savedAt {
+            await store.save(snapshot: ProviderSnapshot(providerID: .cursor, displayName: "Cursor",
+                authStatus: .authenticated, todayUsage: .unavailable, weekUsage: .unavailable,
+                lastSyncedAt: savedAt))
+        }
+        let series = QuotaSeriesStore(directory: root)
+        let engine = SyncEngine(
+            registry: ProviderRegistry(providers: [FirstSyncProvider(id: .codex), FirstSyncProvider(id: .cursor)]),
+            store: store, quotaSeriesStore: series, agentSnapshotWriter: AgentSnapshotWriter(directory: root),
+            watcher: FileWatcher(paths: []), evaluateThresholds: { _ in })
+        let model = DashboardViewModel(syncEngine: engine, store: store,
+            burnStateStore: BurnStateStore(directory: root), quotaSeriesStore: series,
+            burnDefaults: defaults, notifyBurn: { _, _ in })
+        await model.refresh()
+        return model
+    }
+
+    @MainActor
     func testPeriodicRefreshHandoffDoesNotFlashStaleButMissedRefreshDoes() {
         let reading = Date(timeIntervalSince1970: 1_793_178_000)
         let model = DashboardViewModel()
@@ -94,5 +155,18 @@ final class PopoverFreshnessTests: XCTestCase {
         model.snapshots = [reading(.codex, age: 0), reading(.claudeCode, age: 3600)]
         XCTAssertFalse(present().isStale)
         XCTAssertNil(present().line)
+    }
+}
+
+private struct FirstSyncProvider: UsageProvider {
+    let id: ProviderID
+    var displayName: String { id.rawValue }
+    var capabilities: ProviderCapabilities { [.localLog, .tokenUsage] }
+    func detectAvailability() async -> ProviderAvailability { .installed }
+    func authenticate() async throws -> AuthStatus { .authenticated }
+    func fetchSnapshot() async throws -> ProviderSnapshot {
+        if id == .cursor { throw URLError(.notConnectedToInternet) }
+        return ProviderSnapshot(providerID: id, displayName: displayName, authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: Date())
     }
 }
