@@ -99,17 +99,7 @@ public actor CursorProvider: UsageProvider {
                     )
                 }
             case .encryptedSession:
-                if CursorUsageSummary.isSuperGrokPlan(state.membershipType) {
-                    warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
-                }
-                let pool = CursorUsageSummary.isSuperGrokPlan(state.membershipType)
-                    ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
-                    : ""
-                warnings.append(ProviderWarning(
-                    message: "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-                        + "can't read Cursor usage online." + pool,
-                    level: .warning
-                ))
+                warnings += encryptedSessionWarnings(membershipType: state.membershipType)
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
@@ -144,6 +134,22 @@ public actor CursorProvider: UsageProvider {
             accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)],
             dailyCacheReadTotals: dailyCacheReads
         )
+    }
+
+    private func encryptedSessionWarnings(membershipType: String?) -> [ProviderWarning] {
+        var warnings: [ProviderWarning] = []
+        if CursorUsageSummary.isSuperGrokPlan(membershipType) {
+            warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
+        }
+        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType)
+            ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+            : ""
+        warnings.append(ProviderWarning(
+            message: "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
+                + "can't read Cursor usage online." + pool,
+            level: .warning
+        ))
+        return warnings
     }
 
     /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
