@@ -42,30 +42,6 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertEqual(identifiers.count, 9)
     }
 
-    func testEveryProviderMarkResolvesThroughProviderIcon() throws {
-        let files = try XCTUnwrap(FileManager.default.enumerator(
-            at: app, includingPropertiesForKeys: nil
-        ))
-        var checkedFiles = 0
-        for case let file as URL in files where file.pathExtension == "swift" {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertFalse(source.contains("ProviderBrandMark"), file.path)
-            XCTAssertFalse(source.contains("ProviderMark("), file.path)
-            checkedFiles += 1
-        }
-        XCTAssertGreaterThan(checkedFiles, 0)
-        let route = try String(
-            contentsOf: app.appendingPathComponent("UI/Components/RouteNextView.swift"), encoding: .utf8
-        )
-        XCTAssertTrue(route.contains("ProviderIcon(provider: target"))
-        XCTAssertFalse(route.contains(".tinted("))
-        for size in [16.0, 20, 28] {
-            let source = ProviderMetadata.iconSource(for: .gemini, size: size)
-            XCTAssertNotEqual(source, .monogram("Gm"))
-            XCTAssertEqual(String(describing: source), "symbol(\"sparkle\")")
-        }
-    }
-
     func testOfficialLogosRenderAtSettingsAndAgentsSizes() throws {
         for provider in [ProviderID.claudeCode, .codex, .cursor, .cline] {
             for size in [16.0, 20.0] {
@@ -294,6 +270,32 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertTrue(source.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
         XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 2)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
+    }
+}
+
+extension ProviderIconTests {
+    func testEveryProviderMarkResolvesThroughProviderIcon() throws {
+        let files = try XCTUnwrap(FileManager.default.enumerator(
+            at: app, includingPropertiesForKeys: nil
+        ))
+        var checkedFiles = 0
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertFalse(source.contains("ProviderBrandMark"), file.path)
+            XCTAssertFalse(source.contains("ProviderMark("), file.path)
+            checkedFiles += 1
+        }
+        XCTAssertGreaterThan(checkedFiles, 0)
+        let route = try String(
+            contentsOf: app.appendingPathComponent("UI/Components/RouteNextView.swift"), encoding: .utf8
+        )
+        XCTAssertTrue(route.contains("ProviderIcon(provider: target"))
+        XCTAssertFalse(route.contains(".tinted("))
+        for size in [16.0, 20, 28] {
+            let source = ProviderMetadata.iconSource(for: .gemini, size: size)
+            XCTAssertNotEqual(source, .monogram("Gm"))
+            XCTAssertEqual(String(describing: source), "symbol(\"sparkle\")")
+        }
     }
 }
 

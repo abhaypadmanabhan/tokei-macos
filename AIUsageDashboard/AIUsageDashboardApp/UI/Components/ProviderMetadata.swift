@@ -320,7 +320,6 @@ extension ProviderMetadata {
     private static let monograms: [ProviderID: String] = [
         .antigravity: "Ag", .copilot: "Cp", .grok: "Gk", .opencode: "Oc"
     ]
-
     static func iconSource(for provider: ProviderID?, size: CGFloat) -> ProviderIconSource {
         switch provider {
         case .claudeCode: return .asset("provider_claude")
