@@ -1,8 +1,8 @@
 import Foundation
 import AIUsageDashboardCore
 
-/// Honest capability tier for a provider row, derived entirely from the public
-/// `ProviderSnapshot` shape (no access to the provider-side `ProviderCapabilities`
+/// Honest capability tier for a provider row, derived from installation state and
+/// the public `ProviderSnapshot` shape (no access to the provider-side `ProviderCapabilities`
 /// OptionSet, which never crosses into UI). A provider can move between tiers as
 /// its snapshot changes (e.g. Cursor moves from `.planOnly` to `.fullMetrics` the
 /// moment the network-usage toggle starts returning real token data) — the UI
@@ -22,8 +22,8 @@ enum ProviderCapabilityTier {
         }
     }
 
-    static func classify(_ snapshot: ProviderSnapshot?) -> ProviderCapabilityTier {
-        guard let snapshot else { return .notInstalled }
+    static func classify(_ snapshot: ProviderSnapshot?, installed: Bool) -> ProviderCapabilityTier {
+        guard installed, let snapshot else { return .notInstalled }
 
         let hasTokenData = snapshot.todayUsage.confidence != .unavailable
             || snapshot.weekUsage.confidence != .unavailable
@@ -37,6 +37,19 @@ enum ProviderCapabilityTier {
         if hasPlanSignal || hasQuotaSignal || hasCostSignal { return .planOnly }
 
         return .detectionOnly
+    }
+}
+
+/// Connected agents must be detected locally or added by the person. Snapshot
+/// presence alone is not detection: even an absent provider returns a snapshot.
+enum ConnectionsList {
+    static func agents(
+        snapshots: [ProviderSnapshot],
+        isInstalled: (ProviderID) -> Bool,
+        isAdded: (ProviderID) -> Bool
+    ) -> [ProviderID] {
+        let providers = Set(snapshots.map(\.providerID))
+        return ProviderID.allCases.filter { providers.contains($0) && (isInstalled($0) || isAdded($0)) }
     }
 }
 
@@ -100,7 +113,7 @@ enum ProviderMetadata {
         case .cursor:
             return ["~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"]
         case .antigravity:
-            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb"]
+            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb", "~/.gemini/antigravity"]
         case .opencode:
             return ["~/.local/share/opencode"]
         case .gemini:
