@@ -28,7 +28,11 @@ public actor GrokProvider: UsageProvider {
         let home = grokHome ?? GrokBillingClientImpl.defaultGrokHome()
         self.fileManager = fileManager
         self.authFileURL = home.appendingPathComponent("auth.json")
-        self.client = client ?? GrokBillingClientImpl(grokHome: home, now: now)
+        self.client = client ?? GrokBillingClientImpl(
+            grokHome: home,
+            refresher: grokHome == nil ? CLIGrokLoginRefresher() : NoopGrokLoginRefresher(),
+            now: now
+        )
         self.now = now
         self.userDefaultsReader = ProviderUserDefaultsReader(userDefaults)
     }

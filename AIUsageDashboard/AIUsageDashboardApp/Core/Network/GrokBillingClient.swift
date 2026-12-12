@@ -6,8 +6,8 @@ import os
 /// already saved in `~/.grok/auth.json` (xai-org/grok-build, `extensions/billing.rs`).
 ///
 /// SECURITY: the login key leaves the process only as the `Authorization` header over TLS
-/// to xAI's own host. Tokei never writes, refreshes or copies the CLI's login; an expired
-/// login is reported, not renewed. Log lines carry status codes and intervals only — never
+/// to xAI's own host. Tokei may ask the user's CLI to renew its own login, but never
+/// reads the refresh token or writes the login. Log lines carry status only — never
 /// the key, the user id, or a response body (which can echo account data).
 public protocol GrokBillingClient: Sendable {
     /// Raw JSON body of the credits billing config.
@@ -91,11 +91,24 @@ public actor GrokBillingClientImpl: GrokBillingClient {
     private let cooldownStore: CooldownStore
     private let now: @Sendable () -> Date
     private let sleep: @Sendable (TimeInterval) async -> Void
+    private let refresher: any GrokLoginRefresher
+    private let refreshBackoffURL: URL
+    private var refreshFailure: RefreshFailure?
+    private var lastSuccessfulRefresh: Date?
+    private var refreshTask: Task<GrokLogin?, Never>?
+    // Observable internally so concurrency tests can wait for a fetch to join the renewal.
+    private(set) var refreshWaiterCount = 0
+
+    private struct RefreshFailure: Codable {
+        let until: Date
+        let loginModifiedAt: Date?
+    }
 
     public init(
         grokHome: URL? = nil,
         urlSession: URLSession? = nil,
         cooldownURL: URL? = nil,
+        refresher: any GrokLoginRefresher = NoopGrokLoginRefresher(),
         now: @escaping @Sendable () -> Date = { Date() },
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { interval in
             guard interval > 0 else { return }
@@ -111,6 +124,9 @@ public actor GrokBillingClientImpl: GrokBillingClient {
                 ?? Self.defaultStorageDirectory().appendingPathComponent("grok-usage-cooldown.json"),
             now: now
         )
+        self.refresher = refresher
+        self.refreshBackoffURL = (cooldownURL?.deletingLastPathComponent() ?? Self.defaultStorageDirectory())
+            .appendingPathComponent("grok-login-refresh-backoff.json")
         self.now = now
         self.sleep = sleep
     }
@@ -124,32 +140,31 @@ public actor GrokBillingClientImpl: GrokBillingClient {
     }
 
     public func fetchBilling() async throws -> Data {
-        let login = try usableLogin()
+        var (login, didRefresh) = try await initialLogin()
         var lastRetryAfter: TimeInterval?
-        for attempt in 1...Self.maxAttempts {
+        var attempt = 1
+        while attempt <= Self.maxAttempts {
             let request = makeRequest(login: login)
             let (body, response) = try await urlSession.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else { throw GrokBillingError.unexpectedResponse }
             switch httpResponse.statusCode {
             case 200..<300:
                 return body
-            case 401, 403:
-                Self.logger.warning("usage rejected the Grok login (\(httpResponse.statusCode, privacy: .public))")
-                throw GrokBillingError.httpStatus(httpResponse.statusCode)
+            case 401:
+                guard !didRefresh else { throw GrokBillingError.httpStatus(401) }
+                didRefresh = true
+                guard let renewed = await refreshLogin(rejectedKey: login.key), renewed.key != login.key else {
+                    throw GrokBillingError.loginExpired
+                }
+                login = renewed
+            case 403:
+                throw GrokBillingError.httpStatus(403)
             case 429:
                 let retryAfter = cooldownStore.retryAfter(from: httpResponse)
                 lastRetryAfter = retryAfter
                 Self.logger.warning("usage rate limited (429), attempt \(attempt, privacy: .public)")
-                switch UsageClientPolicy.rateLimitAction(
-                    retryAfter: retryAfter, attempt: attempt, maxAttempts: Self.maxAttempts,
-                    defaultCooldownInterval: cooldownStore.defaultCooldownInterval
-                ) {
-                case .sleepThenRetry(let interval):
-                    await sleep(interval)
-                case .giveUp(let retryAfter):
-                    cooldownStore.record(duration: retryAfter)
-                    throw GrokBillingError.rateLimited(retryAfter: retryAfter)
-                }
+                try await handleRateLimit(retryAfter: retryAfter, attempt: attempt)
+                attempt += 1
             default:
                 Self.logger.warning("usage returned HTTP \(httpResponse.statusCode, privacy: .public)")
                 throw GrokBillingError.httpStatus(httpResponse.statusCode)
@@ -159,15 +174,94 @@ public actor GrokBillingClientImpl: GrokBillingClient {
         throw GrokBillingError.rateLimited(retryAfter: lastRetryAfter)
     }
 
+    private func initialLogin() async throws -> (GrokLogin, Bool) {
+        do {
+            return (try usableLogin(), false)
+        } catch GrokBillingError.loginExpired {
+            guard let login = await refreshLogin() else { throw GrokBillingError.loginExpired }
+            return (login, true)
+        }
+    }
+
+    private func handleRateLimit(retryAfter: TimeInterval?, attempt: Int) async throws {
+        switch UsageClientPolicy.rateLimitAction(
+            retryAfter: retryAfter, attempt: attempt, maxAttempts: Self.maxAttempts,
+            defaultCooldownInterval: cooldownStore.defaultCooldownInterval
+        ) {
+        case .sleepThenRetry(let interval):
+            await sleep(interval)
+        case .giveUp(let retryAfter):
+            cooldownStore.record(duration: retryAfter)
+            throw GrokBillingError.rateLimited(retryAfter: retryAfter)
+        }
+    }
+
     /// The CLI's current login, or the reason no request may be sent right now.
     private func usableLogin() throws -> GrokLogin {
+        if cooldownStore.isActive(at: now()) { throw GrokBillingError.cooldownActive }
         guard let data = try? Data(contentsOf: authFileURL), let login = GrokLogin.select(fromAuthStore: data) else {
             throw GrokBillingError.notSignedIn
         }
         let referenceDate = now()
         if let expiresAt = login.expiresAt, expiresAt <= referenceDate { throw GrokBillingError.loginExpired }
-        if cooldownStore.isActive(at: referenceDate) { throw GrokBillingError.cooldownActive }
         return login
+    }
+
+    /// Share one renewal across reentrant fetches; persist failure before yielding so a
+    /// relaunch cannot turn a broken CLI into repeated login attempts.
+    private func refreshLogin(rejectedKey: String? = nil) async -> GrokLogin? {
+        guard !cooldownStore.isActive(at: now()) else { return nil }
+        if let refreshTask {
+            refreshWaiterCount += 1
+            defer { refreshWaiterCount -= 1 }
+            return await refreshTask.value
+        }
+        // Another fetch (or an interactive CLI) may already have renewed the rejected key.
+        if let rejectedKey, let current = try? usableLogin(), current.key != rejectedKey { return current }
+        let date = now()
+        // The CLI can rewrite the login while this URL retains cached resource values.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: authFileURL.path)
+        let modified = attributes?[.modificationDate] as? Date
+        let failure = refreshFailure ?? (try? Data(contentsOf: refreshBackoffURL)).flatMap {
+            try? JSONDecoder().decode(RefreshFailure.self, from: $0)
+        }
+        if let failure, failure.until > date, failure.loginModifiedAt == modified {
+            Self.logger.info("grok login refresh via CLI: throttled")
+            return nil
+        }
+        if let lastSuccessfulRefresh, date.timeIntervalSince(lastSuccessfulRefresh) < 10 * 60 {
+            Self.logger.info("grok login refresh via CLI: throttled")
+            return nil
+        }
+        let backoff = RefreshFailure(until: date.addingTimeInterval(60 * 60), loginModifiedAt: modified)
+        refreshFailure = backoff
+        if let data = try? JSONEncoder().encode(backoff) {
+            do { try SecureFileWriter.write(data, to: refreshBackoffURL) } catch {
+                Self.logger.error("grok login refresh backoff could not be saved")
+            }
+        }
+        guard refresher.isAvailable else {
+            Self.logger.info("grok login refresh via CLI: no-cli")
+            return nil
+        }
+        let task = Task { () -> GrokLogin? in
+            let ran = await refresher.refresh()
+            let renewed = ran ? (try? usableLogin()) : nil
+            let login = renewed.flatMap { $0.key == rejectedKey ? nil : $0 }
+            if login != nil {
+                lastSuccessfulRefresh = now()
+                refreshFailure = nil
+                try? FileManager.default.removeItem(at: refreshBackoffURL)
+                Self.logger.info("grok login refresh via CLI: ok")
+            } else {
+                Self.logger.info("grok login refresh via CLI: failed")
+            }
+            return login
+        }
+        refreshTask = task
+        let result = await task.value
+        refreshTask = nil
+        return result
     }
 
     private func makeRequest(login: GrokLogin) -> URLRequest {
