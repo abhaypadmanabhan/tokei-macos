@@ -27,3 +27,10 @@ struct PopoverFreshness {
             showingSaved: viewModel.showingSavedSnapshots, refreshWindow: refreshWindow)
     }
 }
+
+func popoverRefreshingAfterUpdate(_ isRefreshing: Bool) -> Bool {
+    #if DEBUG
+    if DemoFixture.proofCacheUpgrade() { return true }
+    #endif
+    return isRefreshing
+}

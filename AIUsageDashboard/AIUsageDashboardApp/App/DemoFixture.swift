@@ -387,4 +387,13 @@ extension DemoFixture {
         return base + [copilot, grok]
     }
 }
+
+extension DemoFixture {
+    /// `-TokeiProofCacheUpgrade YES` holds the upgrade header for a demo capture without
+    /// mutating the parser's real upgrade state. Ignored outside the demo fixture.
+    static func proofCacheUpgrade(in store: UserDefaults = .standard) -> Bool {
+        store.string(forKey: "TokeiProofFixture") == launchValue
+            && store.bool(forKey: "TokeiProofCacheUpgrade")
+    }
+}
 #endif
