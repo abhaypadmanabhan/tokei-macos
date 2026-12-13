@@ -22,8 +22,8 @@ public struct NoopGrokLoginRefresher: GrokLoginRefresher {
 struct CLIGrokLoginRefresher: GrokLoginRefresher {
     private let home: URL
     private let environment: [String: String]
-    private let binary: URL?
-    var isAvailable: Bool { binary != nil }
+    private let candidates: [URL]
+    var isAvailable: Bool { Self.resolveBinary(candidates: candidates) != nil }
 
     init(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -36,12 +36,12 @@ struct CLIGrokLoginRefresher: GrokLoginRefresher {
             childEnvironment["GROK_HOME"] = grokHome
         }
         self.environment = childEnvironment
-        self.binary = Self.resolveBinary(candidates: candidates ?? [
+        self.candidates = candidates ?? [
             home.appendingPathComponent(".grok/bin/grok"),
             home.appendingPathComponent(".local/bin/grok"),
             URL(fileURLWithPath: "/opt/homebrew/bin/grok"),
             URL(fileURLWithPath: "/usr/local/bin/grok")
-        ])
+        ]
     }
 
     static func resolveBinary(candidates: [URL]) -> URL? {
@@ -63,7 +63,7 @@ struct CLIGrokLoginRefresher: GrokLoginRefresher {
     }
 
     func refresh() async -> Bool {
-        guard let binary, Self.resolveBinary(candidates: [binary]) == binary else { return false }
+        guard let binary = Self.resolveBinary(candidates: candidates) else { return false }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 continuation.resume(returning: Self.run(binary: binary, home: home, environment: environment))

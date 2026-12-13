@@ -2,6 +2,39 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 extension GrokProviderTests {
+    func testUnavailableRefresherWritesNoBackoff() async throws {
+        try writeAuth(expiresAt: "2026-05-01T00:00:00Z")
+        await assertExpired(makeClient(refresher: NoopGrokLoginRefresher()))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: home.appendingPathComponent("grok-login-refresh-backoff.json").path
+        ))
+
+        let refresher = renewingRefresher()
+        GrokStubProtocol.response = (Data(Self.creditsBody.utf8), 200)
+        _ = try await makeClient(refresher: refresher, referenceDate: now.addingTimeInterval(60)).fetchBilling()
+        let calls = await refresher.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testFailedRefreshThatRewritesLoginStillBacksOff() async throws {
+        try writeAuth(expiresAt: "2026-05-01T00:00:00Z")
+        let auth = home.appendingPathComponent("auth.json")
+        let modified = now.addingTimeInterval(30)
+        try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: auth.path)
+        let refresher = StubGrokLoginRefresher {
+            try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: auth.path)
+            return false
+        }
+        let client = makeClient(refresher: refresher)
+        await assertExpired(client)
+        let attributes = try FileManager.default.attributesOfItem(atPath: auth.path)
+        XCTAssertEqual(attributes[.modificationDate] as? Date, modified)
+        await assertExpired(client)
+        await assertExpired(makeClient(refresher: refresher, referenceDate: now.addingTimeInterval(59 * 60)))
+        let calls = await refresher.calls
+        XCTAssertEqual(calls, 1)
+    }
+
     func testExpiredLoginIsRefreshedThroughTheCLIThenRead() async throws {
         try writeAuth(expiresAt: "2026-05-01T00:00:00Z")
         let refresher = renewingRefresher()
