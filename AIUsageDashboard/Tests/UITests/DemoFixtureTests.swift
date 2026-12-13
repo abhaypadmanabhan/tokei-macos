@@ -105,6 +105,32 @@ final class DemoFixtureTests: XCTestCase {
     }
 
     @MainActor
+    func testChartProvidersFixtureShowsDailyUsageAndSurvivesRefresh() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoChartProviders"] = "all"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+
+        let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini, .copilot, .grok])
+        for id in [ProviderID.copilot, .grok] {
+            let snapshot = try XCTUnwrap(snapshots.first { $0.providerID == id })
+            XCTAssertGreaterThanOrEqual(snapshot.dailyTotals?.count ?? 0, 30)
+            XCTAssertGreaterThan(snapshot.todayUsage.totalTokens ?? 0, 0)
+            XCTAssertEqual(DemoFixture.defaults["provider_hidden_\(id.rawValue)"] as? Bool, false)
+        }
+        let model = DemoFixture.viewModel()
+        await model.refresh()
+        XCTAssertEqual(Set(model.snapshots.map(\.providerID)), Set(snapshots.map(\.providerID)))
+        for id in [ProviderID.copilot, .grok] {
+            XCTAssertFalse(model.snapshots.first { $0.providerID == id }?.dailyTotals?.isEmpty ?? true)
+        }
+        XCTAssertNil(model.errorMessage)
+    }
+
+    @MainActor
     func testEncryptedSuperPoolFixtureSupportsLiveAndMissingProof() throws {
         let store = UserDefaults.standard
         let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
