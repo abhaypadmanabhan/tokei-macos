@@ -32,6 +32,15 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 
 After a first sync where a visible agent fails without an earlier reading, the popover says "Not updated yet" with a dimmed hero and the dashboard says "Saved earlier"; verify with `PopoverFreshnessTests` and the Debug demo launch argument `-TokeiDemoStatus firstSyncFailed`.
 
+Debug-only header proof (#135): launch the demo with
+`-TokeiProofFixture demo -TokeiProofRoute popover -TokeiProofVisible YES`.
+Add `-TokeiProofCacheUpgrade YES` to hold “Refreshing after update…” without changing
+the parser cache state; the switch is ignored outside the demo. In a separate launch,
+add the existing `-TokeiBurnNoCostTokens 325000` to show “325K new tokens today”.
+Zero plan-price overrides alone do not change the demo's fixed Burn sample.
+`DemoFixtureTests` covers the reparse switch's demo guard and freshness copy;
+`BurnBoardTests` and `PopoverHeaderTests` cover the unpriced sample and header width.
+
 Tokei uses an inherited `CURSOR_AUTH_TOKEN` or exchanges an inherited
 `CURSOR_API_KEY` at Cursor's default endpoint. If the CLI environment is
 managed in a terminal, Tokei must inherit that environment to read CLI limits.

@@ -57,6 +57,34 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertNil(model.pace(for: utilization), "Unknown duration means no mark, never a neutral mark")
     }
 
+    @MainActor
+    func testCacheUpgradeProofShowsRefreshLineOnlyForAnExplicitDemoSwitch() throws {
+        let suite = "tokei.proof-cache-upgrade." + UUID().uuidString
+        let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        let model = DashboardViewModel(now: { self.now })
+        let cases: [(arguments: [String: String], expected: Bool)] = [
+            (["TokeiProofFixture": "demo", "TokeiProofCacheUpgrade": "YES"], true),
+            (["TokeiProofFixture": "demo"], false),
+            (["TokeiProofFixture": "demo", "TokeiProofCacheUpgrade": "NO"], false),
+            (["TokeiProofCacheUpgrade": "YES"], false),
+            (["TokeiProofFixture": "other", "TokeiProofCacheUpgrade": "YES"], false)
+        ]
+        for (arguments, expected) in cases {
+            store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            let upgrade = DemoFixture.proofCacheUpgrade(in: store)
+            XCTAssertEqual(upgrade, expected, "\(arguments)")
+            let freshness = PopoverFreshness(viewModel: model, now: now, lowPower: false,
+                refreshingAfterUpdate: upgrade, completedAt: nil)
+            if expected {
+                XCTAssertEqual(freshness.line, "Refreshing after update…")
+            } else {
+                XCTAssertNotEqual(freshness.line, "Refreshing after update…")
+            }
+        }
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])

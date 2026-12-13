@@ -136,7 +136,14 @@ struct MenuBarView: View {
     private var freshness: PopoverFreshness {
         PopoverFreshness(viewModel: viewModel, now: clock,
             lowPower: lowPowerMode,
-            refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt)
+            refreshingAfterUpdate: refreshingAfterUpdate, completedAt: refreshFeedback.completedAt)
+    }
+
+    private var refreshingAfterUpdate: Bool {
+        #if DEBUG
+        if DemoFixture.proofCacheUpgrade() { return true }
+        #endif
+        return cacheUpgrade.isRefreshing
     }
 
     private var lowPowerMode: Bool {
@@ -235,7 +242,7 @@ struct MenuBarView: View {
             #endif
         }
         .onDisappear { onScreen = false }
-        .onChange(of: viewModel.isLoading || cacheUpgrade.isRefreshing) {
+        .onChange(of: viewModel.isLoading || refreshingAfterUpdate) {
             observeRefreshProgress()
         }
         .task {
@@ -266,7 +273,7 @@ struct MenuBarView: View {
         guard onScreen else { return }
         clock = Date()
         refreshFeedback.observe(updating: viewModel.isLoading,
-            refreshingAfterUpdate: cacheUpgrade.isRefreshing, now: clock)
+            refreshingAfterUpdate: refreshingAfterUpdate, now: clock)
     }
 
     private var hero: some View {
