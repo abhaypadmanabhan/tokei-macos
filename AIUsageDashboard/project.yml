@@ -155,6 +155,10 @@ targets:
       # `PadzyTheme.swift` comes along because the palette names its neutral ink; both are
       # token/logic files with no app-target dependencies.
       - path: AIUsageDashboardApp/UI/Charts/AccountSeriesStyle.swift
+      # Measure the exact palette used by the chart, legend and selected-day readout.
+      - path: AIUsageDashboardApp/UI/Charts/ProviderUsageChart.swift
+      - path: AIUsageDashboardApp/UI/Charts/ChartDayLabel.swift
+      - path: AIUsageDashboardApp/UI/Components/AgentTint.swift
       - path: AIUsageDashboardApp/UI/Components/PadzyTheme.swift
       # F6 tick gate lives with the status strip, not the theme. Compiled here so
       # CoreTests can prove it without a public view-model counter.
