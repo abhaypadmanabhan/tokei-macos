@@ -100,10 +100,7 @@ public actor CodexJSONLParser {
                     entry = lookup.entry
                     // Never repopulate calendar buckets with an older parse epoch.
                     guard epoch == calendarEpoch else { return await parse(logSources: logSources) }
-                    if lookup.changed {
-                        fileCache[path] = entry.cacheable ? entry : nil
-                        cacheChanged = true
-                    }
+                    store(lookup, for: path, cacheChanged: &cacheChanged)
                 }
                 cacheWriteAllowed = cacheWriteAllowed && entry.cacheable && entry.failureWarning == nil
                 apply(
@@ -183,6 +180,14 @@ public actor CodexJSONLParser {
     }
 
     // MARK: - Caching
+
+    private func store(
+        _ lookup: (entry: FileCacheEntry, changed: Bool), for path: String, cacheChanged: inout Bool
+    ) {
+        guard lookup.changed else { return }
+        fileCache[path] = lookup.entry.cacheable ? lookup.entry : nil
+        cacheChanged = true
+    }
 
     /// Discovery provides all three fields or the existing metadata path remains authoritative.
     private func unchangedDiscoveryEntry(for source: LogSource) -> FileCacheEntry? {
