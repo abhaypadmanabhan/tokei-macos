@@ -29,7 +29,12 @@ struct ProviderDetailQuota {
 
     /// `nil` while a reading shows. A provider with no live switch keeps the Settings action.
     func onlineOffer(for providerID: ProviderID, in defaults: UserDefaults = .standard) -> OnlineOffer? {
+        onlineOffer(liveOn: ProviderMetadata.liveUsageEnabled(for: providerID, in: defaults))
+    }
+
+    /// Accept the view's observed switch so SwiftUI tracks changes to the offer.
+    func onlineOffer(liveOn: Bool?) -> OnlineOffer? {
         guard showsEnableOnline else { return nil }
-        return ProviderMetadata.liveUsageEnabled(for: providerID, in: defaults) == true ? .waiting : .enable
+        return liveOn == true ? .waiting : .enable
     }
 }

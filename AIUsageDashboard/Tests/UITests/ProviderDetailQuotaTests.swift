@@ -50,6 +50,20 @@ final class ProviderDetailQuotaTests: XCTestCase {
         XCTAssertEqual(cursorDetail.readingConfidence, .unavailable)
     }
 
+    func testObservedSwitchDecidesTheOfferAndAReadingHidesIt() {
+        let empty = snapshot(.grok, windows: [])
+        let detail = ProviderDetailQuota(snapshot: empty, snapshots: [empty], now: now)
+        XCTAssertEqual(detail.onlineOffer(liveOn: false), .enable)
+        XCTAssertEqual(detail.onlineOffer(liveOn: true), .waiting)
+        XCTAssertEqual(detail.onlineOffer(liveOn: nil), .enable)
+
+        let live = snapshot(.grok, windows: [pool(.grok, used: 1)])
+        let liveDetail = ProviderDetailQuota(snapshot: live, snapshots: [live], now: now)
+        for liveOn: Bool? in [false, true, nil] {
+            XCTAssertNil(liveDetail.onlineOffer(liveOn: liveOn))
+        }
+    }
+
     func testEveryLiveSwitchDecidesTheOfferWhenThereIsNoReading() throws {
         let suite = "ProviderDetailQuotaTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

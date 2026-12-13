@@ -168,21 +168,24 @@ struct OnlineOfferLine: View {
     let providerID: ProviderID
     let quota: ProviderDetailQuota
     let action: () -> Void
-    /// Observed so the line redraws when Settings flips the switch; `onlineOffer` reads it.
+    /// Read by body so Settings changes invalidate this line without a dashboard refresh.
     @AppStorage private var liveSwitch: Bool
 
     init(providerID: ProviderID, quota: ProviderDetailQuota, action: @escaping () -> Void) {
         self.providerID = providerID
         self.quota = quota
         self.action = action
+        let key = ProviderMetadata.liveQuotaEnabledKey(for: providerID)
         _liveSwitch = AppStorage(
-            wrappedValue: false,
-            ProviderMetadata.liveQuotaEnabledKey(for: providerID) ?? "detail.noLive.\(providerID.rawValue)"
+            wrappedValue: key.flatMap { ProviderMetadata.liveUsageDefaults[$0] } ?? false,
+            key ?? "detail.noLive.\(providerID.rawValue)"
         )
     }
 
     var body: some View {
-        switch quota.onlineOffer(for: providerID) {
+        switch quota.onlineOffer(
+            liveOn: ProviderMetadata.liveQuotaEnabledKey(for: providerID) == nil ? nil : liveSwitch
+        ) {
         case .enable:
             Button(action: action) {
                 // Secondary, not the view's one accent: an ink outline at the theme's 3:1

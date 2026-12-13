@@ -259,11 +259,10 @@ final class DesignRefinementTests: XCTestCase {
 }
 
 extension DesignRefinementTests {
-    func testPlanOfferObservesEachProvidersLiveUsageSetting() throws {
+    func testPlanUsesTheProviderOnlineOfferLine() throws {
         let plan = try source("UI/ProviderDetail/ProviderDetailView+Plan.swift")
-        // ProviderDetailQuotaTests covers the decision; this pins the view to it.
+        // The hosted OnlineOfferLine test covers observation; this pins the caller to it.
         XCTAssertTrue(plan.contains("OnlineOfferLine(providerID: snapshot.providerID, quota: quota"))
-        XCTAssertTrue(plan.contains("switch quota.onlineOffer(for: providerID)"))
         XCTAssertTrue(plan.contains("ProviderMetadata.liveQuotaEnabledKey(for: providerID)"),
                       "The line must observe the provider's own live-usage setting")
         XCTAssertFalse(plan.contains("showsEnableOnline"), "The offer must not bypass the live-usage setting")
