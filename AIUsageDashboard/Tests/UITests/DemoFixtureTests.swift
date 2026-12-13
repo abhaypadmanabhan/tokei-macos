@@ -143,6 +143,11 @@ final class DemoFixtureTests: XCTestCase {
             let cursor = try XCTUnwrap(snapshots.first { $0.providerID == .cursor })
             XCTAssertTrue(cursor.quotaWindows.isEmpty)
             XCTAssertTrue(cursor.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice })
+            XCTAssertTrue(cursor.warnings.contains {
+                $0.level == .warning && $0.message == "Cursor keeps its sign-in encrypted in the macOS keychain, "
+                    + "so Tokei can't read Cursor usage online."
+                    + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+            })
             XCTAssertEqual(DemoFixture.defaults["provider_hidden_grok"] as? Bool, false)
             let model = DashboardViewModel(now: { self.now })
             model.snapshots = snapshots
