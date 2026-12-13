@@ -63,6 +63,35 @@ final class ClineMessagesParserTests: XCTestCase {
         return ClineMessagesParser(calendar: utcCalendar, now: { fixed }, maxFileSizeBytes: maxFileSizeBytes)
     }
 
+    func testDropsNegativeCostsWithoutDroppingTokens() async throws {
+        let timestamp = millis(referenceNow())
+        let messages = [0.50, -3.00, 1.25, 0.0].enumerated().map { index, cost in
+            """
+            {"id":"cost-\(index)","ts":\(timestamp),"metrics":{"inputTokens":10,"cost":\(cost)}}
+            """
+        }.joined(separator: ",")
+        let sessionID = "bad-costs"
+        let url = writeFixture("{\"messages\":[\(messages)]}", sessionID: sessionID)
+        let usage = await makeParser().parse(logSources: [makeSource(url: url, sessionID: sessionID)])
+
+        XCTAssertEqual(usage.totalCost, 1.75, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(usage.dailyCosts[utcCalendar.startOfDay(for: referenceNow())]),
+                       1.75, accuracy: 0.0001)
+        XCTAssertEqual(usage.today.totalTokens, 40)
+        XCTAssertTrue(usage.warnings.isEmpty)
+    }
+
+    func testZeroCostIsRetainedInDailyBucket() async throws {
+        let sessionID = "zero-cost"
+        let url = writeFixture("""
+            {"messages":[{"id":"zero","ts":\(millis(referenceNow())),"metrics":{"inputTokens":10,"cost":0}}]}
+            """, sessionID: sessionID)
+        let usage = await makeParser().parse(logSources: [makeSource(url: url, sessionID: sessionID)])
+
+        XCTAssertEqual(try XCTUnwrap(usage.dailyCosts[utcCalendar.startOfDay(for: referenceNow())]), 0)
+        XCTAssertEqual(usage.today.totalTokens, 10)
+    }
+
     func testParsesAssistantMessagesWithCostAndMillisTimestamps() async {
         let sessionID = "1783325327533_test"
         let url = writeFixture(ClineFixtures.twoAssistantMessages(sessionID: sessionID), sessionID: sessionID)

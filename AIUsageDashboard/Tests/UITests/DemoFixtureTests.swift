@@ -57,6 +57,16 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertNil(model.pace(for: utilization), "Unknown duration means no mark, never a neutral mark")
     }
 
+    func testBadCostFixtureUsesRealProvidersAndKeepsValidDollars() async throws {
+        for id: ProviderID in [.cline, .opencode] {
+            let snapshot = try await DemoFixture.badCostSnapshot(for: id)
+            XCTAssertEqual(snapshot.providerID, id)
+            XCTAssertEqual(try XCTUnwrap(snapshot.costUsage?.amount), 1.75, accuracy: 0.0001)
+            XCTAssertEqual(try XCTUnwrap(snapshot.costUsage?.dailyAmounts?.values.first), 1.75, accuracy: 0.0001)
+            XCTAssertTrue(snapshot.warnings.isEmpty)
+        }
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])

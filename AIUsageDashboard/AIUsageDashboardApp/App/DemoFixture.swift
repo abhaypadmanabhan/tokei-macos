@@ -21,14 +21,12 @@ private func demoReadingTime() -> Date {
 ///
 ///     Tokei -TokeiProofFixture demo -TokeiProofRoute overview.quota
 ///
+/// `-TokeiProofFixture badCost` uses the demo plus temporary Cline/OpenCode logs,
+/// parsed by their real providers, for Overview > Cost (each reports $1.75).
 /// Every value is relative to launch time, so countdowns and "today" read the same on any day.
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-
-    static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
-    }
 
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
@@ -41,7 +39,8 @@ enum DemoFixture {
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
             "grokNetworkUsageEnabled": true,
-            "antigravityOnlineQuotaEnabled": false
+            "antigravityOnlineQuotaEnabled": false,
+            "opencodeGoLiveQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
             // Only the selected demo agents: unused agents would add empty rows.
@@ -117,6 +116,9 @@ enum DemoFixture {
         func fetchSnapshot() async throws -> ProviderSnapshot {
             if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
                 try await Task.sleep(for: .seconds(1))
+            }
+            if id == .cline || id == .opencode {
+                return try await DemoFixture.badCostSnapshot(for: id)
             }
             let status = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
             if status == "offline" || (status == "firstSyncFailed" && id == .cursor) {
@@ -313,6 +315,10 @@ enum DemoFixture {
     }
 }
 extension DemoFixture {
+    static var isActive: Bool {
+        [launchValue, "badCost"].contains(UserDefaults.standard.string(forKey: "TokeiProofFixture") ?? "")
+    }
+
     /// A believable day of work: quieter at weekends, busier mid-week, never two days alike.
     /// The quiet days sit three and four days back, not on real weekends, so today always
     /// reads as a working day.
@@ -326,6 +332,9 @@ extension DemoFixture {
     private enum ProviderOrder {
         static var demo: [ProviderID] {
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
+            if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "badCost" {
+                return base + [.cline, .opencode]
+            }
             if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
                 return base + [.copilot, .grok]
             }

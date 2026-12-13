@@ -138,8 +138,9 @@ public actor OpencodeStoreParser {
 
         for message in messages {
             windows.accumulate(message.usage, timestamp: message.timestamp, dailyTotal: message.dailyTotal)
-            totalCost += message.cost ?? 0
-            if let timestamp = message.timestamp, let amount = message.cost {
+            let amount = CostUsage.validAmount(message.cost)
+            totalCost += amount ?? 0
+            if let timestamp = message.timestamp, let amount {
                 dailyCosts[calendar.startOfDay(for: timestamp), default: 0] += amount
             }
         }
