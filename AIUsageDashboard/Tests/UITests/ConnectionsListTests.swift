@@ -3,6 +3,39 @@ import XCTest
 import AIUsageDashboardCore
 
 final class ConnectionsListTests: XCTestCase {
+    func testPlanOnlyLabelReflectsLiveSwitchAndEncryptedSignIn() {
+        let encrypted = ProviderWarning(message: CursorProvider.encryptedSignInWarning, level: .warning)
+        let pool = ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info)
+        let superCursor = snapshot(.cursor, warnings: [encrypted, pool])
+        for enabled: Bool? in [false, nil] {
+            XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: superCursor, liveEnabled: enabled),
+                           "Plan only until online is on")
+        }
+        XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: superCursor, liveEnabled: true),
+                       "Encrypted sign-in · SuperGrok pool")
+        let cursor = snapshot(.cursor, warnings: [encrypted])
+        XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: cursor, liveEnabled: true), "Encrypted sign-in")
+        for agent in [snapshot(.cursor), snapshot(.cursor, warnings: [pool]), snapshot(.grok, warnings: [encrypted])] {
+            XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: agent, liveEnabled: true), "Plan only")
+        }
+        XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: nil, liveEnabled: true), "Plan only")
+    }
+
+    func testEncryptedWarningSuffixAndOtherCapabilityLabels() {
+        let agent = snapshot(.cursor, warnings: [ProviderWarning(
+            message: CursorProvider.encryptedSignInWarning
+                + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it.", level: .warning
+        ), ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info)])
+        XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: agent, liveEnabled: true),
+                       "Encrypted sign-in · SuperGrok pool")
+        for enabled: Bool? in [true, false, nil] {
+            XCTAssertEqual(ProviderCapabilityTier.fullMetrics.label(for: agent, liveEnabled: enabled), "Full metrics")
+            XCTAssertEqual(ProviderCapabilityTier.detectionOnly.label(for: agent, liveEnabled: enabled),
+                           "Detection only")
+            XCTAssertEqual(ProviderCapabilityTier.notInstalled.label(for: agent, liveEnabled: enabled), "Not installed")
+        }
+    }
+
     func testAbsentAntigravitySnapshotDoesNotMakeItConnected() {
         let snapshots = [snapshot(.antigravity, availability: .notInstalled)]
         XCTAssertEqual(ConnectionsList.agents(

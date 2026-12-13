@@ -22,6 +22,16 @@ enum ProviderCapabilityTier {
         }
     }
 
+    func label(for snapshot: ProviderSnapshot?, liveEnabled: Bool?) -> String {
+        guard self == .planOnly, liveEnabled == true else { return label }
+        guard let snapshot, snapshot.providerID == .cursor,
+              snapshot.warnings.contains(where: {
+                  $0.level == .warning && $0.message.hasPrefix(CursorProvider.encryptedSignInWarning)
+              }) else { return "Plan only" }
+        return snapshot.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice }
+            ? "Encrypted sign-in · SuperGrok pool" : "Encrypted sign-in"
+    }
+
     static func classify(_ snapshot: ProviderSnapshot?) -> ProviderCapabilityTier {
         guard let snapshot, snapshot.availability == .installed else { return .notInstalled }
 

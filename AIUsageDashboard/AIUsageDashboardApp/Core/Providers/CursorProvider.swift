@@ -1,6 +1,9 @@
 import Foundation
 
 public actor CursorProvider: UsageProvider {
+    public static let encryptedSignInWarning = "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
+        + "can't read Cursor usage online."
+
     public let id: ProviderID = .cursor
     public let displayName: String = "Cursor"
 
@@ -124,8 +127,7 @@ public actor CursorProvider: UsageProvider {
             ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
             : ""
         warnings.append(ProviderWarning(
-            message: "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-                + "can't read Cursor usage online." + pool,
+            message: Self.encryptedSignInWarning + pool,
             level: .warning
         ))
         return warnings

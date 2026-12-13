@@ -144,12 +144,13 @@ struct ConnectionRow: View {
     }
 
     private var capabilityChip: some View {
-        Text(capability.label)
+        let label = capability.label(for: snapshot, liveEnabled: connectable ? liveEnabled : nil)
+        return Text(label)
             .font(.sans(size: 12))
             .foregroundColor(PadzyTheme.ink3)
             .lineLimit(1)
             .fixedSize()
-            .accessibilityLabel("Capability: \(capability.label)")
+            .accessibilityLabel("Capability: \(label)")
     }
 
     // MARK: Control row
