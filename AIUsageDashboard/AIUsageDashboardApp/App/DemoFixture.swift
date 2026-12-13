@@ -30,13 +30,6 @@ enum DemoFixture {
         UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
     }
 
-    /// `-TokeiProofCacheUpgrade YES` holds the upgrade header for a demo capture without
-    /// mutating the parser's real upgrade state. Ignored outside the demo fixture.
-    static func proofCacheUpgrade(in store: UserDefaults = .standard) -> Bool {
-        store.string(forKey: "TokeiProofFixture") == launchValue
-            && store.bool(forKey: "TokeiProofCacheUpgrade")
-    }
-
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -392,6 +385,15 @@ extension DemoFixture {
             models: [("gpt-5.1", 1)], windows: [], warnings: []
         )
         return base + [copilot, grok]
+    }
+}
+
+extension DemoFixture {
+    /// `-TokeiProofCacheUpgrade YES` holds the upgrade header for a demo capture without
+    /// mutating the parser's real upgrade state. Ignored outside the demo fixture.
+    static func proofCacheUpgrade(in store: UserDefaults = .standard) -> Bool {
+        store.string(forKey: "TokeiProofFixture") == launchValue
+            && store.bool(forKey: "TokeiProofCacheUpgrade")
     }
 }
 #endif

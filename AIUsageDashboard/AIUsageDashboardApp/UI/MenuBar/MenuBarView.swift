@@ -134,16 +134,9 @@ struct MenuBarView: View {
     // MARK: Freshness and provider status (issue #96)
 
     private var freshness: PopoverFreshness {
-        PopoverFreshness(viewModel: viewModel, now: clock,
-            lowPower: lowPowerMode,
-            refreshingAfterUpdate: refreshingAfterUpdate, completedAt: refreshFeedback.completedAt)
-    }
-
-    private var refreshingAfterUpdate: Bool {
-        #if DEBUG
-        if DemoFixture.proofCacheUpgrade() { return true }
-        #endif
-        return cacheUpgrade.isRefreshing
+        PopoverFreshness(viewModel: viewModel, now: clock, lowPower: lowPowerMode,
+            refreshingAfterUpdate: popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing),
+            completedAt: refreshFeedback.completedAt)
     }
 
     private var lowPowerMode: Bool {
@@ -242,7 +235,7 @@ struct MenuBarView: View {
             #endif
         }
         .onDisappear { onScreen = false }
-        .onChange(of: viewModel.isLoading || refreshingAfterUpdate) {
+        .onChange(of: viewModel.isLoading || popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing)) {
             observeRefreshProgress()
         }
         .task {
@@ -273,7 +266,7 @@ struct MenuBarView: View {
         guard onScreen else { return }
         clock = Date()
         refreshFeedback.observe(updating: viewModel.isLoading,
-            refreshingAfterUpdate: refreshingAfterUpdate, now: clock)
+            refreshingAfterUpdate: popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing), now: clock)
     }
 
     private var hero: some View {
