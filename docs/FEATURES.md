@@ -93,5 +93,7 @@ Codex warm refreshes reuse discovery's size, modification date and opaque file i
 for unchanged plain rollouts. Missing or changed fields retain the metadata and incremental
 parse checks; compressed rollouts still read their own date. `CodexDiscoveryMetadataTests`
 covers zero metadata reads on the second refresh and relaunch, plus append/create/delete,
-same-size/date rotation and missing discovery fields. Parser schema 5 discards schema 4
-caches once for both providers (the schema version is shared); usage totals are unchanged.
+same-size/date rotation and missing discovery fields. Parser schema stays at 4: existing
+usage caches remain valid. Legacy Codex entries acquire discovery identity after one
+metadata pass and cache write, then skip metadata reads on refresh and relaunch;
+usage totals are unchanged.

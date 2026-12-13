@@ -33,8 +33,7 @@ final class ParseCacheSchemaTests: XCTestCase {
         let goldenBySchema = [
             2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16",
             3: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16",
-            4: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16",
-            5: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16"
+            4: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16"
         ]
         XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
                        "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "

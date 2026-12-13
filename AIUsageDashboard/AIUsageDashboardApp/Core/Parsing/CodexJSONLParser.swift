@@ -198,9 +198,16 @@ public actor CodexJSONLParser {
         let metadata = fileMetadata(of: source.url)
         let modified = CodexRolloutFiles.isCompressed(source.url)
             ? metadata.modificationDate : (source.lastModified ?? metadata.modificationDate)
-        if let cached = fileCache[source.url.path], cached.modificationDate == modified,
+        if var cached = fileCache[source.url.path], cached.modificationDate == modified,
            cached.byteOffset == metadata.size, cached.fileIdentifier == metadata.identifier,
            cached.device == metadata.device {
+            // Older schema-4 entries lack discovery identity; persist it once after a stat hit.
+            if !CodexRolloutFiles.isCompressed(source.url), source.fileSize == metadata.size,
+               source.lastModified == metadata.modificationDate, let identifier = source.fileIdentifier,
+               cached.discoveryIdentifier != identifier {
+                cached.discoveryIdentifier = identifier
+                return (cached, true)
+            }
             return (cached, false)
         }
         return (try await readEntry(source: source, metadata: metadata, modified: modified), true)

@@ -72,6 +72,54 @@ final class CodexDiscoveryMetadataTests: XCTestCase {
         XCTAssertEqual(relaunchFileReads, 0)
     }
 
+    func testSchemaFourCacheBackfillsDiscoveryIdentityWithoutReparsing() async throws {
+        let codex = codexDirectory()
+        for index in 0..<3 {
+            try writeSession("rollout-\(index).jsonl", to: codex, events: [CodexFixtures.twoTokenCountEvents()])
+        }
+        let seed = makeParser()
+        let provider = CodexProvider(parser: seed, codexDirectory: codex, environment: [:])
+        let expected = await seed.parse(logSources: try await provider.discoverLogSources())
+        let seedEntries = await seed.fileCache
+        let encoded = try PropertyListEncoder().encode(seedEntries)
+        var legacy = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: encoded, format: nil) as? [String: [String: Any]])
+        for path in Array(legacy.keys) {
+            legacy[path]?.removeValue(forKey: "discoveryIdentifier")
+        }
+        let legacyData = try PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0)
+        let entries = try PropertyListDecoder().decode([String: CodexJSONLParser.FileCacheEntry].self,
+                                                       from: legacyData)
+        XCTAssertEqual(entries.count, 3)
+        XCTAssertTrue(entries.values.allSatisfy { $0.discoveryIdentifier == nil })
+        let cache = tempDirectory.appendingPathComponent("schema-four.plist")
+        let calendar = await seed.calendar
+        XCTAssertEqual(ParseCacheStore.parserSchemaVersion, 4, "Discovery metadata must not invalidate usage caches.")
+        try ParseCacheStore.save(entries, to: cache, calendar: ParseCacheCalendarIdentity(calendar))
+        let parser = makeParser(cacheURL: cache)
+        let first = await parser.parse(logSources: try await provider.discoverLogSources())
+        let firstMetadataReads = await parser.metadataReadCountForTesting()
+        let firstFileReads = await parser.fileReadCountForTesting()
+        XCTAssertEqual(firstMetadataReads, 3)
+        XCTAssertEqual(firstFileReads, 0, "Legacy usage must be reused, not reparsed.")
+        let second = await parser.parse(logSources: try await provider.discoverLogSources())
+        let secondMetadataReads = await parser.metadataReadCountForTesting()
+        XCTAssertEqual(secondMetadataReads, firstMetadataReads, "Backfilled entries must use the fast path.")
+        let relaunched = makeParser(cacheURL: cache)
+        let third = await relaunched.parse(logSources: try await provider.discoverLogSources())
+        let relaunchMetadataReads = await relaunched.metadataReadCountForTesting()
+        let relaunchFileReads = await relaunched.fileReadCountForTesting()
+        XCTAssertEqual(relaunchMetadataReads, 0, "Backfilled identities must be persisted.")
+        XCTAssertEqual(relaunchFileReads, 0)
+        for result in [first, second, third] {
+            XCTAssertEqual(result.lifetime.totalTokens, 525)
+            XCTAssertEqual(components(result.lifetime), components(expected.lifetime))
+            XCTAssertEqual(result.dailyTotals, expected.dailyTotals)
+            XCTAssertEqual(result.hourlyTotals, expected.hourlyTotals)
+            XCTAssertEqual(result.finalReportedTotalTokens, expected.finalReportedTotalTokens)
+        }
+    }
+
     func testDiscoveryObservesAppendCreateDeleteAndEqualFingerprintRotation() async throws {
         let codex = codexDirectory()
         let data = CodexFixtures.twoTokenCountEvents() + "\n"
