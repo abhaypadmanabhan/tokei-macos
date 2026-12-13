@@ -69,8 +69,9 @@ public actor ClineMessagesParser {
                     let usage = metrics.tokenUsage
                     let timestamp = ClineTimestampParsing.parse(ts: message.ts, sessionMillisHint: sessionMillis)
                     windows.accumulate(usage, timestamp: timestamp, dailyTotal: usage.totalTokens ?? 0)
-                    totalCost += metrics.cost ?? 0
-                    if let timestamp, let amount = metrics.cost {
+                    let amount = CostUsage.validAmount(metrics.cost)
+                    totalCost += amount ?? 0
+                    if let timestamp, let amount {
                         dailyCosts[calendar.startOfDay(for: timestamp), default: 0] += amount
                     }
                 }

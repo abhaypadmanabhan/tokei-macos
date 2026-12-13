@@ -23,6 +23,27 @@ final class OpencodeStoreParserTests: XCTestCase {
         super.tearDown()
     }
 
+    func testDropsInvalidCostsWithoutDroppingTokens() async throws {
+        let costs = ["0.50", "\"NaN\"", "\"inf\"", "-1", "1.25", "0"]
+        let rows = costs.enumerated().map { index, cost in
+            let message = """
+            {"role":"assistant","tokens":{"input":10},"cost":\(cost)}
+            """
+            return ("cost-\(index)", "session-cost", Int64(1_769_071_614_083), message)
+        }
+        let root = try makeRoot()
+        try createOpencodeDatabase(at: root.appendingPathComponent("opencode.db"), rows: rows)
+        let usage = await makeParser().parse(rootDirectory: root)
+
+        XCTAssertEqual(usage.totalCost, 1.75, accuracy: 0.0001)
+        XCTAssertTrue(usage.totalCost.isFinite)
+        let dailyCost = try XCTUnwrap(usage.dailyCosts[date("2026-01-22")])
+        XCTAssertEqual(dailyCost, 1.75, accuracy: 0.0001)
+        XCTAssertTrue(dailyCost.isFinite)
+        XCTAssertEqual(usage.today.totalTokens, 60)
+        XCTAssertTrue(usage.warnings.isEmpty)
+    }
+
     func testParsesSQLiteFixtureIntoTokenWindowsDailyTotalsAndCost() async throws {
         let root = try makeRoot()
         let databaseURL = root.appendingPathComponent("opencode.db")

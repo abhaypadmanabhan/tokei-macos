@@ -57,6 +57,50 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertNil(model.pace(for: utilization), "Unknown duration means no mark, never a neutral mark")
     }
 
+    func testBadCostFixtureUsesRealProvidersAndKeepsValidDollars() async throws {
+        for id: ProviderID in [.cline, .opencode] {
+            let snapshot = try await DemoFixture.badCostSnapshot(for: id)
+            XCTAssertEqual(snapshot.providerID, id)
+            XCTAssertEqual(try XCTUnwrap(snapshot.costUsage?.amount), 1.75, accuracy: 0.0001)
+            XCTAssertEqual(try XCTUnwrap(snapshot.costUsage?.dailyAmounts?.values.first), 1.75, accuracy: 0.0001)
+            XCTAssertTrue(snapshot.warnings.isEmpty)
+        }
+    }
+
+    func testBadCostFixtureLeavesNoNewPreferencesPlist() async throws {
+        let preferences = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences", isDirectory: true)
+        func fixturePlists() throws -> Set<String> {
+            Set(try FileManager.default.contentsOfDirectory(atPath: preferences.path).filter {
+                $0.hasPrefix("tokei-bad-cost-") && $0.hasSuffix(".plist")
+            })
+        }
+        let before = try fixturePlists()
+
+        for _ in 0..<3 {
+            _ = try await DemoFixture.badCostSnapshot(for: .opencode)
+        }
+
+        // Preferences writes run in cfprefsd; allow the old persistent-suite writes to land.
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(try fixturePlists().subtracting(before), [])
+    }
+
+    @MainActor
+    func testBadCostFixturePreservesLaunchArguments() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        let sentinel = "TokeiBadCostFixtureSentinel"
+        var arguments = before
+        arguments[sentinel] = "preserved"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+
+        _ = try await DemoFixture.badCostSnapshot(for: .opencode)
+
+        XCTAssertEqual(store.volatileDomain(forName: UserDefaults.argumentDomain)[sentinel] as? String, "preserved")
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])
