@@ -6,6 +6,7 @@ extension PopoverHeaderTests {
             "UI/ProviderDetail/ProviderDetailView+Plan.swift"), encoding: .utf8)
         let line = try XCTUnwrap(plan.range(of: "struct OnlineOfferLine: View {"))
         let files = ["UI/Components/PadzyTheme.swift", "UI/Components/ProviderMetadata.swift",
+                     "UI/Components/SavedAgeCopy.swift",
                      "UI/ProviderDetail/ProviderDetailQuota.swift"]
         let production = try files.map {
             try String(contentsOf: app.appendingPathComponent($0), encoding: .utf8)
