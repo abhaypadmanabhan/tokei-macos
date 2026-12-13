@@ -326,6 +326,9 @@ extension DemoFixture {
     private enum ProviderOrder {
         static var demo: [ProviderID] {
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
+            if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
+                return base + [.copilot, .grok]
+            }
             let pool = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool")
             return UserDefaults.standard.string(forKey: "TokeiDemoQuotaRows") == "five" || pool != nil
                 ? base + [.grok] : base
@@ -361,7 +364,8 @@ extension DemoFixture {
         }
     }
 
-    /// Opt-in, fictional fifth row for exercising the popover's quota disclosure.
+    /// Opt-in fictional providers for quota disclosure or chart palette proof.
+    /// `-TokeiDemoChartProviders all` adds Copilot and Grok daily usage; defaults stay unchanged.
     private static func quotaDisclosureVariant(
         _ base: [ProviderSnapshot], now: Date, calendar: Calendar
     ) -> [ProviderSnapshot] {
@@ -372,7 +376,12 @@ extension DemoFixture {
             windows: [window(.grok, .monthly, used: 20, resetIn: 15 * 86_400, duration: 30 * 86_400,
                              observed: now.addingTimeInterval(-40), now: now, bucket: "grok_monthly")], warnings: []
         )
-        return base + [grok]
+        guard ProviderOrder.demo.contains(.copilot) else { return base + [grok] }
+        let copilot = provider(
+            .copilot, "GitHub Copilot", now: now, calendar: calendar, dailyScale: 900_000, seed: 17,
+            models: [("gpt-5.1", 1)], windows: [], warnings: []
+        )
+        return base + [copilot, grok]
     }
 }
 #endif

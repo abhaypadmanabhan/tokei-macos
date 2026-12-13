@@ -70,7 +70,7 @@ struct ProviderUsageChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1))
             }
         }
-        .chartForegroundStyleScale(domain: providers.map(\.rawValue), range: providers.map { seriesColor($0) })
+        .chartForegroundStyleScale(domain: providers.map(\.rawValue), range: providers.map { Self.seriesColor($0) })
         .chartLegend(.hidden)
         .chartYScale(domain: .automatic(includesZero: true), range: .plotDimension(
             endPadding: ProviderCalloutLayout.reservedHeight(providerCount: providers.count)
@@ -143,7 +143,7 @@ struct ProviderUsageChart: View {
     }
 
     /// This chart's data hue must never flow back into legacy template provider marks.
-    private func seriesColor(_ id: ProviderID) -> Color {
+    static func seriesColor(_ id: ProviderID) -> Color {
         id == .cursor ? PadzyTheme.cursorSeries : AgentTint.color(id)
     }
 
@@ -152,7 +152,7 @@ struct ProviderUsageChart: View {
                   alignment: .leading, spacing: PadzySpace.s) {
             ForEach(providers, id: \.self) { id in
                 HStack(spacing: PadzySpace.xs) {
-                    Rectangle().fill(seriesColor(id)).frame(width: 10, height: 10)
+                    Rectangle().fill(Self.seriesColor(id)).frame(width: 10, height: 10)
                         .accessibilityHidden(true)
                     Text(providerName(id))
                         .lineLimit(1)
