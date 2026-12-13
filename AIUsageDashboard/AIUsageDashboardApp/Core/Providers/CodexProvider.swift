@@ -241,7 +241,10 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         guard fileManager.fileExists(atPath: sessionsDirectory.path) else { return [] }
         guard let enumerator = fileManager.enumerator(
             at: sessionsDirectory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+            includingPropertiesForKeys: [
+                .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey,
+                .fileSizeKey, .fileResourceIdentifierKey
+            ],
             options: [.skipsHiddenFiles]
         ) else { return [] }
 
@@ -249,14 +252,19 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         while let file = enumerator.nextObject() as? URL {
             guard CodexRolloutFiles.accepts(file) else { continue }
             let values = try? file.resourceValues(
-                forKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
+                forKeys: [
+                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey,
+                    .fileSizeKey, .fileResourceIdentifierKey
+                ]
             )
             guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
             sources.append(LogSource(
                 providerID: id,
                 url: file,
                 sessionID: CodexRolloutFiles.sessionID(file),
-                lastModified: values?.contentModificationDate
+                lastModified: values?.contentModificationDate,
+                fileSize: values?.fileSize.flatMap { $0 >= 0 ? UInt64($0) : nil },
+                fileIdentifier: values?.fileResourceIdentifier as? Data
             ))
         }
         return CodexRolloutFiles.preferringPlain(sources)

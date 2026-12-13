@@ -25,7 +25,7 @@ enum ParseCacheStore {
 
     /// Bump when Claude or Codex per-file parse semantics change, then update the
     /// golden hash in ParseCacheSchemaTests. Format version only tracks the envelope.
-    static let parserSchemaVersion = 4
+    static let parserSchemaVersion = 5
     static let formatVersion = 3
     static let maximumRawSize = 64 * 1024 * 1024
 

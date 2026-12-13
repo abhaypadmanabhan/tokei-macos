@@ -33,7 +33,8 @@ final class ParseCacheSchemaTests: XCTestCase {
         let goldenBySchema = [
             2: "f122a1a510f75927b273d477cd2baaffdc336383a9515893e6a426c01c82ad16",
             3: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16",
-            4: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16"
+            4: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16",
+            5: "90ba2b23ff90b775f5b9a62ada675f5b5f950d558ba4c83088c930b9fe86cb16"
         ]
         XCTAssertEqual(hash, goldenBySchema[ParseCacheStore.parserSchemaVersion],
                        "Parser output changed. Bump ParseCacheStore.parserSchemaVersion and update the golden hash "
@@ -171,7 +172,7 @@ final class ParseCacheSchemaTests: XCTestCase {
         if let dictionary = value as? [String: Any] {
             // Fixture message/session identities are deterministic parser output. Keep both
             // dictionary keys and values; canonicalData sorts keys before hashing them.
-            let excluded = ["modificationDate", "fileIdentifier", "device"]
+            let excluded = ["modificationDate", "fileIdentifier", "device", "discoveryIdentifier"]
             return try dictionary.reduce(into: [String: Any]()) { result, pair in
                 if !excluded.contains(pair.key) {
                     result[pair.key] = try normalized(pair.value, key: pair.key)
