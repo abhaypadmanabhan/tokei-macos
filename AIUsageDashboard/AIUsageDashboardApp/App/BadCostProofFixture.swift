@@ -32,13 +32,20 @@ extension DemoFixture {
             try message.write(to: messages.appendingPathComponent("cost-\(index).json"),
                               atomically: true, encoding: .utf8)
         }
-        // Keep Go disabled without replacing the process-wide launch arguments.
-        let suite = "tokei-bad-cost-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(false, forKey: "opencodeGoLiveQuotaEnabled")
+        // Keep Go disabled without writing preferences or replacing launch arguments.
+        let defaults = BadCostProofDefaults()
         return try await OpencodeProvider(opencodeDirectory: root, userDefaults: defaults).fetchSnapshot()
     }
 
+}
+/// The proof provider only reads the Go opt-in flag; never persist a fixture preference.
+private final class BadCostProofDefaults: UserDefaults, @unchecked Sendable {
+    override func object(forKey defaultName: String) -> Any? {
+        defaultName == "opencodeGoLiveQuotaEnabled" ? false : super.object(forKey: defaultName)
+    }
+
+    override func bool(forKey defaultName: String) -> Bool {
+        defaultName == "opencodeGoLiveQuotaEnabled" ? false : super.bool(forKey: defaultName)
+    }
 }
 #endif
