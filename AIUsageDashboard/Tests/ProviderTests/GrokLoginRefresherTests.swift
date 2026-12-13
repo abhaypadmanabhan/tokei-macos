@@ -71,6 +71,32 @@ final class GrokLoginRefresherTests: XCTestCase {
         XCTAssertFalse(result)
     }
 
+    func testCLIInstalledAfterInitIsFound() async throws {
+        try FileManager.default.removeItem(at: binary)
+        let refresher = CLIGrokLoginRefresher(home: home, environment: [:], candidates: [binary])
+        XCTAssertFalse(refresher.isAvailable)
+        try installFixture("#!/bin/sh\nexit 0\n")
+        XCTAssertTrue(refresher.isAvailable)
+        let result = await refresher.refresh()
+        XCTAssertTrue(result)
+    }
+
+    func testCLIUpgradeAfterInitRunsNewSymlinkTarget() async throws {
+        try installFixture("#!/bin/sh\nexit 1\n")
+        let link = home.appendingPathComponent("grok-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: binary)
+        let refresher = CLIGrokLoginRefresher(home: home, environment: [:], candidates: [link])
+        XCTAssertTrue(refresher.isAvailable)
+
+        let upgraded = binary.deletingLastPathComponent().appendingPathComponent("grok-upgraded")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: upgraded)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: upgraded.path)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: upgraded)
+        let result = await refresher.refresh()
+        XCTAssertTrue(result)
+    }
+
     func testRunnerRechecksTrustBeforeLaunch() async throws {
         let refresher = CLIGrokLoginRefresher(home: home, environment: [:], candidates: [binary])
         try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: binary.path)

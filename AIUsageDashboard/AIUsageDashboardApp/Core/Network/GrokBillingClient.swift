@@ -233,17 +233,12 @@ public actor GrokBillingClientImpl: GrokBillingClient {
             Self.logger.info("grok login refresh via CLI: throttled")
             return nil
         }
-        let backoff = RefreshFailure(until: date.addingTimeInterval(60 * 60), loginModifiedAt: modified)
-        refreshFailure = backoff
-        if let data = try? JSONEncoder().encode(backoff) {
-            do { try SecureFileWriter.write(data, to: refreshBackoffURL) } catch {
-                Self.logger.error("grok login refresh backoff could not be saved")
-            }
-        }
         guard refresher.isAvailable else {
             Self.logger.info("grok login refresh via CLI: no-cli")
             return nil
         }
+        let backoffUntil = date.addingTimeInterval(60 * 60)
+        persistRefreshFailure(until: backoffUntil, loginModifiedAt: modified)
         let task = Task { () -> GrokLogin? in
             let ran = await refresher.refresh()
             let renewed = ran ? (try? usableLogin()) : nil
@@ -254,6 +249,8 @@ public actor GrokBillingClientImpl: GrokBillingClient {
                 try? FileManager.default.removeItem(at: refreshBackoffURL)
                 Self.logger.info("grok login refresh via CLI: ok")
             } else {
+                let attributes = try? FileManager.default.attributesOfItem(atPath: authFileURL.path)
+                persistRefreshFailure(until: backoffUntil, loginModifiedAt: attributes?[.modificationDate] as? Date)
                 Self.logger.info("grok login refresh via CLI: failed")
             }
             return login
@@ -262,6 +259,16 @@ public actor GrokBillingClientImpl: GrokBillingClient {
         let result = await task.value
         refreshTask = nil
         return result
+    }
+
+    private func persistRefreshFailure(until: Date, loginModifiedAt: Date?) {
+        let backoff = RefreshFailure(until: until, loginModifiedAt: loginModifiedAt)
+        refreshFailure = backoff
+        if let data = try? JSONEncoder().encode(backoff) {
+            do { try SecureFileWriter.write(data, to: refreshBackoffURL) } catch {
+                Self.logger.error("grok login refresh backoff could not be saved")
+            }
+        }
     }
 
     private func makeRequest(login: GrokLogin) -> URLRequest {
