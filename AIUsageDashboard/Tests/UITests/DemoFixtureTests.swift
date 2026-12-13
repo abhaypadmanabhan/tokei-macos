@@ -67,6 +67,21 @@ final class DemoFixtureTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testBadCostFixturePreservesLaunchArguments() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        let sentinel = "TokeiBadCostFixtureSentinel"
+        var arguments = before
+        arguments[sentinel] = "preserved"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+
+        _ = try await DemoFixture.badCostSnapshot(for: .opencode)
+
+        XCTAssertEqual(store.volatileDomain(forName: UserDefaults.argumentDomain)[sentinel] as? String, "preserved")
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])

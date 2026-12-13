@@ -32,9 +32,11 @@ extension DemoFixture {
             try message.write(to: messages.appendingPathComponent("cost-\(index).json"),
                               atomically: true, encoding: .utf8)
         }
-        // A private, volatile settings domain guarantees Go never reads a key or calls its endpoint.
-        let defaults = UserDefaults(suiteName: "tokei-bad-cost-\(UUID().uuidString)")!
-        defaults.setVolatileDomain(["opencodeGoLiveQuotaEnabled": false], forName: UserDefaults.argumentDomain)
+        // Keep Go disabled without replacing the process-wide launch arguments.
+        let suite = "tokei-bad-cost-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "opencodeGoLiveQuotaEnabled")
         return try await OpencodeProvider(opencodeDirectory: root, userDefaults: defaults).fetchSnapshot()
     }
 
