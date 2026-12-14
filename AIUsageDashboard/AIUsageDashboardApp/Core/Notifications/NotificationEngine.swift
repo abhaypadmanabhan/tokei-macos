@@ -74,6 +74,7 @@ public actor NotificationEngine {
     }
 
     public func evaluateThresholds(for snapshots: [ProviderSnapshot]) async {
+        await evaluateMorning(for: snapshots)
         let enabled = userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true
         guard enabled, !isEvaluating else { return }
         isEvaluating = true
@@ -115,6 +116,43 @@ public actor NotificationEngine {
         await deliver(thresholds: result.notifications, predictions: predictions)
     }
 
+    /// Shares the burn delivery lock so a refresh cannot race a reset-time nudge.
+    public func evaluateMorning(for snapshots: [ProviderSnapshot], calendar: Calendar = .current) async {
+        guard burnNotificationsEnabled, !isEvaluatingBurn else { return }
+        isEvaluatingBurn = true
+        defer { isEvaluatingBurn = false }
+        guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil else { return }
+        do {
+            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
+        } catch { return }
+        let now = clock.now()
+        guard burnNotificationsEnabled,
+              let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
+        let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
+                                          title: "Tokei", body: briefing.body, sound: false)
+        do {
+            try await notificationCenter.add(request: request)
+            burnState.morningDay = calendar.startOfDay(for: now)
+            burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
+            saveBurnState()
+        } catch { return }
+    }
+
+    private func morningCandidate(_ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar) -> MorningBriefing? {
+        burnState.advance(to: now, calendar: calendar)
+        guard calendar.component(.hour, from: now) >= 8,
+              burnState.morningDay != calendar.startOfDay(for: now),
+              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar),
+              !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) }) else { return nil }
+        return briefing
+    }
+
+    private func saveBurnState() {
+        if let data = try? JSONEncoder().encode(burnState) {
+            userDefaults.set(data, forKey: Self.burnStateKey)
+        }
+    }
+
     /// Quiet burn notifications share one persisted cap per local day. Failed or denied
     /// deliveries never consume that cap or suppress a later successful attempt.
     public func evaluateBurn(_ snapshot: BurnSnapshot, calendar: Calendar = .current) async {
@@ -124,13 +162,13 @@ public actor NotificationEngine {
         let now = clock.now()
         burnState.advance(to: now, calendar: calendar)
         guard burnState.count < BurnNudgePolicy.maxPerDay,
-              !BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows, now: now).isEmpty else { return }
+              !BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows.union(burnState.dailyWindows), now: now).isEmpty else { return }
         do {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
         } catch { return }
         let deliveryTime = clock.now()
         burnState.advance(to: deliveryTime, calendar: calendar)
-        let candidates = BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows, now: deliveryTime)
+        let candidates = BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows.union(burnState.dailyWindows), now: deliveryTime)
         for candidate in candidates {
             guard burnNotificationsEnabled, burnState.count < BurnNudgePolicy.maxPerDay else { break }
             let request = NotificationRequest(identifier: "burn_" + candidate.key,
@@ -139,10 +177,11 @@ public actor NotificationEngine {
                 try await notificationCenter.add(request: request)
                 burnState.count += 1
                 burnState.delivered[candidate.key] = deliveryTime
-                if let key = candidate.windowKey { burnState.windows.update(with: key) }
-                if let data = try? JSONEncoder().encode(burnState) {
-                    userDefaults.set(data, forKey: Self.burnStateKey)
+                if let key = candidate.windowKey {
+                    burnState.windows.update(with: key)
+                    burnState.dailyWindows.update(with: key)
                 }
+                saveBurnState()
             } catch { continue }
         }
     }

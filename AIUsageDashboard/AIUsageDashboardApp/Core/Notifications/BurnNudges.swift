@@ -2,17 +2,21 @@ import Foundation
 
 struct BurnNudgeState: Codable {
     var day: Date?
+    var morningDay: Date?
+    var dailyWindows: Set<PredictiveQuotaWarning.Key> = []
     var count = 0
     var delivered: [String: Date] = [:]
     var windows: Set<PredictiveQuotaWarning.Key> = []
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case day, count, delivered, windows }
+    private enum CodingKeys: String, CodingKey { case day, count, delivered, windows, morningDay, dailyWindows }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         day = try values.decodeIfPresent(Date.self, forKey: .day)
+        morningDay = try values.decodeIfPresent(Date.self, forKey: .morningDay)
+        dailyWindows = try values.decodeIfPresent(Set<PredictiveQuotaWarning.Key>.self, forKey: .dailyWindows) ?? []
         count = try values.decodeIfPresent(Int.self, forKey: .count) ?? 0
         delivered = try values.decodeIfPresent([String: Date].self, forKey: .delivered) ?? [:]
         windows = try values.decodeIfPresent(Set<PredictiveQuotaWarning.Key>.self, forKey: .windows) ?? []
@@ -20,7 +24,7 @@ struct BurnNudgeState: Codable {
 
     mutating func advance(to now: Date, calendar: Calendar) {
         let today = calendar.startOfDay(for: now)
-        if day != today { day = today; count = 0 }
+        if day != today { day = today; count = 0; dailyWindows = [] }
         let oldest = calendar.date(byAdding: .day, value: -90, to: now) ?? now
         delivered = delivered.filter { $0.value >= oldest }
         windows = windows.filter { $0.resetAt.addingTimeInterval(PredictiveQuotaWarning.Key.resetTolerance) >= now }
@@ -92,7 +96,7 @@ struct BurnNudge {
     }
 }
 
-private extension ExpiringHeadroom {
+extension ExpiringHeadroom {
     var burnNudgeKey: PredictiveQuotaWarning.Key {
         PredictiveQuotaWarning.Key(providerID: providerID, accountID: accountID, windowType: windowType,
                                    bucketKey: bucketKey, resetAt: resetAt)
