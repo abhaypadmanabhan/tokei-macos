@@ -74,7 +74,8 @@ final class MorningBriefingTests: XCTestCase {
 
     func testBeforeEightSilentThenAtEightFires() async {
         let center = MorningCenter()
-        await engine(center, time: now.addingTimeInterval(-1)).evaluateThresholds(for: [snapshot(time: now.addingTimeInterval(-1))])
+        let early = now.addingTimeInterval(-1)
+        await engine(center, time: early).evaluateThresholds(for: [snapshot(time: early)])
         let before = await center.requests
         XCTAssertTrue(before.isEmpty)
         await engine(center).evaluateThresholds(for: [snapshot()])

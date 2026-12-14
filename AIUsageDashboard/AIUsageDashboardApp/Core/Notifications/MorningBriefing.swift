@@ -33,6 +33,7 @@ public struct MorningBriefing: Sendable {
         let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
         let account = window.accountLabel.map { " (\($0))" } ?? ""
         return Self(window: window, body: "\(window.providerName)\(account) \(label): " +
-                    "\(Int(window.unusedPercent.rounded()))% unused, resets \(formatter.string(from: window.resetAt)). \(advice)")
+                    "\(Int(window.unusedPercent.rounded()))% unused, " +
+                    "resets \(formatter.string(from: window.resetAt)). \(advice)")
     }
 }

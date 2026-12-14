@@ -138,7 +138,9 @@ public actor NotificationEngine {
         } catch { return }
     }
 
-    private func morningCandidate(_ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar) -> MorningBriefing? {
+    private func morningCandidate(
+        _ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar
+    ) -> MorningBriefing? {
         burnState.advance(to: now, calendar: calendar)
         guard calendar.component(.hour, from: now) >= 8,
               burnState.morningDay != calendar.startOfDay(for: now),
@@ -162,13 +164,18 @@ public actor NotificationEngine {
         let now = clock.now()
         burnState.advance(to: now, calendar: calendar)
         guard burnState.count < BurnNudgePolicy.maxPerDay,
-              !BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows.union(burnState.dailyWindows), now: now).isEmpty else { return }
+              !BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered,
+                                   windowKeys: burnState.windows.union(burnState.dailyWindows), now: now).isEmpty
+        else { return }
         do {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
         } catch { return }
         let deliveryTime = clock.now()
         burnState.advance(to: deliveryTime, calendar: calendar)
-        let candidates = BurnNudge.candidates(snapshot: snapshot, delivered: burnState.delivered, windowKeys: burnState.windows.union(burnState.dailyWindows), now: deliveryTime)
+        let candidates = BurnNudge.candidates(
+            snapshot: snapshot, delivered: burnState.delivered,
+            windowKeys: burnState.windows.union(burnState.dailyWindows), now: deliveryTime
+        )
         for candidate in candidates {
             guard burnNotificationsEnabled, burnState.count < BurnNudgePolicy.maxPerDay else { break }
             let request = NotificationRequest(identifier: "burn_" + candidate.key,
