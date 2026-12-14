@@ -1,6 +1,6 @@
 # Walkthrough media
 
-`Tokei-walkthrough.gif` is the looping README preview. The recording also produces
+The recorder produces `Tokei-walkthrough.gif` for the looping README preview and
 `Tokei-walkthrough.mp4` for the Product Lead to attach to the next GitHub release.
 Both show fictional demo accounts, never personal usage.
 
