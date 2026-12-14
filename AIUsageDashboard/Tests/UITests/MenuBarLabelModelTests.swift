@@ -83,6 +83,41 @@ final class MenuBarLabelModelTests: XCTestCase {
         }
     }
 
+    func testFreshStatusSentenceIncludesResetTime() {
+        let reading = AccountPressureReading(
+            providerID: .claudeCode, providerName: "Claude Code", accountID: "private-account-id",
+            accountLabel: "private@example.invalid", usedPercent: 42, window: .fiveHour,
+            windowLabel: nil, resetAt: Date().addingTimeInterval(7200)
+        )
+        XCTAssertEqual(MenuBarLabelModel.spokenLabel(for: reading),
+            "Tokei, 42% of Claude Code 5-hour window used, resets in 2 hours")
+    }
+
+    func testStaleStatusSentenceDropsNumberAndRecoversAfterSilentSync() {
+        let now = Date()
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: ProviderVisibility.key(for: .claudeCode))
+        defer { defaults.set(saved, forKey: ProviderVisibility.key(for: .claudeCode)) }
+        ProviderVisibility.setHidden(false, for: .claudeCode)
+        let viewModel = DashboardViewModel(now: { now })
+        let window = QuotaWindow(providerID: .claudeCode, type: .fiveHour, used: 42, limit: 100,
+            resetAt: now.addingTimeInterval(7200), confidence: .providerReported, source: "test")
+        func snapshot(age: TimeInterval) -> ProviderSnapshot {
+            ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable,
+                lastSyncedAt: now.addingTimeInterval(-age))
+        }
+        // A healthy global completion must not make an older provider reading current.
+        viewModel.lastSyncedAt = now
+        viewModel.snapshots = [snapshot(age: 3600)]
+        let model = MenuBarLabelModel(viewModel: viewModel)
+        XCTAssertEqual(model.spokenLabel, "Tokei, no current reading")
+        viewModel.snapshots = [snapshot(age: 0)]
+        settle()
+        XCTAssertEqual(model.spokenLabel,
+            "Tokei, 42% of Claude Code 5-hour window used, resets in 2 hours")
+    }
+
     func testLoadingFlagDrivesTheSpinner() {
         let viewModel = DashboardViewModel()
         let model = MenuBarLabelModel(viewModel: viewModel)
