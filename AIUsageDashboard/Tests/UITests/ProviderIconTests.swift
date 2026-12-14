@@ -8,54 +8,6 @@ final class ProviderIconTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("AIUsageDashboardApp")
 
-    func testObsoleteProviderAssetsAreNotShipped() throws {
-        let legacy = app.appendingPathComponent("Resources/Assets.xcassets/ProviderMarks")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
-        let features = app.deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("docs/FEATURES.md")
-        let description = try String(contentsOf: features, encoding: .utf8)
-        XCTAssertFalse(description.contains("Antigravity uses Ag"))
-    }
-
-    func testOfficialLogosHaveVisibleInkInLightAppearance() throws {
-        let appearance = try XCTUnwrap(NSAppearance(named: .aqua))
-        for provider in ProviderID.allCases {
-            for size in [12, 16, 20, 28] {
-                guard case .asset(let name) = ProviderMetadata.iconSource(for: provider, size: Double(size)) else {
-                    continue
-                }
-                let image = try XCTUnwrap(Bundle(for: Self.self).image(forResource: name))
-                let pixels = size * 2
-                let bitmap = try XCTUnwrap(NSBitmapImageRep(
-                    bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
-                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-                ))
-                let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
-                let rect = NSRect(x: 0, y: 0, width: CGFloat(pixels), height: CGFloat(pixels))
-                appearance.performAsCurrentDrawingAppearance {
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = context
-                    NSColor.white.setFill()
-                    rect.fill()
-                    image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                var visiblePixels = 0
-                for x in 0..<pixels {
-                    for y in 0..<pixels {
-                        let color = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
-                        if min(color.redComponent, color.greenComponent, color.blueComponent) < 0.7 {
-                            visiblePixels += 1
-                        }
-                    }
-                }
-                // Catch missing/white artwork; screen captures still verify each actual surface.
-                XCTAssertGreaterThan(Double(visiblePixels) / Double(pixels * pixels), 0.05, "\(name), \(size)pt")
-            }
-        }
-    }
-
     func testEveryProviderHasADistinctOfficialMarkSymbolOrMonogram() {
         XCTAssertEqual(ProviderID.allCases.count, 9)
         let assets: [ProviderID: String] = [
@@ -354,4 +306,54 @@ private func scalar(named name: String, in source: String) throws -> CGFloat? {
           let range = Range(match.range(at: 1), in: source),
           let value = Double(source[range]) else { return nil }
     return CGFloat(value)
+}
+
+extension ProviderIconTests {
+    func testObsoleteProviderAssetsAreNotShipped() throws {
+        let legacy = app.appendingPathComponent("Resources/Assets.xcassets/ProviderMarks")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.path))
+        let features = app.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("docs/FEATURES.md")
+        let description = try String(contentsOf: features, encoding: .utf8)
+        XCTAssertFalse(description.contains("Antigravity uses Ag"))
+    }
+
+    func testOfficialLogosHaveVisibleInkInLightAppearance() throws {
+        let appearance = try XCTUnwrap(NSAppearance(named: .aqua))
+        for provider in ProviderID.allCases {
+            for size in [12, 16, 20, 28] {
+                guard case .asset(let name) = ProviderMetadata.iconSource(for: provider, size: Double(size)) else {
+                    continue
+                }
+                let image = try XCTUnwrap(Bundle(for: Self.self).image(forResource: name))
+                let pixels = size * 2
+                let bitmap = try XCTUnwrap(NSBitmapImageRep(
+                    bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+                ))
+                let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+                let rect = NSRect(x: 0, y: 0, width: CGFloat(pixels), height: CGFloat(pixels))
+                appearance.performAsCurrentDrawingAppearance {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = context
+                    NSColor.white.setFill()
+                    rect.fill()
+                    image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                var visiblePixels = 0
+                for column in 0..<pixels {
+                    for row in 0..<pixels {
+                        let color = try XCTUnwrap(bitmap.colorAt(x: column, y: row)?.usingColorSpace(.deviceRGB))
+                        if min(color.redComponent, color.greenComponent, color.blueComponent) < 0.7 {
+                            visiblePixels += 1
+                        }
+                    }
+                }
+                // Catch missing/white artwork; screen captures still verify each actual surface.
+                XCTAssertGreaterThan(Double(visiblePixels) / Double(pixels * pixels), 0.05, "\(name), \(size)pt")
+            }
+        }
+    }
 }
