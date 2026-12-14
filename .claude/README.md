@@ -137,9 +137,9 @@ agent branch. Heavy gates (build/test) run at merge time, not per-commit.
 
 ## Agent selection (don't use every agent)
 
-Internal skills (`padzy-os`, `superpowers`, `/security-review`, `/simplify`, `caveman`) run
+Internal skills (`product-design`, `superpowers`, `/security-review`, `/simplify`, `caveman`) run
 ONLY in Claude Code — external agents cannot invoke them. So: Codex → bounded Swift core/
-parsers/storage. **Claude Code (Sonnet; Opus for hero/display-tier) + `padzy-os` → ALL
+parsers/storage. **Claude Code (Sonnet; Opus for hero/display-tier) + `product-design` → ALL
 SwiftUI / menu bar / widgets**, LOCKED to a dedicated UI agent in its own worktree scoped to
 `AIUsageDashboardApp/UI/` (+ `Resources/`) — never baked into a core package, never a
 non-Claude agent. Kimi K2.7 → watchers/sync/infra/docs. Cursor → wide multi-file refactor/
