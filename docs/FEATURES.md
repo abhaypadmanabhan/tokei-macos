@@ -88,3 +88,12 @@ Native accessibility reads verified the status-item label (Tokei, the tightest q
 Unproven: actual popover Tab/Return/Esc and per-stop focus rings; Return on a focused Dashboard quota row; the Cmd-R completion announcement; the Accessibility Inspector audit (missing labels and contrast warnings); and the full path with Full Keyboard Access enabled. Offline tests cover keyboard action wiring, refresh-announcement coalescing and selected control contrast; they do not establish those live acceptance items. Other faint-text contrast work is tracked separately in #114.
 
 Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTests`, and `BurnContrastTests` in the Core scheme, then exercise the real MenuBarExtra with Full Keyboard Access and inspect labels/values in Accessibility Inspector. The source-linked contrast test checks inactive Dashboard controls in Aqua and Dark Aqua. Files: `MenuBarLabelModel.swift`, `MenuBarLabel.swift`, `MenuBarView.swift`, `KeyboardActivation.swift`, `OverviewParts.swift`, `DashboardTabBar.swift`, `DashboardNavigator.swift`, `SyncAnnouncement.swift`.
+
+Codex warm refreshes reuse discovery's size, modification date and opaque file identity
+for unchanged plain rollouts. Missing or changed fields retain the metadata and incremental
+parse checks; compressed rollouts still read their own date. `CodexDiscoveryMetadataTests`
+covers zero metadata reads on the second refresh and relaunch, plus append/create/delete,
+same-size/date rotation and missing discovery fields. Parser schema stays at 4: existing
+usage caches remain valid. Legacy Codex entries acquire discovery identity after one
+metadata pass and cache write, then skip metadata reads on refresh and relaunch;
+usage totals are unchanged.

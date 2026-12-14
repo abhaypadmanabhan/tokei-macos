@@ -171,7 +171,7 @@ final class ParseCacheSchemaTests: XCTestCase {
         if let dictionary = value as? [String: Any] {
             // Fixture message/session identities are deterministic parser output. Keep both
             // dictionary keys and values; canonicalData sorts keys before hashing them.
-            let excluded = ["modificationDate", "fileIdentifier", "device"]
+            let excluded = ["modificationDate", "fileIdentifier", "device", "discoveryIdentifier"]
             return try dictionary.reduce(into: [String: Any]()) { result, pair in
                 if !excluded.contains(pair.key) {
                     result[pair.key] = try normalized(pair.value, key: pair.key)

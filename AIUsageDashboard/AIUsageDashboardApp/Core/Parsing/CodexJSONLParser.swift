@@ -50,6 +50,7 @@ public actor CodexJSONLParser {
     private let upgradeState: ParseCacheUpgradeState?
     var lastFailedPersistAt: Date?
     private var fileReadCount = 0
+    private var metadataReadCount = 0
     private var compressedDecoderSeconds: TimeInterval = 0
     private var calendarEpoch = UUID()
 
@@ -90,22 +91,16 @@ public actor CodexJSONLParser {
 
         for source in CodexRolloutFiles.preferringPlain(logSources) {
             let path = source.url.path
-            let metadata = fileMetadata(of: source.url)
-            let modified = CodexRolloutFiles.isCompressed(source.url)
-                ? metadata.modificationDate : (source.lastModified ?? metadata.modificationDate)
             do {
                 let entry: FileCacheEntry
-                if let cached = fileCache[path], cached.modificationDate == modified,
-                   cached.byteOffset == metadata.size, cached.fileIdentifier == metadata.identifier,
-                   cached.device == metadata.device {
+                if let cached = unchangedDiscoveryEntry(for: source) {
                     entry = cached
                 } else {
-                    entry = try await readEntry(source: source, metadata: metadata, modified: modified)
-                    // A calendar update may run while the shared cache actor is awaited.
-                    // Never repopulate freshly invalidated buckets with an older parse epoch.
+                    let lookup = try await cachedOrReadEntry(source: source)
+                    entry = lookup.entry
+                    // Never repopulate calendar buckets with an older parse epoch.
                     guard epoch == calendarEpoch else { return await parse(logSources: logSources) }
-                    fileCache[path] = entry.cacheable ? entry : nil
-                    cacheChanged = true
+                    store(lookup, for: path, cacheChanged: &cacheChanged)
                 }
                 cacheWriteAllowed = cacheWriteAllowed && entry.cacheable && entry.failureWarning == nil
                 apply(
@@ -186,6 +181,43 @@ public actor CodexJSONLParser {
 
     // MARK: - Caching
 
+    private func store(
+        _ lookup: (entry: FileCacheEntry, changed: Bool), for path: String, cacheChanged: inout Bool
+    ) {
+        guard lookup.changed else { return }
+        fileCache[path] = lookup.entry.cacheable ? lookup.entry : nil
+        cacheChanged = true
+    }
+
+    /// Discovery provides all three fields or the existing metadata path remains authoritative.
+    private func unchangedDiscoveryEntry(for source: LogSource) -> FileCacheEntry? {
+        guard !CodexRolloutFiles.isCompressed(source.url),
+              let size = source.fileSize, let modified = source.lastModified,
+              let identifier = source.fileIdentifier, let cached = fileCache[source.url.path],
+              cached.byteOffset == size, cached.modificationDate == modified,
+              cached.discoveryIdentifier == identifier else { return nil }
+        return cached
+    }
+
+    private func cachedOrReadEntry(source: LogSource) async throws -> (entry: FileCacheEntry, changed: Bool) {
+        let metadata = fileMetadata(of: source.url)
+        let modified = CodexRolloutFiles.isCompressed(source.url)
+            ? metadata.modificationDate : (source.lastModified ?? metadata.modificationDate)
+        if var cached = fileCache[source.url.path], cached.modificationDate == modified,
+           cached.byteOffset == metadata.size, cached.fileIdentifier == metadata.identifier,
+           cached.device == metadata.device {
+            // Older schema-4 entries lack discovery identity; persist it once after a stat hit.
+            if !CodexRolloutFiles.isCompressed(source.url), source.fileSize == metadata.size,
+               source.lastModified == metadata.modificationDate, let identifier = source.fileIdentifier,
+               cached.discoveryIdentifier != identifier {
+                cached.discoveryIdentifier = identifier
+                return (cached, true)
+            }
+            return (cached, false)
+        }
+        return (try await readEntry(source: source, metadata: metadata, modified: modified), true)
+    }
+
     private func readEntry(source: LogSource, metadata: FileMetadata, modified: Date?) async throws -> FileCacheEntry {
         if CodexRolloutFiles.isCompressed(source.url) {
             return await readCompressedEntry(source: source, metadata: metadata)
@@ -214,12 +246,18 @@ public actor CodexJSONLParser {
         }
         var aggregate = previous?.aggregate ?? .empty
         merge(delta, into: &aggregate)
-        return FileCacheEntry(
+        var entry = FileCacheEntry(
             modificationDate: modified, byteOffset: result.finalOffset, fileIdentifier: metadata.identifier,
             continuityTail: try continuityTail(at: source.url, endingAt: result.finalOffset),
             aggregate: aggregate, malformedCount: (previous?.malformedCount ?? 0) + result.malformedCount,
             discardingOversizedRecord: result.discardingOversizedRecord, device: metadata.device
         )
+        // URL resource identifiers are opaque: do not decode them as inode/device.
+        // Only retain discovery's identity when its size and date match this read.
+        if source.fileSize == metadata.size, source.lastModified == metadata.modificationDate {
+            entry.discoveryIdentifier = source.fileIdentifier
+        }
+        return entry
     }
 
     private func readCompressedEntry(source: LogSource, metadata: FileMetadata) async -> FileCacheEntry {
@@ -279,6 +317,7 @@ public actor CodexJSONLParser {
         var malformedCount: Int
         var discardingOversizedRecord: Bool
         var device: UInt64?
+        var discoveryIdentifier: Data?
         var failureWarning: ProviderWarning?
         var cacheable = true
     }
@@ -609,6 +648,7 @@ public actor CodexJSONLParser {
     }
 
     private func fileMetadata(of url: URL) -> FileMetadata {
+        metadataReadCount += 1
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = attributes[.size] as? NSNumber else {
             return FileMetadata(size: 0, identifier: nil, device: nil, modificationDate: nil)
@@ -647,6 +687,8 @@ public actor CodexJSONLParser {
     }
 
     func compressedDecodeSecondsForTesting() -> TimeInterval { compressedDecoderSeconds }
+
+    func metadataReadCountForTesting() -> Int { metadataReadCount }
 
     func fileReadCountForTesting() -> Int {
         fileReadCount
