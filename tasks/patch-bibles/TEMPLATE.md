@@ -61,7 +61,7 @@ any relative order but always after their dependencies.
 - Mono for all numeric/data. No shadows, no gradients, no rounded card grids, radius ≤ 4px.
 - Premium macOS feel, clean hierarchy. Every surface needs real empty / loading / error states.
 - UI is LOCKED to a dedicated Claude Code UI agent scoped to `AIUsageDashboardApp/UI/`; it
-  runs the `padzy-os` skill (aitracker theme). UI is never baked into a core package and
+  runs the `product-design` skill (aitracker theme tokens). UI is never baked into a core package and
   never assigned to a non-Claude agent. Tokens above are the reference/guard if a non-UI
   agent incidentally touches a view — external agents never "run the skill."
 
