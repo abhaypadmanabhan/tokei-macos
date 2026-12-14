@@ -31,6 +31,9 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 | Claude and Google limits | Claude and Antigravity provider detail, or `tokei limits --json` | Claude reports the session and weekly windows supplied by Claude Code’s status line. Antigravity reports local model limits when its language server is available and shows an unavailable reason otherwise. Gemini subscription limits are unsupported. | `Core/Connect/ClaudeStatusLine.swift`, `Core/Providers/GeminiProvider.swift`, `Core/Providers/AntigravityProvider.swift` | Core scheme: `ClaudeStatusLineTests`, `LimitsProcessTests`, `GeminiProviderTests`, `AntigravityQuotaClientTests` |
 
 After a first sync where a visible agent fails without an earlier reading, the popover says "Not updated yet" with a dimmed hero and the dashboard says "Saved earlier"; verify with `PopoverFreshnessTests` and the Debug demo launch argument `-TokeiDemoStatus firstSyncFailed`.
+That demo variant uses an empty goal ring (no sample dollars or streak) and the provider name "Cursor";
+`DemoFixtureTests` covers both states. The real sync path retains the provider's display name and
+computes Burn from available readings; `PopoverFreshnessTests` covers a failed first sync with no usage.
 
 Debug-only header proof (#135): launch the demo with
 `-TokeiProofFixture demo -TokeiProofRoute popover -TokeiProofVisible YES`.
