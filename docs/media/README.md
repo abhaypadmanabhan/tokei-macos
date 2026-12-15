@@ -28,8 +28,9 @@ short static captures are held to the chapter duration rather than sped up.
 Inspect every chapter for privacy and legibility before copying the GIF here.
 Keep the MP4 and raw clips with PR proof. The GIF must be below 5,000,000 bytes.
 The script verifies that limit and the MP4's 30-second duration. To repeat only
-encoding, use `--encode-only /path/to/previous-output/captures` with a new output
-directory. Verify the root README on the PR branch using a logged-out browser.
+encoding, run `scripts/record-walkthrough /new-output --encode-only /previous-output/captures`.
+Encoding does not launch the app or require a Debug build. Verify the root README
+on the PR branch using a logged-out browser.
 
 When only the capture Mac has Screen Recording authorization, use `--capture-only`
 there, then transfer `captures/` to the admitted encoding host and use `--encode-only`.

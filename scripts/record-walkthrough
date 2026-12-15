@@ -120,7 +120,7 @@ def encode(captures, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="Your own Debug Tokei.app")
+    parser.add_argument("app", type=Path, nargs="?", help="Your own Debug Tokei.app (capture only)")
     parser.add_argument("output", type=Path, help="A new output directory")
     parser.add_argument("--window-helper", type=Path,
                         help="Compiled scripts/walkthrough-window.swift; required for capture")
@@ -129,9 +129,11 @@ def main():
     mode.add_argument("--encode-only", type=Path, metavar="CAPTURES",
                         help="Encode previously recorded setup/popover/quota/route MP4s")
     args = parser.parse_args()
+    if not args.encode_only and args.app is None:
+        parser.error("capture requires your own Debug Tokei.app")
     if not args.encode_only and (not args.window_helper or not args.window_helper.is_file()):
         parser.error("--window-helper must name the compiled walkthrough-window.swift helper")
-    binary = debug_binary(args.app)
+    binary = debug_binary(args.app) if not args.encode_only else None
     for tool in (() if args.capture_only else ("ffmpeg", "ffprobe")):
         if not shutil.which(tool):
             parser.error(tool + " is required")

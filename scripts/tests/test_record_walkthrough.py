@@ -2,6 +2,7 @@ import importlib.machinery
 import importlib.util
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -15,6 +16,18 @@ loader.exec_module(recorder)
 
 
 class RecordingSafetyTests(unittest.TestCase):
+    def test_encode_only_needs_no_app_or_window_helper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            captures = Path(directory) / "captures"
+            with patch.object(sys, "argv", [str(path), str(output), "--encode-only", str(captures)]), \
+                 patch.object(recorder.shutil, "which", return_value="/tool"), \
+                 patch.object(recorder, "debug_binary") as inspect_app, \
+                 patch.object(recorder, "encode") as encode:
+                recorder.main()
+                inspect_app.assert_not_called()
+                encode.assert_called_once_with(captures.resolve(), output.resolve())
+
     def test_helper_errors_stop_without_retrying(self):
         with tempfile.TemporaryDirectory() as directory:
             process = Mock(pid=123, poll=Mock(return_value=None))
