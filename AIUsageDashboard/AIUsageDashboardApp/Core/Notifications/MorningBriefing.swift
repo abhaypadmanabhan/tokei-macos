@@ -14,6 +14,9 @@ public struct MorningBriefing: Sendable {
             return age >= 0 && age < policy.maximumReadingAge
         }
         guard let window = windows.sorted(by: {
+            let leftIsLongPlan = [.weekly, .monthly].contains($0.windowType)
+            let rightIsLongPlan = [.weekly, .monthly].contains($1.windowType)
+            if leftIsLongPlan != rightIsLongPlan { return leftIsLongPlan }
             if $0.unusedPercent != $1.unusedPercent { return $0.unusedPercent > $1.unusedPercent }
             if $0.resetAt != $1.resetAt { return $0.resetAt < $1.resetAt }
             return $0.id < $1.id

@@ -91,9 +91,10 @@ Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTes
 
 ### Morning capacity briefing
 
-On the first eligible refresh after 08:00 local, one quiet notification names the largest
-unused flat-rate window resetting within seven days (at least 40% unused, confirmed
-reading younger than 30 minutes) and gives the shared RoutePlan suggestion. Existing
+On the first eligible refresh after 08:00 local, one quiet notification prefers a weekly
+or monthly flat-rate window resetting within seven days (at least 40% unused, confirmed
+reading younger than 30 minutes), then falls back to shorter windows. Within each tier,
+it names the largest unused share and gives the shared RoutePlan suggestion. Existing
 notification switches apply. The day persists across restart, and reset-time nudges
 for that window are suppressed for the same local day.
 
