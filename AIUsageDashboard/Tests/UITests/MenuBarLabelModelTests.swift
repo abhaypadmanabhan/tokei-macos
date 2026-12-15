@@ -23,6 +23,7 @@ final class MenuBarLabelModelTests: XCTestCase {
             _ = model.tightestPercent
             _ = model.lifetimeTokens
             _ = model.isLoading
+            _ = model.spokenLabel
         } onChange: {
             flag.fired = true
         }
@@ -116,6 +117,30 @@ final class MenuBarLabelModelTests: XCTestCase {
         settle()
         XCTAssertEqual(model.spokenLabel,
             "Tokei, 42% of Claude Code 5-hour window used, resets in 2 hours")
+    }
+
+    func testClockTickAgesTheSentenceWithoutAnotherSync() {
+        let now = Date()
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: ProviderVisibility.key(for: .claudeCode))
+        defer { defaults.set(saved, forKey: ProviderVisibility.key(for: .claudeCode)) }
+        ProviderVisibility.setHidden(false, for: .claudeCode)
+        let viewModel = DashboardViewModel(now: { now })
+        let window = QuotaWindow(providerID: .claudeCode, type: .fiveHour, used: 42, limit: 100,
+            resetAt: now.addingTimeInterval(7200), confidence: .providerReported, source: "test")
+        viewModel.snapshots = [ProviderSnapshot(
+            providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+            quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: now
+        )]
+        let model = MenuBarLabelModel(viewModel: viewModel)
+        model.refresh(now: now)
+        XCTAssertEqual(model.spokenLabel,
+            "Tokei, 42% of Claude Code 5-hour window used, resets in 2 hours")
+        let fired = observe(model)
+        model.refresh(now: now)
+        XCTAssertFalse(fired(), "an unchanged clock tick must not redraw the status item")
+        model.refresh(now: now.addingTimeInterval(3600))
+        XCTAssertEqual(model.spokenLabel, "Tokei, no current reading")
     }
 
     func testLoadingFlagDrivesTheSpinner() {
