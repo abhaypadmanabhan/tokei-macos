@@ -51,12 +51,26 @@ struct PaceLine: View {
 struct PaceMark: View {
     let pace: QuotaPace?
 
+    /// The values drawn by the mark, independent of offscreen rasterization.
+    struct Style: Equatable {
+        let symbol: String
+        let font: Font
+        let ink: Color
+    }
+
+    var style: Style? {
+        pace.map {
+            Style(symbol: PaceCopy.symbol($0.state),
+                  font: .system(size: 12, weight: .semibold), ink: PadzyTheme.ink3)
+        }
+    }
+
     var body: some View {
         Group {
-            if let pace {
-                Image(systemName: PaceCopy.symbol(pace.state))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(PadzyTheme.ink3)
+            if let pace, let style {
+                Image(systemName: style.symbol)
+                    .font(style.font)
+                    .foregroundColor(style.ink)
                     .help(PaceCopy.phrase(pace))
             } else {
                 Color.clear
