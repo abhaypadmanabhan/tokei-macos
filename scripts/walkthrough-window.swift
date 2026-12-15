@@ -6,7 +6,7 @@ guard CommandLine.arguments.count == 3, let pid = Int32(CommandLine.arguments[1]
     fputs("usage: walkthrough-window <pid> <window-title>\n", stderr)
     exit(64)
 }
-NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateIgnoringOtherApps])
+NSRunningApplication(processIdentifier: pid)?.activate(options: [])
 let title = CommandLine.arguments[2]
 let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 guard let window = windows.first(where: {
