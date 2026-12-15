@@ -15,6 +15,18 @@ loader.exec_module(recorder)
 
 
 class RecordingSafetyTests(unittest.TestCase):
+    def test_helper_errors_stop_without_retrying(self):
+        with tempfile.TemporaryDirectory() as directory:
+            process = Mock(pid=123, poll=Mock(return_value=None))
+            failure = Mock(returncode=1, stdout="", stderr="permission denied")
+            with patch.object(recorder.subprocess, "Popen", return_value=process), \
+                 patch.object(recorder.subprocess, "run", return_value=failure) as commands, \
+                 patch.object(recorder.time, "sleep"):
+                with self.assertRaisesRegex(RuntimeError, "Window helper failed: permission denied"):
+                    recorder.record(Path("/own/Tokei"), "/authorized/hc", Path(directory), Path("/own/helper"))
+                commands.assert_called_once()
+                process.terminate.assert_called_once()
+
     def test_installed_app_is_rejected_before_inspection_or_launch(self):
         with patch.object(recorder.subprocess, "run") as run:
             with self.assertRaisesRegex(ValueError, "outside /Applications"):

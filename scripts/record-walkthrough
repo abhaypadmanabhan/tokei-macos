@@ -62,6 +62,8 @@ def record(binary, hc, output, helper):
                     if result.returncode == 0 and result.stdout.strip().isdigit():
                         window = result.stdout.strip()
                         break
+                    if "Waiting for recorder-owned window" not in result.stderr:
+                        raise RuntimeError("Window helper failed: " + result.stderr.strip())
                     time.sleep(0.5)
                 if window is None:
                     raise RuntimeError("Recorder-owned window not found: " + title)
