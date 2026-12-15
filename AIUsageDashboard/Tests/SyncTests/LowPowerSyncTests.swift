@@ -22,7 +22,7 @@ final class LowPowerSyncTests: XCTestCase {
             quotaSeriesStore: QuotaSeriesStore(directory: output),
             agentSnapshotWriter: AgentSnapshotWriter(directory: output), watcher: watcher,
             evaluateThresholds: { _ in }, sleep: { try await sleeper.sleep($0) },
-            isLowPowerModeEnabled: power.read
+            isLowPowerModeEnabled: power.read, isVisible: { true }
         )
     }
 
@@ -53,9 +53,11 @@ final class LowPowerSyncTests: XCTestCase {
         await watcher.stop()
     }
 
-    func testFileEventsRefreshWhileLowPowerTimerIsWaiting() async throws {
+    func testFileEventsRefreshWhileLowPowerTimerIsWaiting() async {
         let sleeper = SyncTestSleeper()
-        let watcher = FileWatcher(paths: [input], debounceInterval: 0.05)
+        // OS delivery is covered by FileWatcherTests. Keep this sync-policy test
+        // independent of startup FSEvents and the test host's window visibility.
+        let watcher = FileWatcher(paths: [])
         let engine = engine(power: PowerState(true), sleeper: sleeper, watcher: watcher)
         let refreshed = expectation(description: "file event refreshed")
         let stream = await engine.updates
@@ -64,8 +66,8 @@ final class LowPowerSyncTests: XCTestCase {
         }
         await engine.startAutoSync()
         await eventually { await sleeper.intervals.count == 1 }
-        try await Task.sleep(nanoseconds: 200_000_000)
-        try Data("changed".utf8).write(to: input.appendingPathComponent("event.txt"))
+        await watcher.handleEvents(paths: [input.appendingPathComponent("event.txt").path])
+        await watcher.flushPendingEvents()
         await fulfillment(of: [refreshed], timeout: 5)
         consumer.cancel()
         let intervals = await sleeper.intervals
