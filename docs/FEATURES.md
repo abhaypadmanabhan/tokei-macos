@@ -88,3 +88,8 @@ Native accessibility reads verified the status-item label (Tokei, the tightest q
 Unproven: actual popover Tab/Return/Esc and per-stop focus rings; Return on a focused Dashboard quota row; the Cmd-R completion announcement; the Accessibility Inspector audit (missing labels and contrast warnings); and the full path with Full Keyboard Access enabled. Offline tests cover keyboard action wiring, refresh-announcement coalescing and selected control contrast; they do not establish those live acceptance items. Other faint-text contrast work is tracked separately in #114.
 
 Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTests`, and `BurnContrastTests` in the Core scheme, then exercise the real MenuBarExtra with Full Keyboard Access and inspect labels/values in Accessibility Inspector. The source-linked contrast test checks inactive Dashboard controls in Aqua and Dark Aqua. Files: `MenuBarLabelModel.swift`, `MenuBarLabel.swift`, `MenuBarView.swift`, `KeyboardActivation.swift`, `OverviewParts.swift`, `DashboardTabBar.swift`, `DashboardNavigator.swift`, `SyncAnnouncement.swift`.
+
+## Debug app identity
+
+Build the app in Debug to use a separate `.dev` bundle identifier. Release keeps its installed identifier.
+Check the app targets in `AIUsageDashboard/project.yml` with `python3 scripts/test_debug_identity.py`.
