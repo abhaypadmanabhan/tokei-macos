@@ -88,3 +88,18 @@ Native accessibility reads verified the status-item label (Tokei, the tightest q
 Unproven: actual popover Tab/Return/Esc and per-stop focus rings; Return on a focused Dashboard quota row; the Cmd-R completion announcement; the Accessibility Inspector audit (missing labels and contrast warnings); and the full path with Full Keyboard Access enabled. Offline tests cover keyboard action wiring, refresh-announcement coalescing and selected control contrast; they do not establish those live acceptance items. Other faint-text contrast work is tracked separately in #114.
 
 Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTests`, and `BurnContrastTests` in the Core scheme, then exercise the real MenuBarExtra with Full Keyboard Access and inspect labels/values in Accessibility Inspector. The source-linked contrast test checks inactive Dashboard controls in Aqua and Dark Aqua. Files: `MenuBarLabelModel.swift`, `MenuBarLabel.swift`, `MenuBarView.swift`, `KeyboardActivation.swift`, `OverviewParts.swift`, `DashboardTabBar.swift`, `DashboardNavigator.swift`, `SyncAnnouncement.swift`.
+
+### Morning capacity briefing
+
+On the first eligible refresh after 08:00 local, one quiet notification names the largest
+unused flat-rate window resetting within seven days (at least 40% unused, confirmed
+reading younger than 30 minutes) and gives the shared RoutePlan suggestion. Existing
+notification switches apply. The day persists across restart, and reset-time nudges
+for that window are suppressed for the same local day.
+
+Proof: launch a Debug build with `-TokeiProofFixture demo -TokeiProofMorning YES`.
+The demo-only switch delivers the same text as a banner when permission already exists;
+otherwise it prints `FACTORY-BLOCKER notification-permission morning-briefing` and the
+fictional text without requesting permission. Use `MorningBriefingTests` as fallback proof.
+Implementation: `Core/Notifications/MorningBriefing.swift`, `NotificationEngine.swift`,
+`BurnNudges.swift`, and `App/DemoFixture.swift`.

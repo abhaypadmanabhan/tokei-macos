@@ -1,0 +1,189 @@
+import XCTest
+import UserNotifications
+@testable import AIUsageDashboardCore
+
+final class MorningBriefingTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+    private var calendar: Calendar { .current }
+    private var now: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8))! }
+
+    override func setUpWithError() throws {
+        suite = "morning-test-" + UUID().uuidString
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(false, forKey: "predictiveQuotaWarningsEnabled")
+        for provider in ProviderID.allCases {
+            defaults.set([Int](), forKey: "notificationThresholds.\(provider.rawValue)")
+        }
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        defaults = nil
+    }
+
+    private func snapshot(_ provider: ProviderID = .codex, used: Double = 36,
+                          type: QuotaWindowType = .weekly, resetIn: TimeInterval = 3 * 86_400,
+                          age: TimeInterval? = 0, confidence: MetricConfidence = .providerReported,
+                          time: Date? = nil) -> ProviderSnapshot {
+        let instant = time ?? now
+        let window = QuotaWindow(providerID: provider, type: type, used: used, limit: 100,
+                                 resetAt: instant.addingTimeInterval(resetIn), confidence: confidence,
+                                 source: "fixture", observedAt: age.map { instant.addingTimeInterval(-$0) })
+        return ProviderSnapshot(providerID: provider, displayName: provider == .codex ? "Codex" : "Claude Code",
+                                authStatus: .authenticated, quotaWindows: [window],
+                                todayUsage: .unavailable, weekUsage: .unavailable)
+    }
+
+    private func engine(_ center: MorningCenter, time: Date? = nil) -> NotificationEngine {
+        NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
+    }
+
+    func testMixedSnapshotChoosesLargestUnusedWindowAndNamesRoute() async {
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(.claudeCode, used: 50), snapshot()])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 64% unused, resets ") == true)
+        XCTAssertTrue(sent.first?.body.contains("Route today's work to Codex.") == true)
+        XCTAssertEqual(sent.first?.sound, false)
+    }
+
+    func testInvalidWindowsNeverAuthorizeOrNotify() async {
+        let invalid = [
+            snapshot(type: .credits), snapshot(type: .perModel), snapshot(type: .lifetime),
+            snapshot(age: 1800), snapshot(age: 1801), snapshot(age: nil), snapshot(age: -1),
+            snapshot(confidence: .estimated), snapshot(confidence: .unavailable),
+            snapshot(used: 60.001), snapshot(resetIn: 7 * 86_400 + 1), snapshot(resetIn: 0)
+        ]
+        let center = MorningCenter()
+        for input in invalid { await engine(center).evaluateThresholds(for: [input]) }
+        let sent = await center.requests
+        let asked = await center.authorizationCount
+        XCTAssertTrue(sent.isEmpty)
+        XCTAssertEqual(asked, 0)
+    }
+
+    func testFortyPercentAtSevenDayBoundaryQualifies() async {
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(used: 60, resetIn: 7 * 86_400, confidence: .exact)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.contains("40% unused") == true)
+    }
+
+    func testBeforeEightSilentThenAtEightFires() async {
+        let center = MorningCenter()
+        let early = now.addingTimeInterval(-1)
+        await engine(center, time: early).evaluateThresholds(for: [snapshot(time: early)])
+        let before = await center.requests
+        XCTAssertTrue(before.isEmpty)
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let after = await center.requests
+        XCTAssertEqual(after.count, 1)
+    }
+
+    func testDailyPersistenceAcrossRestartAndNextLocalDay() async {
+        let center = MorningCenter()
+        let first = engine(center)
+        await first.evaluateThresholds(for: [snapshot()])
+        await first.evaluateThresholds(for: [snapshot()])
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let dayOne = await center.requests
+        XCTAssertEqual(dayOne.count, 1)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
+        await engine(center, time: tomorrow).evaluateThresholds(for: [snapshot(time: tomorrow)])
+        let after = await center.requests
+        XCTAssertEqual(after.count, 2)
+    }
+
+    func testExistingSwitchesSuppressMorning() async {
+        for key in [NotificationEngine.notificationsEnabledKey, BurnNudgePolicy.enabledKey] {
+            defaults.set(false, forKey: key)
+            let center = MorningCenter()
+            await engine(center).evaluateThresholds(for: [snapshot()])
+            let sent = await center.requests
+            let asked = await center.authorizationCount
+            XCTAssertTrue(sent.isEmpty)
+            XCTAssertEqual(asked, 0)
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    func testFailedOrDeniedDeliveryCanRetry() async {
+        let center = MorningCenter()
+        let first = engine(center)
+        await center.configure(granted: false, fails: false)
+        await first.evaluateThresholds(for: [snapshot()])
+        await center.configure(granted: true, fails: true)
+        await first.evaluateThresholds(for: [snapshot()])
+        await center.configure(granted: true, fails: false)
+        await first.evaluateThresholds(for: [snapshot()])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    private func burnSnapshot(time: Date, resetIn: TimeInterval, jitter: TimeInterval = 0) -> BurnSnapshot {
+        let empty = BurnSnapshot.empty(now: time, calendar: calendar)
+        let window = ExpiringHeadroom(providerID: .codex, providerName: "Codex", windowType: .weekly,
+                                     bucketKey: "weekly", usedPercent: 36,
+                                     resetAt: time.addingTimeInterval(resetIn + jitter),
+                                     observedAt: time, confidence: .providerReported)
+        return BurnSnapshot(generatedAt: time, today: empty.today, streak: empty.streak, expiring: [window],
+                            records: empty.records, leaderboard: [], badges: [], recentWindows: [], tier: nil,
+                            monthValueMultiple: nil, moments: [])
+    }
+
+    func testMorningSuppressesSameDayResetNudgeAcrossRestartAndJitter() async {
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(resetIn: 8 * 3600)])
+        let afternoon = now.addingTimeInterval(3 * 3600)
+        await engine(center, time: afternoon).evaluateBurn(
+            burnSnapshot(time: afternoon, resetIn: 5 * 3600, jitter: 1), calendar: calendar)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.contains("unused") == true)
+    }
+
+    func testResetNudgeSuppressesMorningForSameWindowOnlyThatDay() async {
+        let center = MorningCenter()
+        await engine(center).evaluateBurn(burnSnapshot(time: now, resetIn: 5 * 3600), calendar: calendar)
+        await engine(center).evaluateThresholds(for: [snapshot(resetIn: 5 * 3600 + 1)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.contains("Burn it") == true)
+    }
+
+    func testConcurrentRefreshesDeliverOneMorning() async {
+        let center = MorningCenter()
+        let first = engine(center)
+        let input = [snapshot()]
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<10 { group.addTask { await first.evaluateThresholds(for: input) } }
+        }
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+    }
+}
+
+private struct MorningClock: Clock {
+    let time: Date
+    func now() -> Date { time }
+}
+
+private actor MorningCenter: UserNotificationCenter {
+    private(set) var requests: [NotificationRequest] = []
+    private(set) var authorizationCount = 0
+    private var granted = true
+    private var fails = false
+    func configure(granted: Bool, fails: Bool) { self.granted = granted; self.fails = fails }
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+        authorizationCount += 1
+        await Task.yield()
+        return granted
+    }
+    func add(request: NotificationRequest) async throws {
+        if fails { throw CocoaError(.fileWriteUnknown) }
+        requests.append(request)
+    }
+}

@@ -71,10 +71,13 @@ public enum ExpiringHeadroomFinder {
         public var minimumUnusedPercent: Double
         /// A reading older than this is not headroom: absence of fresh data is not room.
         public var maximumReadingAge: TimeInterval
+        /// Optional common horizon for planning ahead rather than imminent resets.
+        public var resetHorizon: TimeInterval?
 
-        public init(minimumUnusedPercent: Double, maximumReadingAge: TimeInterval) {
+        public init(minimumUnusedPercent: Double, maximumReadingAge: TimeInterval, resetHorizon: TimeInterval? = nil) {
             self.minimumUnusedPercent = minimumUnusedPercent
             self.maximumReadingAge = maximumReadingAge
+            self.resetHorizon = resetHorizon
         }
 
         public static let standard = Policy(minimumUnusedPercent: 25, maximumReadingAge: 30 * 60)
@@ -83,6 +86,8 @@ public enum ExpiringHeadroomFinder {
         /// `nil` means the type never does: credits are paid spend, per-model and
         /// lifetime windows are not the plan's main pool.
         public func horizon(for type: QuotaWindowType) -> TimeInterval? {
+            if [.credits, .perModel, .lifetime].contains(type) { return nil }
+            if let resetHorizon { return resetHorizon }
             switch type {
             case .session, .fiveHour: return 90 * 60
             case .daily: return 3 * 3_600

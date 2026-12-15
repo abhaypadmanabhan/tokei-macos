@@ -93,6 +93,7 @@ enum DemoFixture {
             watcher: FileWatcher(paths: proofInterval > 0 ? [] : [folder],
                                  pathsProvider: { proofInterval > 0 ? [] : [folder] }),
             evaluateThresholds: { _ in
+                await showMorningProofIfRequested()
                 if proofInterval > 0 {
                     FileHandle.standardError.write(Data("REFRESH completed \(Date().timeIntervalSince1970)\n".utf8))
                 }
