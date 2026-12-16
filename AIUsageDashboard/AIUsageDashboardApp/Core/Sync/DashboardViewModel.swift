@@ -33,6 +33,15 @@ public final class DashboardViewModel: ObservableObject {
     /// `BurnEngine` sets it after each refresh; surfaces only read it.
     @Published public internal(set) var burn: BurnSnapshot = .empty(now: Date())
 
+    @Published public private(set) var routingExcludedProviders: Set<ProviderID>
+
+    public func setSuggestInRouting(_ enabled: Bool, for provider: ProviderID) {
+        if enabled { routingExcludedProviders.remove(provider) }
+        else { routingExcludedProviders.insert(provider) }
+        RoutingPreferences.save(routingExcludedProviders, in: burnDefaults)
+        Task { await syncEngine.publishRoutingPreferences() }
+    }
+
     let syncEngine: SyncEngine
     private let store: UsageStore
     private var calendar: Calendar
@@ -70,6 +79,7 @@ public final class DashboardViewModel: ObservableObject {
         self.burnStateStore = burnStateStore
         self.burnQuotaSeriesStore = quotaSeriesStore
         self.burnDefaults = burnDefaults
+        self.routingExcludedProviders = RoutingPreferences.excludedProviders(in: burnDefaults)
         self.burnPricing = burnPricing
         self.notifyBurn = notifyBurn
     }

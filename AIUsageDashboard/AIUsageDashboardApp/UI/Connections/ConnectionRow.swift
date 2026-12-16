@@ -94,6 +94,17 @@ struct ConnectionRow: View {
             identityRow
             HairlineDivider()
             controlRow
+            Toggle("Suggest in routing", isOn: Binding(
+                get: { !viewModel.routingExcludedProviders.contains(providerID) },
+                set: { viewModel.setSuggestInRouting($0, for: providerID) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .font(.sans(size: 12))
+            .foregroundColor(PadzyTheme.ink3)
+            .accessibilityLabel("Suggest \(displayName) in routing")
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
         .background(PadzyTheme.window)
         .overlay(

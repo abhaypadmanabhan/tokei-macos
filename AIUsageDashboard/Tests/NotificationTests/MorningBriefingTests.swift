@@ -39,6 +39,21 @@ final class MorningBriefingTests: XCTestCase {
         NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
     }
 
+    func testStoredRoutingExclusionRemovesProviderFromMorningNotification() async {
+        defaults.set(["codex"], forKey: "routingExcludedProviderIDs")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertFalse(sent.first?.body.contains("Codex") == true)
+        XCTAssertTrue(sent.first?.body.contains("Claude Code") == true)
+        defaults.set(["codex", "claude_code"], forKey: "routingExcludedProviderIDs")
+        let emptyCenter = MorningCenter()
+        await engine(emptyCenter).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let empty = await emptyCenter.requests
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testMixedSnapshotChoosesLargestUnusedWindowAndNamesRoute() async {
         let center = MorningCenter()
         await engine(center).evaluateThresholds(for: [snapshot(.claudeCode, used: 50), snapshot()])

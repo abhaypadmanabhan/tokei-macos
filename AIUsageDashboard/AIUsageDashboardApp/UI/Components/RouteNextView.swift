@@ -169,13 +169,13 @@ extension DashboardViewModel {
     var routeSuggestion: RouteSuggestion {
         let now = Date()
         let visible = ProviderVisibility.visible(snapshots)
-        return RouteSuggestion.make(RoutePlan.make(snapshots: visible, now: now), snapshots: visible, now: now)
+        return RouteSuggestion.make(RoutePlan.make(snapshots: visible, now: now, excludedProviders: routingExcludedProviders), snapshots: visible, now: now)
     }
 
     /// The tile and drill-in chips' plan (`RouteSuggestion.chipTarget`), over the same live
     /// readings the shipped chip used, minus hidden agents.
     var routeChipTarget: ProviderID? {
-        let readings = gaugeUtilizations.filter { !ProviderVisibility.isHidden($0.providerID) }
+        let readings = gaugeUtilizations.filter { !ProviderVisibility.isHidden($0.providerID) && !routingExcludedProviders.contains($0.providerID) }
         return RouteSuggestion.chipTarget(routeSuggestion, utilizations: readings, now: Date())
     }
 }
