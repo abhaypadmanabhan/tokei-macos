@@ -15,7 +15,8 @@ final class IdlePaidPlanTests: XCTestCase {
 
     private func snapshot(_ id: ProviderID, days: [Int], windows: [QuotaWindow] = []) -> ProviderSnapshot {
         ProviderSnapshot(providerID: id, displayName: id == .gemini ? "Gemini" : id.rawValue,
-                         authStatus: .authenticated, quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
+                         authStatus: .authenticated, quotaWindows: windows,
+                         todayUsage: .unavailable, weekUsage: .unavailable,
                          dailyTotals: Dictionary(uniqueKeysWithValues: days.map { (day($0), 100) }))
     }
 
