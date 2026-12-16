@@ -39,6 +39,7 @@ enum DemoFixture {
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
+            "maxxer.planCost.gemini": 20.0,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
             "grokNetworkUsageEnabled": true,
@@ -52,7 +53,7 @@ enum DemoFixture {
         return values
     }
 
-    private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor]
+    private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor, .gemini]
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -135,7 +136,7 @@ enum DemoFixture {
 
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
-    /// Gemini's day is a little ahead; Cursor's month is nearly spent, so it is the one to avoid.
+    /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
@@ -267,6 +268,7 @@ enum DemoFixture {
         var hourly: [Date: Int] = [:]
         var byModel: [Date: [String: TokenUsage]] = [:]
         for offset in 0..<120 {
+            if id == .gemini && offset < 6 { continue }
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
             // History starts 90 days back for every agent but Gemini, added a month ago.
             if offset >= (id == .gemini ? 34 : 96) { continue }

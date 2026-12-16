@@ -10,7 +10,7 @@ final class IdlePaidPlanTests: XCTestCase {
     }
 
     private func day(_ offset: Int) -> Date {
-        calendar.date(from: DateComponents(year: 2026, month: 3, day: 15 + offset, hour: 12))!
+        calendar.date(from: DateComponents(year: 2026, month: 3, day: 10 + offset, hour: 12))!
     }
 
     private func snapshot(_ id: ProviderID, days: [Int]) -> ProviderSnapshot {
@@ -20,7 +20,9 @@ final class IdlePaidPlanTests: XCTestCase {
     }
 
     private func model(_ snapshots: [ProviderSnapshot], costs: [ProviderID: Double]) -> DashboardViewModel {
-        let defaults = UserDefaults(suiteName: "IdlePaidPlanTests-\(UUID().uuidString)")!
+        let suite = "IdlePaidPlanTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         let store = MaxxerPlanCostStore(defaults: defaults)
         for (id, cost) in costs { store.setMonthlyUSD(cost, for: id.rawValue) }
         let now = day(0)
@@ -60,6 +62,9 @@ final class IdlePaidPlanTests: XCTestCase {
         let model = model([snapshot(.gemini, days: [-6]), snapshot(.codex, days: [-8]),
                            snapshot(.cursor, days: [-9])],
                           costs: [.gemini: 20, .codex: 100, .cursor: 30])
+        XCTAssertEqual(model.overviewIdlePaidPlans.map(\.providerID), [.codex, .cursor])
+        MaxxerPlanCostStore(defaults: model.burnDefaults).setMonthlyUSD(100, for: "cursor")
+        model.snapshots.reverse()
         XCTAssertEqual(model.overviewIdlePaidPlans.map(\.providerID), [.codex, .cursor])
     }
 
