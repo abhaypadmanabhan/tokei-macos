@@ -31,6 +31,34 @@ final class PaidCapacityStatusTests: XCTestCase {
         XCTAssertTrue(text.text.contains("Paid plans used this week: 60%"))
     }
 
+    @MainActor
+    func testDemoFixtureStoredSnapshotThroughDebugHelper() async throws {
+        let now = Date()
+        let snapshots = DemoFixture.snapshots(now: now)
+        let directory = try CLITestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let series = QuotaSeriesStore(now: { now }, directory: directory)
+        await series.append(from: snapshots)
+        let samples = await series.allSamples()
+        let writer = AgentSnapshotWriter(directory: directory)
+        let written = await writer.write(from: snapshots, generatedAt: now, quotaSamples: samples)
+        XCTAssertTrue(written)
+        let saved = try AgentSnapshot.makeDecoder().decode(
+            AgentSnapshot.self, from: Data(contentsOf: directory.appendingPathComponent(AgentSnapshot.defaultFileName)))
+        let text = try ReviewCLIProbe.run(["status"], snapshot: saved)
+        let json = try ReviewCLIProbe.run(["status", "--json"], snapshot: saved)
+        XCTAssertEqual(text.status, 0)
+        XCTAssertEqual(json.status, 0)
+        XCTAssertTrue(text.text.contains("Paid plans used this week: 54%"))
+        for (name, output) in [("demo-status-terminal", "$ tokei status\n" + text.text),
+                               ("demo-status-json", "$ tokei status --json\n" + json.text)] {
+            let attachment = XCTAttachment(string: output)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     func testLegacySnapshotHasNullCapacityAndUnavailableExit() throws {
         let snapshot = AgentSnapshot(generatedAt: Date(), providers: [], aggregateUtilizationPercent: nil, recommendation: nil)
         let output = try ReviewCLIProbe.run(["status", "--json"], snapshot: snapshot)
