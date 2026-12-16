@@ -60,6 +60,15 @@ enum RouteFormatting {
                                                      expiringAt: row.expiringAt, paceState: row.paceState, now: now),
                                       validUntil: row.validUntil, expiringAt: row.expiringAt))
         }
+        let (status, advice) = decision(rows: rows, unknown: unknown, stale: stale, route: route, provider: provider)
+        return RouteOutput(generatedAt: route?.generatedAt ?? snapshot.generatedAt, stale: stale,
+                           status: status, rows: rows, unknown: unknown, advice: advice,
+                           goingToWaste: wasteWindows(route, stale: stale, now: now, provider: provider),
+                           evaluatedAt: now)
+    }
+
+    private static func decision(rows: [AgentRouteRow], unknown: [AgentRouteUnknown], stale: Bool,
+                                 route: AgentRoute?, provider: String?) -> (String, String) {
         let status: String
         let advice: String
         if let first = rows.first, first.disposition == "ready" {
@@ -77,7 +86,12 @@ enum RouteFormatting {
                     : "No fresh plan recommendation is available. Refresh Tokei before routing work."
             }
         }
-        let goingToWaste = stale ? [] : (route?.goingToWaste ?? []).compactMap { window -> AgentWasteWindow? in
+        return (status, advice)
+    }
+
+    private static func wasteWindows(_ route: AgentRoute?, stale: Bool, now: Date,
+                                     provider: String?) -> [AgentWasteWindow] {
+        return stale ? [] : (route?.goingToWaste ?? []).compactMap { window -> AgentWasteWindow? in
             let age = now.timeIntervalSince(window.observedAt)
             let untilReset = window.resetAt.timeIntervalSince(now)
             guard SnapshotReader.providerIDs.contains(window.provider), provider == nil || window.provider == provider,
@@ -86,11 +100,12 @@ enum RouteFormatting {
                   age >= 0, age < 1_800, untilReset > 0, untilReset <= 7 * 86_400 else { return nil }
             return AgentWasteWindow(provider: window.provider, accountLabel: plainAccount(window.accountLabel),
                                     windowType: window.windowType,
-                                    windowLabel: window.windowLabel.flatMap { AgentBurnWindow.isPlainLabel($0) ? $0 : nil },
-                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt, observedAt: window.observedAt)
+                                    windowLabel: window.windowLabel.flatMap {
+                                        AgentBurnWindow.isPlainLabel($0) ? $0 : nil
+                                    },
+                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt,
+                                    observedAt: window.observedAt)
         }
-        return RouteOutput(generatedAt: route?.generatedAt ?? snapshot.generatedAt, stale: stale,
-                           status: status, rows: rows, unknown: unknown, advice: advice, goingToWaste: goingToWaste, evaluatedAt: now)
     }
 
     static func render(_ output: RouteOutput) -> String {
@@ -121,7 +136,9 @@ enum RouteFormatting {
             let windows = output.goingToWaste.map { window in
                 let account = window.accountLabel.map { " (\($0))" } ?? ""
                 let label = window.windowLabel ?? (window.windowType == "fiveHour" ? "5-hour" : window.windowType)
-                return "\(providerName(window.provider))\(account) \(label): \(Int(window.unusedPercent.rounded()))% unused, resets in \(countdown(window.resetAt.timeIntervalSince(now)))"
+                return "\(providerName(window.provider))\(account) \(label): "
+                    + "\(Int(window.unusedPercent.rounded()))% unused, "
+                    + "resets in \(countdown(window.resetAt.timeIntervalSince(now)))"
             }
             lines.append("Going to waste: " + windows.joined(separator: "; "))
         }
