@@ -2,6 +2,12 @@ import Foundation
 
 /// Read-only analytics projections, kept apart from refresh and preference state.
 extension DashboardViewModel {
+    public func rangedCacheReads(for providerID: ProviderID) -> Int {
+        let reference = now()
+        let days = snapshot(for: providerID)?.cacheReadDays(now: reference, calendar: analyticsCalendar) ?? [:]
+        return UsageAnalytics.total(dailyTotals: days, range: range, calendar: analyticsCalendar, now: reference)
+    }
+
     // MARK: - Visual redesign analytics surface
 
     public var overviewTrend: [(date: Date, tokens: Int)] {
@@ -47,7 +53,9 @@ extension DashboardViewModel {
             Set(UsageAnalytics.normalizedDailyTotals(snapshot.dailyTotals ?? [:], calendar: analyticsCalendar)
                 .filter { $0.value > 0 }.keys)
         }
-        let previousBounds = UsageAnalytics.dayBounds(.previousDays(days), calendar: analyticsCalendar, today: yesterday)
+        let previousBounds = UsageAnalytics.dayBounds(
+            .previousDays(days), calendar: analyticsCalendar, today: yesterday
+        )
         guard let previousStart = previousBounds.start,
               UsageAnalytics.historiesCover(histories, from: previousStart, to: yesterday) else { return nil }
         let previous = UsageAnalytics.filteredDailyTotals(
