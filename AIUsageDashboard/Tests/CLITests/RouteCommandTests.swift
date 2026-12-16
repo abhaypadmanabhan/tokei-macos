@@ -2,6 +2,27 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class RouteCommandTests: XCTestCase {
+    func testGoingToWasteOneEmptyAndStaleThroughRealHelper() throws {
+        for (value, count) in WasteRouteFixtures.cases() {
+            let result = try ReviewCLIProbe.run(["route", "--json"], snapshot: value)
+            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any])
+            let windows = try XCTUnwrap(payload["going_to_waste"] as? [[String: Any]])
+            XCTAssertEqual(windows.count, count)
+            if count == 1 {
+                XCTAssertEqual(windows[0]["provider"] as? String, "codex")
+                XCTAssertEqual(windows[0]["windowType"] as? String, "weekly")
+                XCTAssertEqual(windows[0]["unusedPercent"] as? Double, 60)
+                XCTAssertNotNil(windows[0]["resetAt"] as? String)
+                XCTAssertEqual(result.status, 0)
+            }
+            let text = try ReviewCLIProbe.run(["route"], snapshot: value).text
+            XCTAssertEqual(text.components(separatedBy: "\n").filter { $0.hasPrefix("Going to waste:") }.count, count)
+        }
+        let filtered = try ReviewCLIProbe.run(["route", "--json", "--for", "gemini"], snapshot: WasteRouteFixtures.cases()[0].0)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(filtered.text.utf8)) as? [String: Any])
+        XCTAssertEqual((payload["going_to_waste"] as? [Any])?.count, 0)
+    }
+
     private let copyNow = Date(timeIntervalSince1970: 1_700_000_000)
 
     private func copySnapshot(
@@ -224,5 +245,23 @@ final class RouteCommandTests: XCTestCase {
         XCTAssertEqual(result.exitCode, 0)
         XCTAssertEqual(RouteFormatting.output(value, now: now.addingTimeInterval(101)).exitCode, 69)
         XCTAssertEqual(RouteFormatting.output(value, now: now.addingTimeInterval(-61)).exitCode, 69)
+    }
+}
+
+// The 3-day reset is outside the burn nudge horizon but inside the morning briefing's.
+enum WasteRouteFixtures {
+    static func cases() -> [(AgentSnapshot, Int)] {
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        func snapshot(used: Double = 40, readingAge: TimeInterval = 0, age: TimeInterval = 0) -> AgentSnapshot {
+            let generated = now.addingTimeInterval(-age)
+            let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+                                     resetAt: now.addingTimeInterval(3 * 86_400), confidence: .providerReported,
+                                     source: "fixture", observedAt: now.addingTimeInterval(-readingAge))
+            let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                            quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+            return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: generated)
+        }
+        return [(snapshot(), 1), (snapshot(used: 70), 0),
+                (snapshot(readingAge: 1_801), 0), (snapshot(age: 601), 0)]
     }
 }

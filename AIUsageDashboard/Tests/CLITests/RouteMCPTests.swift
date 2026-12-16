@@ -2,6 +2,30 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class RouteMCPTests: XCTestCase {
+    func testGoingToWasteOneEmptyAndStaleThroughMCPProcess() throws {
+        for (snapshot, count) in WasteRouteFixtures.cases() {
+            let directory = try CLITestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
+            let helper = try MCPProcessHarness(snapshotURL: url)
+            defer { helper.stop() }
+            try helper.write(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"# + "\n")
+            let response = try helper.response(id: 1, timeout: 2)
+            let result = try XCTUnwrap(response["result"] as? [String: Any])
+            let content = try toolCallText(result)
+            XCTAssertFalse(content.isError)
+            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
+            let windows = try XCTUnwrap(payload["going_to_waste"] as? [[String: Any]])
+            XCTAssertEqual(windows.count, count)
+            if count == 1 {
+                XCTAssertEqual(windows[0]["provider"] as? String, "codex")
+                XCTAssertEqual(windows[0]["windowType"] as? String, "weekly")
+                XCTAssertEqual(windows[0]["unusedPercent"] as? Double, 60)
+                XCTAssertNotNil(windows[0]["resetAt"] as? String)
+            }
+        }
+    }
+
     func testS1AndS3BothToolsReturnTheSameTargetAndModelLimit() throws {
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         func window(_ provider: ProviderID, _ type: QuotaWindowType, _ used: Double, reset: TimeInterval) -> QuotaWindow {
