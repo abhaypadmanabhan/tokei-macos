@@ -13,9 +13,9 @@ final class IdlePaidPlanTests: XCTestCase {
         calendar.date(from: DateComponents(year: 2026, month: 3, day: 10 + offset, hour: 12))!
     }
 
-    private func snapshot(_ id: ProviderID, days: [Int]) -> ProviderSnapshot {
+    private func snapshot(_ id: ProviderID, days: [Int], windows: [QuotaWindow] = []) -> ProviderSnapshot {
         ProviderSnapshot(providerID: id, displayName: id == .gemini ? "Gemini" : id.rawValue,
-                         authStatus: .authenticated, todayUsage: .unavailable, weekUsage: .unavailable,
+                         authStatus: .authenticated, quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
                          dailyTotals: Dictionary(uniqueKeysWithValues: days.map { (day($0), 100) }))
     }
 
@@ -39,6 +39,40 @@ final class IdlePaidPlanTests: XCTestCase {
             XCTAssertEqual(line.providerID, .gemini)
             XCTAssertEqual(line.idleDays, 6)
             XCTAssertEqual(line.text, "Gemini: paid $20/month, not used in 6 days")
+        }
+    }
+
+    private func window(used: Double? = 47, reset: Date?, duration: TimeInterval?) -> QuotaWindow {
+        QuotaWindow(providerID: .gemini, type: .daily, used: used, resetAt: reset,
+                    confidence: .providerReported, source: "test", windowDuration: duration)
+    }
+
+    func testLiveQuotaUseAfterLastLocalUseHidesIdlePlan() {
+        let live = window(reset: day(1), duration: 86_400)
+        let zero = window(used: 0, reset: day(1), duration: 86_400)
+        // Any current used window is enough, even when another window is empty.
+        let model = model([snapshot(.gemini, days: [-6], windows: [zero, live])], costs: [.gemini: 20])
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+    }
+
+    func testQuotaWithoutEvidenceOfNewUseKeepsIdlePlan() {
+        let lastUseDay = calendar.startOfDay(for: day(-6))
+        let cases: [[QuotaWindow]] = [
+            [],
+            [window(used: 0, reset: day(1), duration: 86_400)],
+            [window(reset: day(1), duration: 8 * 86_400)], // Opened before local use.
+            [window(reset: lastUseDay.addingTimeInterval(7 * 86_400), duration: 7 * 86_400)],
+            [window(reset: day(0), duration: 86_400)], // Already reset, including exactly now.
+            [window(reset: day(-1), duration: 86_400)],
+            [window(reset: nil, duration: 86_400)],
+            [window(reset: day(1), duration: nil)],
+            [window(used: nil, reset: day(1), duration: 86_400)],
+            [window(reset: day(1), duration: 0)],
+            [window(reset: day(2), duration: 86_400)] // Has not opened yet.
+        ]
+        for (index, windows) in cases.enumerated() {
+            let model = model([snapshot(.gemini, days: [-6], windows: windows)], costs: [.gemini: 20])
+            XCTAssertEqual(model.overviewIdlePaidPlans.map(\.idleDays), [6], "case \(index)")
         }
     }
 

@@ -116,6 +116,7 @@ final class DemoFixtureTests: XCTestCase {
         let now = self.now
         let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
         model.snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(model.snapshots.first { $0.providerID == .gemini }?.quotaWindows.first?.used, 0)
         XCTAssertEqual(model.overviewIdlePaidPlans.map(\.text),
                        ["Gemini: paid $20/month, not used in 6 days"])
     }

@@ -40,6 +40,18 @@ extension DashboardViewModel {
             guard let cost = costs.monthlyUSD(for: id.rawValue), let last = lastUsed[id],
                   let idleDays = analyticsCalendar.dateComponents([.day], from: last, to: today).day,
                   idleDays >= 5 else { return nil }
+            // A used window opened after the last local use day proves newer use elsewhere.
+            // Older or undated windows cannot establish that the plan is active again.
+            let hasNewQuotaUse = snapshots.filter { $0.providerID == id }.contains { snapshot in
+                snapshot.quotaWindows.contains { window in
+                    guard let used = window.used, used > 0,
+                          let reset = window.resetAt, reset > now,
+                          let duration = window.windowDuration, duration > 0 else { return false }
+                    let start = reset.addingTimeInterval(-duration)
+                    return start > last && start <= now
+                }
+            }
+            guard !hasNewQuotaUse else { return nil }
             let name = snapshots.first { $0.providerID == id }?.displayName ?? id.rawValue
             return IdlePaidPlan(providerID: id, name: name, monthlyUSD: cost, idleDays: idleDays)
         }
