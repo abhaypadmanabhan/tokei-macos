@@ -117,8 +117,7 @@ struct SettingsDrawer: View {
 
     var body: some View {
         DrawerScaffold(
-            title: "Settings", onClose: onClose,
-            scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
+            title: "Settings", onClose: onClose, scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
         ) {
             AgentConnectSection()
             planCostSection
