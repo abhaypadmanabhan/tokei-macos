@@ -137,6 +137,7 @@ struct SettingsDrawer: View {
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },
                 displayName: displayName
             )
+            MorningBriefingSection()
             BurnNudgesSection()
             appearanceSection
             LaunchAtLoginSection()

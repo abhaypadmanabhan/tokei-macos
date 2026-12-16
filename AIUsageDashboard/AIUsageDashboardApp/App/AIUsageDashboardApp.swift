@@ -21,6 +21,7 @@ struct AIUsageDashboardApp: App {
         // Before any view reads a preference: the demo's fixed settings win for this run.
         if DemoFixture.isActive { DemoFixture.installDefaults() }
         #endif
+        MorningBriefing.migratePreferences(in: .standard)
     }
 
     var body: some Scene {

@@ -56,6 +56,10 @@ enum DemoFixture {
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        // Keep captures independent of saved notification preferences.
+        let briefingDefaults: [String: Any] = [MorningBriefing.enabledKey: true,
+                                               MorningBriefing.hourKey: MorningBriefing.defaultHour]
+        for (key, value) in briefingDefaults where arguments[key] == nil { arguments[key] = value }
         for (key, value) in defaults where arguments[key] == nil { arguments[key] = value }
         store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
