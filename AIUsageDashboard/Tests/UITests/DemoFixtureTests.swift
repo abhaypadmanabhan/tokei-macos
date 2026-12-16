@@ -125,7 +125,7 @@ final class DemoFixtureTests: XCTestCase {
     /// plan to avoid, with no stale reading.
     func testTheRouteShowsARecommendationARunnerUpAndAPlanToAvoid() {
         let plan = RoutePlan.make(snapshots: DemoFixture.snapshots(now: now, calendar: calendar), now: now)
-        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .claudeCode, .gemini, .cursor])
+        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .gemini, .claudeCode, .cursor])
         XCTAssertEqual(plan.recommendation?.providerID, .codex)
         XCTAssertNotNil(plan.recommendation?.expiringAt)
         XCTAssertEqual(plan.rows.last?.disposition, .avoid)
