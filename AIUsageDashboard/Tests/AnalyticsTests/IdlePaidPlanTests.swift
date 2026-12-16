@@ -1,0 +1,72 @@
+import XCTest
+@testable import AIUsageDashboardCore
+
+@MainActor
+final class IdlePaidPlanTests: XCTestCase {
+    private var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        return value
+    }
+
+    private func day(_ offset: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 3, day: 15 + offset, hour: 12))!
+    }
+
+    private func snapshot(_ id: ProviderID, days: [Int]) -> ProviderSnapshot {
+        ProviderSnapshot(providerID: id, displayName: id == .gemini ? "Gemini" : id.rawValue,
+                         authStatus: .authenticated, todayUsage: .unavailable, weekUsage: .unavailable,
+                         dailyTotals: Dictionary(uniqueKeysWithValues: days.map { (day($0), 100) }))
+    }
+
+    private func model(_ snapshots: [ProviderSnapshot], costs: [ProviderID: Double]) -> DashboardViewModel {
+        let defaults = UserDefaults(suiteName: "IdlePaidPlanTests-\(UUID().uuidString)")!
+        let store = MaxxerPlanCostStore(defaults: defaults)
+        for (id, cost) in costs { store.setMonthlyUSD(cost, for: id.rawValue) }
+        let now = day(0)
+        let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
+        model.snapshots = snapshots
+        return model
+    }
+
+    func testSixIdleDaysShowsPaidPlanRegardlessOfChartRange() throws {
+        let model = model([snapshot(.gemini, days: [-6])], costs: [.gemini: 20])
+        for range in [UsageRange.today, .sevenDay, .thirtyDay, .ninetyDay] {
+            model.range = range
+            let line = try XCTUnwrap(model.overviewIdlePaidPlans.first)
+            XCTAssertEqual(line.providerID, .gemini)
+            XCTAssertEqual(line.idleDays, 6)
+            XCTAssertEqual(line.text, "Gemini: paid $20/month, not used in 6 days")
+        }
+    }
+
+    func testRecentUseAndMissingCostStayOut() {
+        let model = model([snapshot(.gemini, days: [-4]), snapshot(.codex, days: [-6])],
+                          costs: [.gemini: 20])
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+        model.snapshots = [snapshot(.gemini, days: [-6, 0])]
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+    }
+
+    func testFiveDayBoundaryAcrossDaylightSavingAndNoInventedAge() {
+        let model = model([snapshot(.gemini, days: [-5]), snapshot(.codex, days: [])],
+                          costs: [.gemini: 20, .codex: 100])
+        XCTAssertEqual(model.overviewIdlePaidPlans.map(\.idleDays), [5])
+        model.snapshots = [snapshot(.gemini, days: [1])]
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+    }
+
+    func testHighestCostsFirstWithAtMostTwoAndStableTies() {
+        let model = model([snapshot(.gemini, days: [-6]), snapshot(.codex, days: [-8]),
+                           snapshot(.cursor, days: [-9])],
+                          costs: [.gemini: 20, .codex: 100, .cursor: 30])
+        XCTAssertEqual(model.overviewIdlePaidPlans.map(\.providerID), [.codex, .cursor])
+    }
+
+    func testHiddenAndZeroCostProvidersStayOut() {
+        let model = model([snapshot(.gemini, days: [-6]), snapshot(.codex, days: [-8])],
+                          costs: [.gemini: 20, .codex: 0])
+        model.burnDefaults.set(true, forKey: "provider_hidden_gemini")
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+    }
+}
