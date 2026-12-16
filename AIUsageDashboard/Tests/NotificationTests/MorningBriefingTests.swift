@@ -55,7 +55,8 @@ final class MorningBriefingTests: XCTestCase {
         await engine(center).evaluateThresholds(for: [snapshot(used: 38)])
         let sent = await center.requests
         XCTAssertEqual(sent.count, 1)
-        XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 62% unused (about $14 of $23 this week), resets ") == true)
+        let prefix = "Codex weekly: 62% unused (about $14 of $23 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
     }
 
     func testTwentyDollarMonthlyPlanShowsThreeOfFiveDollarsThisWeek() async {
@@ -63,7 +64,8 @@ final class MorningBriefingTests: XCTestCase {
         let center = MorningCenter()
         await engine(center).evaluateThresholds(for: [snapshot()])
         let sent = await center.requests
-        XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 64% unused (about $3 of $5 this week), resets ") == true)
+        let prefix = "Codex weekly: 64% unused (about $3 of $5 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
     }
 
     func testCostForAnotherProviderDoesNotChangeText() async {
@@ -76,16 +78,26 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(sent.first?.body, expected)
     }
 
-    func testFiveHourAndSubDollarWeeklyCostsLeaveTextUnchanged() async {
-        for (type, cost) in [(QuotaWindowType.fiveHour, 100.0), (.weekly, 1.0), (.weekly, 3.0)] {
-            let input = [snapshot(type: type)]
-            let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
-            MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(cost, for: "codex")
-            let center = MorningCenter()
-            await engine(center).evaluateThresholds(for: input)
-            let sent = await center.requests
-            XCTAssertEqual(sent.first?.body, expected)
-        }
+    func testFiveHourCostLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .fiveHour, cost: 100)
+    }
+
+    func testSubDollarWeeklyShareLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 1)
+    }
+
+    func testSubDollarUnusedValueLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 3)
+    }
+
+    private func assertCostLeavesTextUnchanged(type: QuotaWindowType, cost: Double) async {
+        let input = [snapshot(type: type)]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(cost, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
     }
 
     func testInvalidWindowsNeverAuthorizeOrNotify() async {
