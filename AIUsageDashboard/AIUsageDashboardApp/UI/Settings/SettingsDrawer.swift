@@ -116,8 +116,8 @@ struct SettingsDrawer: View {
     private static let appVersion = AppVersion.display(in: Bundle.main.infoDictionary)
 
     var body: some View {
-        DrawerScaffold(
-            title: "Settings", onClose: onClose, scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
+        DrawerScaffold(title: "Settings", onClose: onClose,
+            scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
         ) {
             AgentConnectSection()
             planCostSection
