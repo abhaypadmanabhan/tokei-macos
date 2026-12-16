@@ -36,8 +36,11 @@ public final class DashboardViewModel: ObservableObject {
     @Published public private(set) var routingExcludedProviders: Set<ProviderID>
 
     public func setSuggestInRouting(_ enabled: Bool, for provider: ProviderID) {
-        if enabled { routingExcludedProviders.remove(provider) }
-        else { routingExcludedProviders.insert(provider) }
+        if enabled {
+            routingExcludedProviders.remove(provider)
+        } else {
+            routingExcludedProviders.insert(provider)
+        }
         RoutingPreferences.save(routingExcludedProviders, in: burnDefaults)
         Task { await syncEngine.publishRoutingPreferences() }
     }

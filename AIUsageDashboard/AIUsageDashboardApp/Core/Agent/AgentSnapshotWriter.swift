@@ -50,7 +50,10 @@ public actor AgentSnapshotWriter {
 
     /// Map `[ProviderSnapshot]` to the public `AgentSnapshot`. Pure — no I/O, no clock
     /// beyond the injected `generatedAt` — so schema encoding is directly testable.
-    public static func buildSnapshot(from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil, excludedProviders: Set<ProviderID> = []) -> AgentSnapshot {
+    public static func buildSnapshot(
+        from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil,
+        excludedProviders: Set<ProviderID> = []
+    ) -> AgentSnapshot {
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in
                 guard let accounts = snapshot.accounts,
@@ -109,9 +112,12 @@ public actor AgentSnapshotWriter {
         )
     }
 
-    private static func agentRoute(from snapshots: [ProviderSnapshot], now: Date, excludedProviders: Set<ProviderID>) -> AgentRoute {
+    private static func agentRoute(
+        from snapshots: [ProviderSnapshot], now: Date, excludedProviders: Set<ProviderID>
+    ) -> AgentRoute {
         let route = RoutePlan.make(snapshots: snapshots, now: now, excludedProviders: excludedProviders).agentRoute
-        let candidates = MorningBriefing.candidates(snapshots: snapshots, now: now, excludedProviders: excludedProviders)
+        let candidates = MorningBriefing.candidates(snapshots: snapshots, now: now,
+                                                   excludedProviders: excludedProviders)
         let goingToWaste = candidates.compactMap { window -> AgentWasteWindow? in
             guard let observedAt = window.observedAt else { return nil }
             return AgentWasteWindow(provider: window.providerID.rawValue,

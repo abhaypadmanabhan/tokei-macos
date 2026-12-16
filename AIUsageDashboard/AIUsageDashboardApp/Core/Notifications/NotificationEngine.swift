@@ -147,7 +147,8 @@ public actor NotificationEngine {
               calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults),
               burnState.morningDay != calendar.startOfDay(for: now),
               let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
-                                                  excludedProviders: RoutingPreferences.excludedProviders(in: userDefaults)),
+                                                  excludedProviders: RoutingPreferences.excludedProviders(
+                                                    in: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing

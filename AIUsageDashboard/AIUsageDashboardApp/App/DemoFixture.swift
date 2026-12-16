@@ -33,8 +33,7 @@ enum DemoFixture {
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
     static var defaults: [String: Any] {
-        var values: [String: Any] = [
-            RoutingPreferences.excludedProvidersKey: [String](),
+        var values: [String: Any] = [RoutingPreferences.excludedProvidersKey: [String](),
             MorningBriefing.enabledKey: true,
             MorningBriefing.hourKey: MorningBriefing.defaultHour,
             "maxxer.planCost.claude_code": 100.0,

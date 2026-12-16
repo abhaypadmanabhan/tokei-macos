@@ -8,8 +8,11 @@ final class RoutingPreferenceProcessTests: XCTestCase {
         let key = "routingExcludedProviderIDs"
         let previous = defaults.object(forKey: key)
         defer {
-            if let previous { defaults.set(previous, forKey: key) }
-            else { defaults.removeObject(forKey: key) }
+            if let previous {
+                defaults.set(previous, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
         }
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let providers = [ProviderID.codex, .claudeCode].map { id in
