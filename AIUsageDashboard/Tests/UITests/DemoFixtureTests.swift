@@ -107,7 +107,11 @@ final class DemoFixtureTests: XCTestCase {
     func testDemoHasOnePaidPlanIdleForSixDays() throws {
         let suite = "DemoIdlePlan-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer {
+            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            defaults.removePersistentDomain(forName: suite)
+        }
         DemoFixture.installDefaults(into: defaults)
         let now = self.now
         let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
