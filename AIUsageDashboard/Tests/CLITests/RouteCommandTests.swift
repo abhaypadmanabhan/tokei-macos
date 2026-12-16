@@ -151,7 +151,10 @@ final class RouteCommandTests: XCTestCase {
     }
 
     private func withoutWasteField(_ data: Data) -> Data {
-        let text = String(decoding: data, as: UTF8.self)
+        guard let text = String(bytes: data, encoding: .utf8) else {
+            XCTFail("Route JSON must be UTF-8")
+            return Data()
+        }
         let addition = #""going_to_waste":[],"#
         XCTAssertTrue(text.contains(addition))
         return Data(text.replacingOccurrences(of: addition, with: "").utf8)
