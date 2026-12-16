@@ -103,8 +103,26 @@ public actor AgentSnapshotWriter {
                                    progress: $0.today.progress)
                 }
             ),
-            route: RoutePlan.make(snapshots: snapshots, now: generatedAt).agentRoute
+            route: agentRoute(from: snapshots, now: generatedAt)
         )
+    }
+
+    private static func agentRoute(from snapshots: [ProviderSnapshot], now: Date) -> AgentRoute {
+        let route = RoutePlan.make(snapshots: snapshots, now: now).agentRoute
+        let candidates = MorningBriefing.candidates(snapshots: snapshots, now: now)
+        let goingToWaste = candidates.compactMap { window -> AgentWasteWindow? in
+            guard let observedAt = window.observedAt else { return nil }
+            return AgentWasteWindow(provider: window.providerID.rawValue,
+                                    accountLabel: window.accountLabel.map {
+                                        AgentBurnWindow.isPlainLabel($0) && !$0.contains("/") ? $0 : "account"
+                                    },
+                                    windowType: window.windowType.rawValue,
+                                    windowLabel: AgentSnapshot.publicQuotaText(window.windowLabel),
+                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt,
+                                    observedAt: observedAt)
+        }
+        return AgentRoute(generatedAt: route.generatedAt, rows: route.rows, unknown: route.unknown,
+                          goingToWaste: goingToWaste)
     }
 
     private static func agentProvider(

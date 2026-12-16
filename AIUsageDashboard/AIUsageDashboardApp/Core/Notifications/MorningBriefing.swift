@@ -5,22 +5,26 @@ public struct MorningBriefing: Sendable {
     public let window: ExpiringHeadroom
     public let body: String
 
+    /// All surfaces use the same candidates and ordering as the morning notification.
+    public static func candidates(snapshots: [ProviderSnapshot], now: Date) -> [ExpiringHeadroom] {
+        let policy = ExpiringHeadroomFinder.Policy(minimumUnusedPercent: 40, maximumReadingAge: 30 * 60,
+                                                   resetHorizon: 7 * 86_400)
+        return ExpiringHeadroomFinder.find(in: snapshots, now: now, policy: policy).filter {
+            guard let observed = $0.observedAt else { return false }
+            let age = now.timeIntervalSince(observed)
+            return age >= 0 && age < policy.maximumReadingAge
+        }.sorted {
+            if $0.unusedPercent != $1.unusedPercent { return $0.unusedPercent > $1.unusedPercent }
+            if $0.resetAt != $1.resetAt { return $0.resetAt < $1.resetAt }
+            return $0.id < $1.id
+        }
+    }
+
     public static func make(
         snapshots: [ProviderSnapshot], now: Date, calendar: Calendar = .current,
         planCosts: MaxxerPlanCostStore? = nil
     ) -> Self? {
-        let policy = ExpiringHeadroomFinder.Policy(minimumUnusedPercent: 40, maximumReadingAge: 30 * 60,
-                                                   resetHorizon: 7 * 86_400)
-        let windows = ExpiringHeadroomFinder.find(in: snapshots, now: now, policy: policy).filter {
-            guard let observed = $0.observedAt else { return false }
-            let age = now.timeIntervalSince(observed)
-            return age >= 0 && age < policy.maximumReadingAge
-        }
-        guard let window = windows.sorted(by: {
-            if $0.unusedPercent != $1.unusedPercent { return $0.unusedPercent > $1.unusedPercent }
-            if $0.resetAt != $1.resetAt { return $0.resetAt < $1.resetAt }
-            return $0.id < $1.id
-        }).first else { return nil }
+        guard let window = candidates(snapshots: snapshots, now: now).first else { return nil }
         let route = RoutePlan.make(snapshots: snapshots, now: now).recommendation
         let advice: String
         if let route {
