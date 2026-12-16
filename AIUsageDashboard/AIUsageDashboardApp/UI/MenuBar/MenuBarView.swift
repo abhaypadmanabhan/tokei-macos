@@ -198,8 +198,7 @@ struct MenuBarView: View {
                     snapshot: burnBoard.snapshot,
                     celebration: burnBoard.celebration(forSurfaceExposed: onScreen),
                     onOpen: openBurn,
-                    onCelebrationFinished: { burnBoard.finish($0) },
-                    excludedProviders: viewModel.routingExcludedProviders
+                    onCelebrationFinished: { burnBoard.finish($0) }
                 )
                 HairlineDivider()
                 hero

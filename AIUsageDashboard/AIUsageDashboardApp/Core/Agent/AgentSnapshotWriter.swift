@@ -94,21 +94,27 @@ public actor AgentSnapshotWriter {
             providers: providers,
             aggregateUtilizationPercent: aggregate,
             recommendation: recommendation,
-            burn: AgentBurn(
-                expiring: ExpiringHeadroomFinder.find(in: routingSnapshots, now: generatedAt).map {
-                    AgentBurnWindow(provider: $0.providerID.rawValue, providerName: $0.providerName,
-                                    accountID: $0.accountID, type: $0.windowType.rawValue,
-                                    label: AgentSnapshot.publicQuotaText($0.windowLabel), usedPercent: $0.usedPercent,
-                                    unusedPercent: $0.unusedPercent, resetAt: $0.resetAt, observedAt: $0.observedAt)
-                },
-                streak: burn.map { AgentBurnStreak(current: $0.streak.current, todayHit: $0.streak.todayHit) },
-                today: burn.map {
-                    AgentBurnToday(valueUSD: $0.today.valueUSD,
-                                   goal: $0.today.goal.map { AgentBurnGoal(unit: $0.unit.rawValue, target: $0.target) },
-                                   progress: $0.today.progress)
-                }
-            ),
+            burn: agentBurn(from: routingSnapshots, generatedAt: generatedAt, burn: burn),
             route: agentRoute(from: snapshots, now: generatedAt, excludedProviders: excludedProviders)
+        )
+    }
+
+    private static func agentBurn(
+        from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot?
+    ) -> AgentBurn {
+        AgentBurn(
+            expiring: ExpiringHeadroomFinder.find(in: snapshots, now: generatedAt).map {
+                AgentBurnWindow(provider: $0.providerID.rawValue, providerName: $0.providerName,
+                                accountID: $0.accountID, type: $0.windowType.rawValue,
+                                label: AgentSnapshot.publicQuotaText($0.windowLabel), usedPercent: $0.usedPercent,
+                                unusedPercent: $0.unusedPercent, resetAt: $0.resetAt, observedAt: $0.observedAt)
+            },
+            streak: burn.map { AgentBurnStreak(current: $0.streak.current, todayHit: $0.streak.todayHit) },
+            today: burn.map {
+                AgentBurnToday(valueUSD: $0.today.valueUSD,
+                               goal: $0.today.goal.map { AgentBurnGoal(unit: $0.unit.rawValue, target: $0.target) },
+                               progress: $0.today.progress)
+            }
         )
     }
 

@@ -13,10 +13,10 @@ struct BurnStrip: View {
     let onOpen: () -> Void
     let onCelebrationFinished: (UUID) -> Void
 
-    var excludedProviders: Set<ProviderID> = []
+    @EnvironmentObject private var viewModel: DashboardViewModel
 
     private var routingExpiring: [ExpiringHeadroom] {
-        snapshot.expiring.filter { !excludedProviders.contains($0.providerID) }
+        snapshot.expiring.filter { !viewModel.routingExcludedProviders.contains($0.providerID) }
     }
 
     @Environment(\.dashboardVisible) private var visible
@@ -181,12 +181,14 @@ struct BurnStrip: View {
 
 #Preview("Burn strip · sample") {
     BurnStrip(snapshot: .sample(now: Date()), celebration: nil, onOpen: {}, onCelebrationFinished: { _ in })
+        .environmentObject(DashboardViewModel())
         .frame(width: 300)
         .background(PadzyTheme.menuPanel)
 }
 
 #Preview("Burn strip · empty") {
     BurnStrip(snapshot: .empty(now: Date()), celebration: nil, onOpen: {}, onCelebrationFinished: { _ in })
+        .environmentObject(DashboardViewModel())
         .frame(width: 300)
         .background(PadzyTheme.menuPanel)
 }
