@@ -116,8 +116,7 @@ struct SettingsDrawer: View {
     private static let appVersion = AppVersion.display(in: Bundle.main.infoDictionary)
 
     var body: some View {
-        DrawerScaffold(
-            title: "Settings", onClose: onClose,
+        DrawerScaffold(title: "Settings", onClose: onClose,
             scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
         ) {
             AgentConnectSection()
@@ -137,6 +136,7 @@ struct SettingsDrawer: View {
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },
                 displayName: displayName
             )
+            MorningBriefingSection()
             BurnNudgesSection()
             appearanceSection
             LaunchAtLoginSection()

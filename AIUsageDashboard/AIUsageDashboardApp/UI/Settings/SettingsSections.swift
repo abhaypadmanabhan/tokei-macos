@@ -165,6 +165,39 @@ struct QuotaAlertsSection: View {
     }
 }
 
+/// Morning delivery has its own opt-out and local whole-hour preference.
+struct MorningBriefingSection: View {
+    @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
+    @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
+    @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.m) {
+            SectionHeading("Morning briefing")
+            Toggle("Morning briefing", isOn: $briefingEnabled)
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink2)
+                .toggleStyle(.padzy)
+                .disabled(!notificationsEnabled)
+            Picker("Hour", selection: $hour) {
+                ForEach(0..<24, id: \.self) { value in
+                    Text(String(format: "%02d:00", value)).tag(value)
+                }
+            }
+            .pickerStyle(.menu)
+            .font(.sans(size: 13))
+            .foregroundColor(PadzyTheme.ink2)
+            .disabled(!notificationsEnabled || !briefingEnabled)
+            Text(notificationsEnabled
+                ? "On the first refresh after this local hour, see which plan has capacity to use."
+                : "Alerts are off above, so the briefing is off too.")
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// The burn nudge switch (2026-11-14 contract `BurnNudgePolicy`): on unless turned off. The burn
 /// engine also needs the alerts master switch, so with that off this one is disabled and says why.
 struct BurnNudgesSection: View {

@@ -83,6 +83,48 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(after.count, 1)
     }
 
+    func testSelectedHourSuppressesAt959AndFiresAt1000() async {
+        defaults.set(10, forKey: "morningBriefingHour")
+        let center = MorningCenter()
+        let early = calendar.date(bySettingHour: 9, minute: 59, second: 0, of: now)!
+        let ten = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: now)!
+        await engine(center, time: early).evaluateThresholds(for: [snapshot(time: early)])
+        let before = await center.requests
+        XCTAssertTrue(before.isEmpty)
+        await engine(center, time: ten).evaluateThresholds(for: [snapshot(time: ten)])
+        let after = await center.requests
+        XCTAssertEqual(after.count, 1)
+        XCTAssertTrue(after.first?.identifier.hasPrefix("morning_") == true)
+    }
+
+    func testBriefingOffWithBurnOnSendsOnlyBurn() async {
+        defaults.set(false, forKey: "morningBriefingEnabled")
+        defaults.set(true, forKey: BurnNudgePolicy.enabledKey)
+        let center = MorningCenter()
+        let subject = engine(center)
+        await subject.evaluateThresholds(for: [snapshot(resetIn: 5 * 3600)])
+        await subject.evaluateBurn(burnSnapshot(time: now, resetIn: 5 * 3600), calendar: calendar)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.identifier.hasPrefix("burn_") == true)
+    }
+
+    func testBurnOffMigratesBriefingOffOnceAndCanBeOverridden() async {
+        defaults.set(false, forKey: BurnNudgePolicy.enabledKey)
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        XCTAssertEqual(defaults.object(forKey: "morningBriefingEnabled") as? Bool, false)
+        defaults.set(true, forKey: BurnNudgePolicy.enabledKey)
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let migrated = await center.requests
+        XCTAssertTrue(migrated.isEmpty)
+        defaults.set(false, forKey: BurnNudgePolicy.enabledKey)
+        defaults.set(true, forKey: "morningBriefingEnabled")
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let enabled = await center.requests
+        XCTAssertEqual(enabled.count, 1)
+    }
+
     func testDailyPersistenceAcrossRestartAndNextLocalDay() async {
         let center = MorningCenter()
         let first = engine(center)
@@ -107,6 +149,7 @@ final class MorningBriefingTests: XCTestCase {
             XCTAssertTrue(sent.isEmpty)
             XCTAssertEqual(asked, 0)
             defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: "morningBriefingEnabled")
         }
     }
 

@@ -2,6 +2,23 @@ import Foundation
 
 /// The morning planning horizon is wider than the reset-time burn nudge's horizon.
 public struct MorningBriefing: Sendable {
+    public static let enabledKey = "morningBriefingEnabled"
+    public static let hourKey = "morningBriefingHour"
+    public static let defaultHour = 8
+
+    /// Preserve the old burn opt-out once; subsequent changes are independent.
+    public static func migratePreferences(in defaults: UserDefaults) {
+        guard defaults.object(forKey: enabledKey) == nil else { return }
+        defaults.set(defaults.object(forKey: BurnNudgePolicy.enabledKey) as? Bool ?? true, forKey: enabledKey)
+    }
+
+    public static func hour(in defaults: UserDefaults) -> Int {
+        guard let hour = defaults.object(forKey: hourKey) as? Int, (0...23).contains(hour) else {
+            return defaultHour
+        }
+        return hour
+    }
+
     public let window: ExpiringHeadroom
     public let body: String
 

@@ -25,7 +25,6 @@ private func demoReadingTime() -> Date {
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-
     static var isActive: Bool {
         UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
     }
@@ -35,6 +34,8 @@ enum DemoFixture {
     /// the real preferences are neither read for these keys nor changed.
     static var defaults: [String: Any] {
         var values: [String: Any] = [
+            MorningBriefing.enabledKey: true,
+            MorningBriefing.hourKey: MorningBriefing.defaultHour,
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
@@ -52,7 +53,6 @@ enum DemoFixture {
     }
 
     private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor]
-
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
