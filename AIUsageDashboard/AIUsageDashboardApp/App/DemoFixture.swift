@@ -48,12 +48,11 @@ enum DemoFixture {
         for id in ProviderID.allCases {
             // Only the selected demo agents: unused agents would add empty rows.
             values["provider_hidden_\(id.rawValue)"] = !ProviderOrder.demo.contains(id)
-            if !planCostProviders.contains(id) { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
+            if values["maxxer.planCost.\(id.rawValue)"] == nil { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
         }
         return values
     }
 
-    private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor, .gemini]
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -268,10 +267,9 @@ enum DemoFixture {
         var hourly: [Date: Int] = [:]
         var byModel: [Date: [String: TokenUsage]] = [:]
         for offset in 0..<120 {
-            if id == .gemini && offset < 6 { continue }
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
             // History starts 90 days back for every agent but Gemini, added a month ago.
-            if offset >= (id == .gemini ? 34 : 96) { continue }
+            if offset >= (id == .gemini ? 34 : 96) || (id == .gemini && offset < 6) { continue }
             var total = dailyScale * dayWeight(offset, seed: seed)
             if offset == 0 { total *= dayFraction }
             var dayModels: [String: TokenUsage] = [:]
