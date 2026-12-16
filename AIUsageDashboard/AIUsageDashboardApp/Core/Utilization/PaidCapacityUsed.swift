@@ -5,7 +5,8 @@ import Foundation
 public enum PaidCapacityUsed {
     public static let lookback: TimeInterval = 7 * 86_400
 
-    public static func calculate(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date) -> AgentPaidCapacityUsed {
+    public static func calculate(snapshots: [ProviderSnapshot], samples: [QuotaSample],
+                                 now: Date) -> AgentPaidCapacityUsed {
         let since = now.addingTimeInterval(-lookback)
         let recent = samples.filter {
             $0.sampledAt >= since && $0.sampledAt <= now && $0.usedPercent.isFinite
@@ -38,14 +39,16 @@ public enum PaidCapacityUsed {
                     let periods = Dictionary(grouping: matching, by: \.resetAt)
                     let readings = periods.values.compactMap { period in
                         period.max { $0.sampledAt < $1.sampledAt }.map {
-                            AgentPaidCapacityReading(usedPercent: $0.usedPercent, sampledAt: $0.sampledAt, resetAt: $0.resetAt)
+                            AgentPaidCapacityReading(usedPercent: $0.usedPercent,
+                                                     sampledAt: $0.sampledAt, resetAt: $0.resetAt)
                         }
                     }.sorted { $0.sampledAt < $1.sampledAt }
                     let percent = mean(readings.map(\.usedPercent))
                     if let percent { percentages.append(percent) }
                     entries.append(AgentPaidCapacityWindow(provider: snapshot.providerID.rawValue, plan: plan,
                                                            window: window.type.rawValue,
-                                                           bucket: AgentSnapshot.publicQuotaText(bucket) ?? window.type.rawValue,
+                                                           bucket: AgentSnapshot.publicQuotaText(bucket)
+                                                            ?? window.type.rawValue,
                                                            usedPercent: percent, readings: readings))
                 }
                 if let percent = mean(percentages) { plans.append(percent) }

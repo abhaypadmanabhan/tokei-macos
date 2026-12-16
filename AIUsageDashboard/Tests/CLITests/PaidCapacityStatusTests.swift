@@ -60,11 +60,13 @@ final class PaidCapacityStatusTests: XCTestCase {
     }
 
     func testLegacySnapshotHasNullCapacityAndUnavailableExit() throws {
-        let snapshot = AgentSnapshot(generatedAt: Date(), providers: [], aggregateUtilizationPercent: nil, recommendation: nil)
+        let snapshot = AgentSnapshot(generatedAt: Date(), providers: [],
+                                     aggregateUtilizationPercent: nil, recommendation: nil)
         let output = try ReviewCLIProbe.run(["status", "--json"], snapshot: snapshot)
         XCTAssertEqual(output.status, 69)
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? [String: Any])
         XCTAssertTrue((object["paid_capacity_used"] as? [String: Any])?["used_percent"] is NSNull)
-        XCTAssertTrue(try ReviewCLIProbe.run(["status"], snapshot: snapshot).text.contains("Paid plans used this week: unknown"))
+        let text = try ReviewCLIProbe.run(["status"], snapshot: snapshot).text
+        XCTAssertTrue(text.contains("Paid plans used this week: unknown"))
     }
 }

@@ -6,7 +6,8 @@ final class PaidCapacityUsedTests: XCTestCase {
 
     func testSnapshotNamesUnknownPlanWithoutInventingZero() throws {
         let snapshot = AgentSnapshotWriter.buildSnapshot(from: [plan(.codex)], generatedAt: now)
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: AgentSnapshot.makeEncoder().encode(snapshot)) as? [String: Any])
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: AgentSnapshot.makeEncoder().encode(snapshot)) as? [String: Any])
         let metric = try XCTUnwrap(json["paid_capacity_used"] as? [String: Any])
         XCTAssertTrue(metric["used_percent"] is NSNull)
         let windows = try XCTUnwrap(metric["windows"] as? [[String: Any]])
@@ -57,9 +58,12 @@ final class PaidCapacityUsedTests: XCTestCase {
         let weekly = QuotaWindow(providerID: .codex, type: .weekly, confidence: .providerReported, source: "test")
         let daily = QuotaWindow(providerID: .codex, type: .daily, confidence: .providerReported, source: "test")
         let accounts = [
-            ProviderAccountUsage(id: "a", accountID: "codex:a", label: "A", quotaWindows: [weekly, daily], todayUsage: .unavailable),
-            ProviderAccountUsage(id: "b", accountID: "codex:b", label: "B", quotaWindows: [weekly], todayUsage: .unavailable),
-            ProviderAccountUsage(id: "unknown", label: "Unknown", quotaWindows: [weekly], todayUsage: .unavailable)
+            ProviderAccountUsage(id: "a", accountID: "codex:a", label: "A",
+                                 quotaWindows: [weekly, daily], todayUsage: .unavailable),
+            ProviderAccountUsage(id: "b", accountID: "codex:b", label: "B",
+                                 quotaWindows: [weekly], todayUsage: .unavailable),
+            ProviderAccountUsage(id: "unknown", label: "Unknown",
+                                 quotaWindows: [weekly], todayUsage: .unavailable)
         ]
         let snapshot = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)

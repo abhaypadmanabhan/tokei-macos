@@ -20,6 +20,7 @@ final class StatusFormattingTests: XCTestCase {
     Tokei — agent usage snapshot (schema v1)
     Generated: 2023-11-14T22:13:20Z  (1m ago)
     Aggregate utilization: n/a (no provider reported quota)
+    Paid plans used this week: unknown
 
     (no providers reported)
 
