@@ -227,7 +227,15 @@ public struct AgentBurnWindow: Codable, Sendable, Equatable {
     public func advice(asOf now: Date) -> String {
         let seconds = max(0, resetAt.timeIntervalSince(now))
         let remaining: String
-        if seconds < 60 { remaining = "less than 1 min" } else if seconds < 3_600 { remaining = "\(Int(seconds / 60)) min" } else if seconds < 86_400 { remaining = "\(Int(seconds / 3_600)) h" } else { remaining = "\(Int(seconds / 86_400)) d" }
+        if seconds < 60 {
+            remaining = "less than 1 min"
+        } else if seconds < 3_600 {
+            remaining = "\(Int(seconds / 60)) min"
+        } else if seconds < 86_400 {
+            remaining = "\(Int(seconds / 3_600)) h"
+        } else {
+            remaining = "\(Int(seconds / 86_400)) d"
+        }
         return "\(providerName) \(windowName) has \(Int(unusedPercent.rounded()))% left and resets in \(remaining): "
             + "run optional or batch work there first"
     }
