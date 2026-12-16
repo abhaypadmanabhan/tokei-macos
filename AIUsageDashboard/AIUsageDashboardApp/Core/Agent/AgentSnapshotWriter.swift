@@ -41,15 +41,15 @@ public actor AgentSnapshotWriter {
     /// atomically. Returns whether the write succeeded; a failure is logged, never
     /// thrown, so it can't take down a refresh cycle.
     @discardableResult
-    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(), burn: BurnSnapshot? = nil) -> Bool {
-        persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn))
+    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(), burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample] = []) -> Bool {
+        persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn, quotaSamples: quotaSamples))
     }
 
     // MARK: - Pure mapping (internal stores → public schema)
 
     /// Map `[ProviderSnapshot]` to the public `AgentSnapshot`. Pure — no I/O, no clock
     /// beyond the injected `generatedAt` — so schema encoding is directly testable.
-    public static func buildSnapshot(from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil) -> AgentSnapshot {
+    public static func buildSnapshot(from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample] = []) -> AgentSnapshot {
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in
                 guard let accounts = snapshot.accounts,
@@ -103,7 +103,8 @@ public actor AgentSnapshotWriter {
                                    progress: $0.today.progress)
                 }
             ),
-            route: agentRoute(from: snapshots, now: generatedAt)
+            route: agentRoute(from: snapshots, now: generatedAt),
+            paidCapacityUsed: PaidCapacityUsed.calculate(snapshots: snapshots, samples: quotaSamples, now: generatedAt)
         )
     }
 

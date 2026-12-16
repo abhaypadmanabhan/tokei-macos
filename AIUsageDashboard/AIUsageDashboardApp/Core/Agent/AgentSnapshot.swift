@@ -117,6 +117,12 @@ public struct AgentSnapshot: Codable, Sendable, Equatable {
     public let burn: AgentBurn?
     /// Additive v1 ranked flat-rate plans. Absent in snapshots from older apps.
     public let route: AgentRoute?
+    public var paidCapacityUsed: AgentPaidCapacityUsed?
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, generatedAt, providers, aggregateUtilizationPercent, recommendation, burn, route, stale, ageSeconds
+        case paidCapacityUsed = "paid_capacity_used"
+    }
 
     /// Reader-computed, **omitted on disk** (the writer never sets them). The `tokei`
     /// helper populates these when emitting a response so agents never treat old data
@@ -139,7 +145,8 @@ public struct AgentSnapshot: Codable, Sendable, Equatable {
         stale: Bool? = nil,
         ageSeconds: Int? = nil,
         burn: AgentBurn? = nil,
-        route: AgentRoute? = nil
+        route: AgentRoute? = nil,
+        paidCapacityUsed: AgentPaidCapacityUsed? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.generatedAt = generatedAt
@@ -150,6 +157,7 @@ public struct AgentSnapshot: Codable, Sendable, Equatable {
         self.ageSeconds = ageSeconds
         self.burn = burn
         self.route = route
+        self.paidCapacityUsed = paidCapacityUsed
     }
 }
 
@@ -505,7 +513,8 @@ public extension AgentSnapshot {
             stale: stale,
             ageSeconds: ageSeconds,
             burn: burn,
-            route: route
+            route: route,
+            paidCapacityUsed: paidCapacityUsed
         )
     }
 }
@@ -648,5 +657,72 @@ extension AgentSnapshot {
               value.range(of: credential, options: .regularExpression) == nil,
               value.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
         return value
+    }
+}
+
+/// Seven-day observed paid-plan utilization. Unknown percentages encode as null.
+public struct AgentPaidCapacityUsed: Codable, Sendable, Equatable {
+    public let since: Date
+    public let through: Date
+    public let usedPercent: Double?
+    public let windows: [AgentPaidCapacityWindow]
+    public let excluded: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case since, through, windows, excluded
+        case usedPercent = "used_percent"
+    }
+
+    public init(since: Date, through: Date, usedPercent: Double?, windows: [AgentPaidCapacityWindow], excluded: [String]) {
+        self.since = since
+        self.through = through
+        self.usedPercent = usedPercent
+        self.windows = windows
+        self.excluded = excluded
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(since, forKey: .since)
+        try container.encode(through, forKey: .through)
+        try container.encode(usedPercent, forKey: .usedPercent)
+        try container.encode(windows, forKey: .windows)
+        try container.encode(excluded, forKey: .excluded)
+    }
+}
+
+public struct AgentPaidCapacityWindow: Codable, Sendable, Equatable {
+    public let provider: String
+    public let plan: String
+    public let window: String
+    public let bucket: String
+    public let usedPercent: Double?
+    public let readings: [AgentPaidCapacityReading]
+
+    enum CodingKeys: String, CodingKey {
+        case provider, plan, window, bucket, readings
+        case usedPercent = "used_percent"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(provider, forKey: .provider)
+        try container.encode(plan, forKey: .plan)
+        try container.encode(window, forKey: .window)
+        try container.encode(bucket, forKey: .bucket)
+        try container.encode(usedPercent, forKey: .usedPercent)
+        try container.encode(readings, forKey: .readings)
+    }
+}
+
+public struct AgentPaidCapacityReading: Codable, Sendable, Equatable {
+    public let usedPercent: Double
+    public let sampledAt: Date
+    public let resetAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case usedPercent = "used_percent"
+        case sampledAt = "sampled_at"
+        case resetAt = "reset_at"
     }
 }

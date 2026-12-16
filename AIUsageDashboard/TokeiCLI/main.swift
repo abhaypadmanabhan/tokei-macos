@@ -23,7 +23,7 @@ func printUsage(to handle: FileHandle = .standardOutput) {
     tokei \(TokeiCLI.version) — agent-facing quota snapshot for Tokei
 
     USAGE:
-      tokei status [--json]   Print the current usage snapshot (table, or raw JSON)
+      tokei status [--json]   Print usage and seven-day paid capacity (unknown: exit 69)
       tokei limits --json     Print the versioned quota limits export
       tokei guard [--provider P] [--min-headroom N]  Exit 0 when fresh headroom meets N (default 15)
       tokei route [--json] [--for <agent>]  Rank flat-rate plans for the next task

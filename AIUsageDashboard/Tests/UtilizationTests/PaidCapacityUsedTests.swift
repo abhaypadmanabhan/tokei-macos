@@ -15,6 +15,74 @@ final class PaidCapacityUsedTests: XCTestCase {
         XCTAssertTrue(windows.first?["used_percent"] is NSNull)
     }
 
+    func testEqualPlanWeightAndLatestReadingPerPeriod() throws {
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex), plan(.claudeCode)], samples: [
+            reading(.codex, 5, age: 500), reading(.codex, 30, age: 100),
+            reading(.claudeCode, 90, age: 100)
+        ], now: now)
+        XCTAssertEqual(try XCTUnwrap(metric.usedPercent), 60, accuracy: 0.001)
+        XCTAssertEqual(metric.windows.map { $0.readings.count }, [1, 1])
+    }
+
+    func testResetMidweekCountsBothPeriodsWithoutGivingPlanExtraWeight() throws {
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex), plan(.claudeCode)], samples: [
+            reading(.codex, 10, age: 200_000, resetIn: -86_400),
+            reading(.codex, 30, age: 100_000, resetIn: -86_400),
+            reading(.codex, 90, age: 100), reading(.claudeCode, 30, age: 100)
+        ], now: now)
+        XCTAssertEqual(try XCTUnwrap(metric.usedPercent), 45, accuracy: 0.001)
+        let codex = try XCTUnwrap(metric.windows.first { $0.provider == "codex" })
+        XCTAssertEqual(codex.readings.map(\.usedPercent), [30, 90])
+    }
+
+    func testOldFutureAndAfterResetReadingsAreIgnored() {
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex)], samples: [
+            reading(.codex, 10, age: 604_801), reading(.codex, 90, age: -1),
+            reading(.codex, 20, age: 100, resetIn: -200)
+        ], now: now)
+        XCTAssertNil(metric.usedPercent)
+        XCTAssertNil(metric.windows.first?.usedPercent)
+    }
+
+    func testQuotaLessProviderIsNamedAndExcluded() {
+        let tokensOnly = ProviderSnapshot(providerID: .cline, displayName: "Cline", authStatus: .authenticated,
+                                          todayUsage: .unavailable, weekUsage: .unavailable)
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex), tokensOnly],
+                                                samples: [reading(.codex, 30, age: 100)], now: now)
+        XCTAssertEqual(metric.usedPercent, 30)
+        XCTAssertEqual(metric.excluded, ["cline:1"])
+    }
+
+    func testWindowsDoNotGiveAPlanMoreWeightAndAccountsDoNotShareHistory() throws {
+        let weekly = QuotaWindow(providerID: .codex, type: .weekly, confidence: .providerReported, source: "test")
+        let daily = QuotaWindow(providerID: .codex, type: .daily, confidence: .providerReported, source: "test")
+        let accounts = [
+            ProviderAccountUsage(id: "a", accountID: "codex:a", label: "A", quotaWindows: [weekly, daily], todayUsage: .unavailable),
+            ProviderAccountUsage(id: "b", accountID: "codex:b", label: "B", quotaWindows: [weekly], todayUsage: .unavailable),
+            ProviderAccountUsage(id: "unknown", label: "Unknown", quotaWindows: [weekly], todayUsage: .unavailable)
+        ]
+        let snapshot = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                        todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
+        func sample(_ account: String?, _ type: QuotaWindowType, _ used: Double) -> QuotaSample {
+            QuotaSample(providerID: .codex, accountID: account, windowType: type, bucketKey: "codex_\(type.rawValue)",
+                        usedPercent: used, used: used, limit: 100, resetAt: now.addingTimeInterval(100), sampledAt: now)
+        }
+        let metric = PaidCapacityUsed.calculate(snapshots: [snapshot], samples: [
+            sample("codex:a", .weekly, 20), sample("codex:a", .daily, 40), sample("codex:b", .weekly, 90),
+            sample(nil, .weekly, 100), sample("codex:removed", .weekly, 100)
+        ], now: now)
+        XCTAssertEqual(metric.usedPercent, 60)
+        XCTAssertEqual(metric.windows.count, 4)
+        XCTAssertNil(metric.windows.last?.usedPercent)
+    }
+
+    private func reading(_ provider: ProviderID, _ used: Double, age: TimeInterval,
+                         resetIn: TimeInterval = 86_400) -> QuotaSample {
+        QuotaSample(providerID: provider, windowType: .weekly,
+                    bucketKey: "\(provider.rawValue)_weekly", usedPercent: used, used: used, limit: 100,
+                    resetAt: now.addingTimeInterval(resetIn), sampledAt: now.addingTimeInterval(-age))
+    }
+
     private func plan(_ provider: ProviderID) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: provider.rawValue, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,
