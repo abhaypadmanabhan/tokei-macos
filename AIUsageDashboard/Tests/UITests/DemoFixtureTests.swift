@@ -89,13 +89,35 @@ final class DemoFixtureTests: XCTestCase {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])
         for snapshot in snapshots {
-            XCTAssertGreaterThan(snapshot.todayUsage.totalTokens ?? 0, 0, "\(snapshot.providerID) today")
-            XCTAssertGreaterThanOrEqual(snapshot.dailyTotals?.count ?? 0, 30, "\(snapshot.providerID) trend")
+            if snapshot.providerID == .gemini {
+                XCTAssertNil(snapshot.todayUsage.totalTokens, "Idle paid plan has no usage today")
+            } else {
+                XCTAssertGreaterThan(snapshot.todayUsage.totalTokens ?? 0, 0, "\(snapshot.providerID) today")
+            }
+            XCTAssertGreaterThanOrEqual(snapshot.dailyTotals?.count ?? 0,
+                                        snapshot.providerID == .gemini ? 28 : 30, "\(snapshot.providerID) trend")
             XCTAssertFalse(snapshot.hourlyTotals?.isEmpty ?? true, "\(snapshot.providerID) heatmap")
             XCTAssertFalse(snapshot.dailyModelUsage?.isEmpty ?? true, "\(snapshot.providerID) value by model")
         }
         XCTAssertEqual(Set(UtilizationEngine.utilizations(from: snapshots).map(\.providerID)),
                        [.claudeCode, .codex, .cursor, .gemini])
+    }
+
+    @MainActor
+    func testDemoHasOnePaidPlanIdleForSixDays() throws {
+        let suite = "DemoIdlePlan-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer {
+            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        DemoFixture.installDefaults(into: defaults)
+        let now = self.now
+        let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
+        model.snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(model.overviewIdlePaidPlans.map(\.text),
+                       ["Gemini: paid $20/month, not used in 6 days"])
     }
 
     /// The captures show a full route: a recommendation with its reason, a runner-up, and a

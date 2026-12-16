@@ -39,6 +39,7 @@ enum DemoFixture {
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
+            "maxxer.planCost.gemini": 20.0,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
             "grokNetworkUsageEnabled": true,
@@ -47,12 +48,11 @@ enum DemoFixture {
         for id in ProviderID.allCases {
             // Only the selected demo agents: unused agents would add empty rows.
             values["provider_hidden_\(id.rawValue)"] = !ProviderOrder.demo.contains(id)
-            if !planCostProviders.contains(id) { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
+            if values["maxxer.planCost.\(id.rawValue)"] == nil { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
         }
         return values
     }
 
-    private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor]
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -135,7 +135,7 @@ enum DemoFixture {
 
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
-    /// Gemini's day is a little ahead; Cursor's month is nearly spent, so it is the one to avoid.
+    /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
@@ -269,7 +269,7 @@ enum DemoFixture {
         for offset in 0..<120 {
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
             // History starts 90 days back for every agent but Gemini, added a month ago.
-            if offset >= (id == .gemini ? 34 : 96) { continue }
+            if offset >= (id == .gemini ? 34 : 96) || (id == .gemini && offset < 6) { continue }
             var total = dailyScale * dayWeight(offset, seed: seed)
             if offset == 0 { total *= dayFraction }
             var dayModels: [String: TokenUsage] = [:]
