@@ -144,7 +144,8 @@ public actor NotificationEngine {
         burnState.advance(to: now, calendar: calendar)
         guard calendar.component(.hour, from: now) >= 8,
               burnState.morningDay != calendar.startOfDay(for: now),
-              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar),
+              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
+                                                  planCosts: MaxxerPlanCostStore(defaults: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing

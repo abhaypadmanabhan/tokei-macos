@@ -5,7 +5,10 @@ public struct MorningBriefing: Sendable {
     public let window: ExpiringHeadroom
     public let body: String
 
-    public static func make(snapshots: [ProviderSnapshot], now: Date, calendar: Calendar = .current) -> Self? {
+    public static func make(
+        snapshots: [ProviderSnapshot], now: Date, calendar: Calendar = .current,
+        planCosts: MaxxerPlanCostStore? = nil
+    ) -> Self? {
         let policy = ExpiringHeadroomFinder.Policy(minimumUnusedPercent: 40, maximumReadingAge: 30 * 60,
                                                    resetHorizon: 7 * 86_400)
         let windows = ExpiringHeadroomFinder.find(in: snapshots, now: now, policy: policy).filter {
@@ -32,8 +35,18 @@ public struct MorningBriefing: Sendable {
         formatter.dateFormat = "EEE HH:mm"
         let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
         let account = window.accountLabel.map { " (\($0))" } ?? ""
+        var value = ""
+        if window.windowType == .weekly,
+           let monthly = planCosts?.monthlyUSD(for: window.providerID.rawValue) {
+            let weekly = monthly * (7.0 / 30)
+            let unused = (weekly * (window.unusedPercent / 100)).rounded()
+            if unused >= 1 {
+                value = " (about $\(String(format: "%.0f", unused)) of " +
+                    "$\(String(format: "%.0f", weekly.rounded())) this week)"
+            }
+        }
         return Self(window: window, body: "\(window.providerName)\(account) \(label): " +
-                    "\(Int(window.unusedPercent.rounded()))% unused, " +
+                    "\(Int(window.unusedPercent.rounded()))% unused\(value), " +
                     "resets \(formatter.string(from: window.resetAt)). \(advice)")
     }
 }

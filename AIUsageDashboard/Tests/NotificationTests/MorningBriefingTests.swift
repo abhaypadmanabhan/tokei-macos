@@ -58,6 +58,14 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 62% unused (about $14 of $23 this week), resets ") == true)
     }
 
+    func testTwentyDollarMonthlyPlanShowsThreeOfFiveDollarsThisWeek() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(20, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let sent = await center.requests
+        XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 64% unused (about $3 of $5 this week), resets ") == true)
+    }
+
     func testCostForAnotherProviderDoesNotChangeText() async {
         let input = [snapshot()]
         let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
