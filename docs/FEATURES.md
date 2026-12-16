@@ -99,9 +99,17 @@ reading younger than 30 minutes) and gives the shared RoutePlan suggestion. Exis
 notification switches apply. The day persists across restart, and reset-time nudges
 for that window are suppressed for the same local day.
 
+Clicking a `morning_` briefing or `burn_` nudge opens Dashboard on Overview, closes
+its drawers, and scrolls to the routing suggestion. Unknown identifiers do not navigate.
+Banners also appear while Tokei is frontmost; quiet briefings remain silent.
+`NotificationResponseTests` covers the destination mapping; the real banner click is
+pending Verifier: launch the demo on Burn or close Dashboard, deliver the morning
+briefing, click its banner, and record Overview with the routing suggestion in view.
+
 Proof: launch a Debug build with `-TokeiProofFixture demo -TokeiProofMorning YES`.
 The demo-only switch delivers the same text as a banner when permission already exists;
 otherwise it prints `FACTORY-BLOCKER notification-permission morning-briefing` and the
 fictional text without requesting permission. Use `MorningBriefingTests` as fallback proof.
 Implementation: `Core/Notifications/MorningBriefing.swift`, `NotificationEngine.swift`,
-`BurnNudges.swift`, and `App/DemoFixture.swift`.
+`BurnNudges.swift`, `NotificationDestination.swift`, `App/AIUsageDashboardApp.swift`,
+`App/DashboardNavigator.swift`, `App/DemoMorningProof.swift`, and `UI/Overview/OverviewView.swift`.
