@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AIUsageDashboardCore
 
@@ -23,9 +24,16 @@ struct RouteNextView: View {
                     .foregroundColor(PadzyTheme.ink3)
                     .accessibilityAddTraits(.isHeader)
             }
-            summary
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(suggestion.spoken)
+            HStack(alignment: .top, spacing: PadzySpace.s) {
+                summary
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(suggestion.spoken)
+                if compact, let command = suggestion.copyCommand {
+                    Spacer(minLength: 0)
+                    RouteCommandButton(command: command, providerName: suggestion.title)
+                        .id(command)
+                }
+            }
             if !suggestion.others.isEmpty {
                 disclosure
                 if expanded {
@@ -109,6 +117,38 @@ struct RouteNextView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(line.name), \(line.status.replacingOccurrences(of: " · ", with: ", "))")
+    }
+}
+
+/// Owns transient feedback so changing the recommendation cannot carry “Copied” to another agent.
+private struct RouteCommandButton: View {
+    let command: String
+    let providerName: String
+    @State private var copiedAt: Date?
+
+    var body: some View {
+        Button(copiedAt == nil ? "Copy command" : "Copied") {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            if pasteboard.setString(command, forType: .string) {
+                copiedAt = Date()
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("Copy command for \(providerName)")
+        .accessibilityValue(copiedAt == nil ? "" : "Copied")
+        .task(id: copiedAt) {
+            guard copiedAt != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                return
+            }
+            copiedAt = nil
+        }
+        .onDisappear { copiedAt = nil }
     }
 }
 
