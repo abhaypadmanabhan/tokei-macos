@@ -49,6 +49,37 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(sent.first?.sound, false)
     }
 
+    func testWeeklyCostUsesProratedShareAndRoundsToWholeDollars() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(used: 38)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 62% unused (about $14 of $23 this week), resets ") == true)
+    }
+
+    func testCostForAnotherProviderDoesNotChangeText() async {
+        let input = [snapshot()]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "claude_code")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
+    }
+
+    func testFiveHourAndSubDollarWeeklyCostsLeaveTextUnchanged() async {
+        for (type, cost) in [(QuotaWindowType.fiveHour, 100.0), (.weekly, 1.0), (.weekly, 3.0)] {
+            let input = [snapshot(type: type)]
+            let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+            MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(cost, for: "codex")
+            let center = MorningCenter()
+            await engine(center).evaluateThresholds(for: input)
+            let sent = await center.requests
+            XCTAssertEqual(sent.first?.body, expected)
+        }
+    }
+
     func testInvalidWindowsNeverAuthorizeOrNotify() async {
         let invalid = [
             snapshot(type: .credits), snapshot(type: .perModel), snapshot(type: .lifetime),
