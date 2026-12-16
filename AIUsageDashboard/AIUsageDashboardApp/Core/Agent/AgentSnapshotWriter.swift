@@ -84,6 +84,15 @@ public actor AgentSnapshotWriter {
             providers: providers,
             now: generatedAt
         )
+        let route = RoutePlan.make(snapshots: snapshots, now: generatedAt).agentRoute
+        let goingToWaste = MorningBriefing.candidates(snapshots: snapshots, now: generatedAt).compactMap { window -> AgentWasteWindow? in
+            guard let observedAt = window.observedAt else { return nil }
+            return AgentWasteWindow(provider: window.providerID.rawValue,
+                                    accountLabel: AgentSnapshot.publicQuotaText(window.accountLabel),
+                                    windowType: window.windowType.rawValue,
+                                    windowLabel: AgentSnapshot.publicQuotaText(window.windowLabel),
+                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt, observedAt: observedAt)
+        }
         return AgentSnapshot(
             generatedAt: generatedAt,
             providers: providers,
@@ -103,7 +112,7 @@ public actor AgentSnapshotWriter {
                                    progress: $0.today.progress)
                 }
             ),
-            route: RoutePlan.make(snapshots: snapshots, now: generatedAt).agentRoute
+            route: AgentRoute(generatedAt: route.generatedAt, rows: route.rows, unknown: route.unknown, goingToWaste: goingToWaste)
         )
     }
 

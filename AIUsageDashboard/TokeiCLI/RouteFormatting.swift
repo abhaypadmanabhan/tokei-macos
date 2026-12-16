@@ -11,11 +11,13 @@ struct RouteOutput: Encodable {
     let rows: [AgentRouteRow]
     let unknown: [AgentRouteUnknown]
     let advice: String
+    var goingToWaste: [AgentWasteWindow] = []
     // Keep the render clock out of the machine-readable contract.
     var evaluatedAt: Date? = nil
 
     private enum CodingKeys: String, CodingKey {
         case generatedAt, stale, status, rows, unknown, advice
+        case goingToWaste = "going_to_waste"
     }
 
     var exitCode: Int32 { status == "ready" ? 0 : status == "exhausted" ? 1 : 69 }
@@ -75,8 +77,20 @@ enum RouteFormatting {
                     : "No fresh plan recommendation is available. Refresh Tokei before routing work."
             }
         }
+        let goingToWaste = stale ? [] : (route?.goingToWaste ?? []).compactMap { window -> AgentWasteWindow? in
+            let age = now.timeIntervalSince(window.observedAt)
+            let untilReset = window.resetAt.timeIntervalSince(now)
+            guard SnapshotReader.providerIDs.contains(window.provider), provider == nil || window.provider == provider,
+                  ["session", "fiveHour", "daily", "weekly", "monthly"].contains(window.windowType),
+                  window.unusedPercent.isFinite, (40...100).contains(window.unusedPercent),
+                  age >= 0, age < 1_800, untilReset > 0, untilReset <= 7 * 86_400 else { return nil }
+            return AgentWasteWindow(provider: window.provider, accountLabel: plainAccount(window.accountLabel),
+                                    windowType: window.windowType,
+                                    windowLabel: window.windowLabel.flatMap { AgentBurnWindow.isPlainLabel($0) ? $0 : nil },
+                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt, observedAt: window.observedAt)
+        }
         return RouteOutput(generatedAt: route?.generatedAt ?? snapshot.generatedAt, stale: stale,
-                           status: status, rows: rows, unknown: unknown, advice: advice, evaluatedAt: now)
+                           status: status, rows: rows, unknown: unknown, advice: advice, goingToWaste: goingToWaste, evaluatedAt: now)
     }
 
     static func render(_ output: RouteOutput) -> String {
@@ -103,6 +117,14 @@ enum RouteFormatting {
             lines.append("\(providerName(row.provider))\(account): unknown")
         }
         if output.rows.count > 8 || output.unknown.count > 4 { lines.append("Use --json for every plan.") }
+        if !output.goingToWaste.isEmpty, let now = output.evaluatedAt {
+            let windows = output.goingToWaste.map { window in
+                let account = window.accountLabel.map { " (\($0))" } ?? ""
+                let label = window.windowLabel ?? (window.windowType == "fiveHour" ? "5-hour" : window.windowType)
+                return "\(providerName(window.provider))\(account) \(label): \(Int(window.unusedPercent.rounded()))% unused, resets in \(countdown(window.resetAt.timeIntervalSince(now)))"
+            }
+            lines.append("Going to waste: " + windows.joined(separator: "; "))
+        }
         return lines.joined(separator: "\n")
     }
 
