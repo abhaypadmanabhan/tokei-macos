@@ -75,8 +75,10 @@ extension PopoverHeaderTests {
                 let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 let request = VNRecognizeTextRequest()
-                // Hosted macOS VMs have no Neural Engine. Keep OCR on the CPU
-                // while exercising the same rendered text and live host transitions.
+                // Pin the OCR algorithm as well as its device: the OS default model
+                // still loads an ANE backend in hosted VMs despite usesCPUOnly.
+                // Revision 2 retains accurate English OCR for these fixture labels.
+                request.revision = VNRecognizeTextRequestRevision2
                 request.usesCPUOnly = true
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["en-US"]
