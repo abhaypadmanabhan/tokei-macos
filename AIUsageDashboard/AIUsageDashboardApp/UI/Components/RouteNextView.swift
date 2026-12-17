@@ -127,11 +127,18 @@ private struct RouteCommandButton: View {
     @State private var copiedAt: Date?
 
     var body: some View {
-        Button(copiedAt == nil ? "Copy command" : "Copied") {
+        Button {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             if pasteboard.setString(command, forType: .string) {
                 copiedAt = Date()
+            }
+        }
+        label: {
+            // Keep the reason beside the button at the same width during feedback.
+            ZStack {
+                Text("Copy command").opacity(copiedAt == nil ? 1 : 0)
+                Text("Copied").opacity(copiedAt == nil ? 0 : 1)
             }
         }
         .buttonStyle(.bordered)
