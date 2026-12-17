@@ -254,7 +254,6 @@ enum ProofRoute {
         }
     }
 
-
 }
 
 extension ProofRoute {
