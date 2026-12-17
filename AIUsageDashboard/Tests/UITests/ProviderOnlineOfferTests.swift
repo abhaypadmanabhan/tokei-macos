@@ -47,7 +47,8 @@ extension PopoverHeaderTests {
             // A fresh Codex install retains the connector's default-on behavior.
             let codexKey = ProviderMetadata.liveQuotaEnabledKey(for: .codex)!
             precondition(defaults.object(forKey: codexKey) == nil)
-            try expect("Online sync is on. No reading yet.", in: makeHost(.codex, defaults: defaults), matchingPixels: onPixels)
+            try expect("Online sync is on. No reading yet.",
+                       in: makeHost(.codex, defaults: defaults), matchingPixels: onPixels)
             try expect("Enable online sync", in: makeHost(.gemini, defaults: defaults),
                        matching: makeHost(.grok, defaults: defaults))
             print("PASS off -> on -> off; unset Codex; no live switch")
@@ -83,7 +84,9 @@ extension PopoverHeaderTests {
             try expect(expected, in: host, matchingPixels: pixels(reference))
         }
 
-        @MainActor private static func expect(_ expected: String, in host: NSView, matchingPixels reference: Data) throws {
+        @MainActor private static func expect(
+            _ expected: String, in host: NSView, matchingPixels reference: Data
+        ) throws {
             let deadline = Date().addingTimeInterval(3)
             repeat {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
