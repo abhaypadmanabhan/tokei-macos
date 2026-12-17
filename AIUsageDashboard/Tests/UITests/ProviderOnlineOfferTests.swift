@@ -17,7 +17,6 @@ extension PopoverHeaderTests {
     }
 
     private static let onlineOfferProbe = #"""
-    import Vision
 
     @main private enum Probe {
         @MainActor static func main() throws {
@@ -66,25 +65,22 @@ extension PopoverHeaderTests {
             return host
         }
 
+        // Read the live SwiftUI host's accessibility tree in process. This needs no
+        // Accessibility grant or Vision model and still observes the displayed controls.
+        @MainActor private static func accessibilityText(_ object: Any) -> [String] {
+            guard let element = object as? NSAccessibilityProtocol else { return [] }
+            let own = [element.accessibilityLabel(), element.accessibilityValue() as? String]
+                .compactMap { $0 }
+            return own + (element.accessibilityChildren() ?? []).flatMap { accessibilityText($0) }
+        }
+
         @MainActor private static func expect(_ expected: String, in host: NSView) throws {
             let deadline = Date().addingTimeInterval(3)
             var rendered = ""
             repeat {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
                 host.layoutSubtreeIfNeeded()
-                let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-                host.cacheDisplay(in: host.bounds, to: bitmap)
-                let request = VNRecognizeTextRequest()
-                // Pin the OCR algorithm as well as its device: the OS default model
-                // still loads an ANE backend in hosted VMs despite usesCPUOnly.
-                // Revision 2 retains accurate English OCR for these fixture labels.
-                request.revision = VNRecognizeTextRequestRevision2
-                request.usesCPUOnly = true
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: bitmap.cgImage!, options: [:]).perform([request])
-                rendered = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: " ")
+                rendered = accessibilityText(host).joined(separator: " ")
                 if rendered.contains(expected) {
                     print("RENDER \(rendered)")
                     return
