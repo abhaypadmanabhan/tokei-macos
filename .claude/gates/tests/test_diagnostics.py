@@ -15,6 +15,7 @@ class DiagnosticsTests(unittest.TestCase):
             binaries = root / 'bin'
             binaries.mkdir()
             commands = {
+                'mktemp': '/usr/bin/mktemp -d "$FIXTURE_ROOT/result.XXXXXX"',
                 'git': 'echo "$FIXTURE_ROOT"',
                 'xcodegen': 'exit 0',
                 'xcodebuild': "echo 'Expected rendered online sync, got empty'; i=0; while [ $i -lt 100 ]; do echo noise; i=$((i+1)); done; exit 65",
