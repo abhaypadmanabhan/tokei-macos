@@ -42,7 +42,7 @@ public struct MorningBriefing: Sendable {
 
     public static func make(
         snapshots: [ProviderSnapshot], now: Date, calendar: Calendar = .current,
-        excludedProviders: Set<ProviderID> = []
+        planCosts: MaxxerPlanCostStore? = nil, excludedProviders: Set<ProviderID> = []
     ) -> Self? {
         guard let window = candidates(snapshots: snapshots, now: now,
                                       excludedProviders: excludedProviders).first else { return nil }
@@ -60,8 +60,18 @@ public struct MorningBriefing: Sendable {
         formatter.dateFormat = "EEE HH:mm"
         let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
         let account = window.accountLabel.map { " (\($0))" } ?? ""
+        var value = ""
+        if window.windowType == .weekly,
+           let monthly = planCosts?.monthlyUSD(for: window.providerID.rawValue) {
+            let weekly = monthly * (7.0 / 30)
+            let unused = (weekly * (window.unusedPercent / 100)).rounded()
+            if unused >= 1 {
+                value = " (about $\(String(format: "%.0f", unused)) of " +
+                    "$\(String(format: "%.0f", weekly.rounded())) this week)"
+            }
+        }
         return Self(window: window, body: "\(window.providerName)\(account) \(label): " +
-                    "\(Int(window.unusedPercent.rounded()))% unused, " +
+                    "\(Int(window.unusedPercent.rounded()))% unused\(value), " +
                     "resets \(formatter.string(from: window.resetAt)). \(advice)")
     }
 }

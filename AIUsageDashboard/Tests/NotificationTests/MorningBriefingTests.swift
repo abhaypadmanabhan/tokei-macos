@@ -64,6 +64,57 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(sent.first?.sound, false)
     }
 
+    func testWeeklyCostUsesProratedShareAndRoundsToWholeDollars() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(used: 38)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        let prefix = "Codex weekly: 62% unused (about $14 of $23 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
+    }
+
+    func testTwentyDollarMonthlyPlanShowsThreeOfFiveDollarsThisWeek() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(20, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let sent = await center.requests
+        let prefix = "Codex weekly: 64% unused (about $3 of $5 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
+    }
+
+    func testCostForAnotherProviderDoesNotChangeText() async {
+        let input = [snapshot()]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "claude_code")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
+    }
+
+    func testFiveHourCostLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .fiveHour, cost: 100)
+    }
+
+    func testSubDollarWeeklyShareLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 1)
+    }
+
+    func testSubDollarUnusedValueLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 3)
+    }
+
+    private func assertCostLeavesTextUnchanged(type: QuotaWindowType, cost: Double) async {
+        let input = [snapshot(type: type)]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(cost, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
+    }
+
     func testInvalidWindowsNeverAuthorizeOrNotify() async {
         let invalid = [
             snapshot(type: .credits), snapshot(type: .perModel), snapshot(type: .lifetime),
@@ -243,5 +294,28 @@ private actor MorningCenter: UserNotificationCenter {
     func add(request: NotificationRequest) async throws {
         if fails { throw CocoaError(.fileWriteUnknown) }
         requests.append(request)
+    }
+}
+
+extension MorningBriefingTests {
+    func testDemoWeeklyNotificationSendsExactDollarTitleAndBody() async {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let morning = utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8))!
+        for (key, value) in DemoFixture.defaults { defaults.set(value, forKey: key) }
+        let input = DemoFixture.snapshots(now: morning, calendar: utc).map { snapshot in
+            ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                             authStatus: snapshot.authStatus,
+                             quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
+                             todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
+        }
+        let center = MorningCenter()
+        await engine(center, time: morning).evaluateMorning(for: input, calendar: utc)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.title, "Tokei")
+        XCTAssertEqual(sent.first?.body,
+                       "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. " +
+                       "Route today's work to Claude Code.")
     }
 }
