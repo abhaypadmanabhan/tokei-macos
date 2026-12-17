@@ -37,7 +37,7 @@ extension PopoverHeaderTests {
                 }
             }
         }
-        """.replacingOccurrences(of: "/* BUTTON */", with: label)
+        """#.replacingOccurrences(of: "/* BUTTON */", with: label)
         let output = try probe(program)
         let sizes = output.split(separator: "\n").filter { $0.hasPrefix("SIZE ") }
             .map { $0.split(separator: " ").dropFirst().compactMap { Double($0) } }
