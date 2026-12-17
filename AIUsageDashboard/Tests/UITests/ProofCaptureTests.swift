@@ -51,6 +51,38 @@ extension PopoverHeaderTests {
         XCTAssertTrue(output.contains("PASS window PNG"), output)
     }
 
+    func testSlowDrawingClipUsesElapsedTime() throws {
+        let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
+        let output = try probe(source.replacingOccurrences(of: "#if DEBUG", with: "#if true") + #"""
+
+        @MainActor final class SlowView: NSView {
+            override func draw(_ dirtyRect: NSRect) {
+                Thread.sleep(forTimeInterval: 0.1)
+                NSColor.red.setFill()
+                dirtyRect.fill()
+            }
+        }
+        @main enum Probe {
+            @MainActor static func main() async throws {
+                _ = NSApplication.shared
+                let view = SlowView(frame: NSRect(x: 0, y: 0, width: 64, height: 64))
+                let mov = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+                    .appendingPathComponent("slow.mov")
+                let start = ProcessInfo.processInfo.systemUptime
+                try await ProofCapture.writeClip(view: view, to: mov, seconds: 2)
+                let wall = ProcessInfo.processInfo.systemUptime - start
+                let duration = try await AVURLAsset(url: mov).load(.duration).seconds
+                print("Slow draw clip: wall=\(wall)s MOV=\(duration)s")
+                precondition(abs(wall - 2) < 0.5, "Capture must finish within 0.5 s of requested duration")
+                precondition(abs(duration - 2) < 0.5, "MOV must last within 0.5 s of requested duration")
+                print("PASS slow drawing real-time clip")
+            }
+        }
+        """#)
+        print(output)
+        XCTAssertTrue(output.contains("PASS slow drawing real-time clip"), output)
+    }
+
     func testProofCaptureIsAbsentWithoutDebugCompilationCondition() throws {
         let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
         // A duplicate declaration fails compilation if the production type leaks into Release.
