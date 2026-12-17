@@ -302,7 +302,7 @@ extension MorningBriefingTests {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0)!
         let morning = utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8))!
-        defaults.setVolatileDomain(DemoFixture.defaults, forName: UserDefaults.argumentDomain)
+        for (key, value) in DemoFixture.defaults { defaults.set(value, forKey: key) }
         let input = DemoFixture.snapshots(now: morning, calendar: utc).map { snapshot in
             ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
                              authStatus: snapshot.authStatus,
