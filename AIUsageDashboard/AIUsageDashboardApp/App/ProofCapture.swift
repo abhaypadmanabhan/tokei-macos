@@ -82,7 +82,8 @@ enum ProofCapture {
                     throw CaptureError.pixelBuffer
                 }
                 let buffer = try pixelBuffer(image: image, pool: pool, width: width, height: height)
-                guard adaptor.append(buffer, withPresentationTime: CMTime(seconds: capturedAt, preferredTimescale: 600)) else {
+                let timestamp = CMTime(seconds: capturedAt, preferredTimescale: 600)
+                guard adaptor.append(buffer, withPresentationTime: timestamp) else {
                     throw writer.error ?? CaptureError.writerNotReady
                 }
                 let remaining = seconds - (ProcessInfo.processInfo.systemUptime - started)
