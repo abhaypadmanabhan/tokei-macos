@@ -39,6 +39,21 @@ final class MorningBriefingTests: XCTestCase {
         NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
     }
 
+    func testStoredRoutingExclusionRemovesProviderFromMorningNotification() async {
+        defaults.set(["codex"], forKey: "routingExcludedProviderIDs")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertFalse(sent.first?.body.contains("Codex") == true)
+        XCTAssertTrue(sent.first?.body.contains("Claude Code") == true)
+        defaults.set(["codex", "claude_code"], forKey: "routingExcludedProviderIDs")
+        let emptyCenter = MorningCenter()
+        await engine(emptyCenter).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let empty = await emptyCenter.requests
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testMixedSnapshotChoosesLargestUnusedWindowAndNamesRoute() async {
         let center = MorningCenter()
         await engine(center).evaluateThresholds(for: [snapshot(.claudeCode, used: 50), snapshot()])
@@ -279,5 +294,27 @@ private actor MorningCenter: UserNotificationCenter {
     func add(request: NotificationRequest) async throws {
         if fails { throw CocoaError(.fileWriteUnknown) }
         requests.append(request)
+    }
+}
+
+extension MorningBriefingTests {
+    func testDemoWeeklyNotificationSendsExactDollarTitleAndBody() async {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let morning = utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8))!
+        defaults.setVolatileDomain(DemoFixture.defaults, forName: UserDefaults.argumentDomain)
+        let input = DemoFixture.snapshots(now: morning, calendar: utc).map { snapshot in
+            ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                             authStatus: snapshot.authStatus,
+                             quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
+                             todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
+        }
+        let center = MorningCenter()
+        await engine(center, time: morning).evaluateMorning(for: input, calendar: utc)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.title, "Tokei")
+        XCTAssertEqual(sent.first?.body,
+                       "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. Route today's work to Codex.")
     }
 }

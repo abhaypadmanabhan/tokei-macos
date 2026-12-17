@@ -34,10 +34,12 @@ public struct RoutePlan: Sendable, Equatable {
     public let unknown: [Unknown]
     public var recommendation: Row? { rows.first.flatMap { $0.disposition == .ready ? $0 : nil } }
 
-    public static func make(snapshots: [ProviderSnapshot], now: Date) -> RoutePlan {
+    public static func make(
+        snapshots: [ProviderSnapshot], now: Date, excludedProviders: Set<ProviderID> = []
+    ) -> RoutePlan {
         var ranked: [(Row, Priority)] = []
         var unknown: [Unknown] = []
-        for snapshot in snapshots {
+        for snapshot in snapshots where !excludedProviders.contains(snapshot.providerID) {
             let accounts = snapshot.accounts ?? []
             if accounts.isEmpty {
                 append(snapshot: snapshot, windows: snapshot.quotaWindows, id: snapshot.providerID.rawValue,

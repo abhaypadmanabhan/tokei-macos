@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import AIUsageDashboardCore
 
@@ -23,9 +24,16 @@ struct RouteNextView: View {
                     .foregroundColor(PadzyTheme.ink3)
                     .accessibilityAddTraits(.isHeader)
             }
-            summary
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(suggestion.spoken)
+            HStack(alignment: .top, spacing: PadzySpace.s) {
+                summary
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(suggestion.spoken)
+                if compact, let command = suggestion.copyCommand {
+                    Spacer(minLength: 0)
+                    RouteCommandButton(command: command, providerName: suggestion.title)
+                        .id(command)
+                }
+            }
             if !suggestion.others.isEmpty {
                 disclosure
                 if expanded {
@@ -112,6 +120,45 @@ struct RouteNextView: View {
     }
 }
 
+/// Owns transient feedback so changing the recommendation cannot carry “Copied” to another agent.
+private struct RouteCommandButton: View {
+    let command: String
+    let providerName: String
+    @State private var copiedAt: Date?
+
+    var body: some View {
+        Button {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            if pasteboard.setString(command, forType: .string) {
+                copiedAt = Date()
+            }
+        }
+        label: {
+            // Keep the reason beside the button at the same width during feedback.
+            ZStack {
+                Text("Copy command").opacity(copiedAt == nil ? 1 : 0)
+                Text("Copied").opacity(copiedAt == nil ? 0 : 1)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("Copy command for \(providerName)")
+        .accessibilityValue(copiedAt == nil ? "" : "Copied")
+        .task(id: copiedAt) {
+            guard copiedAt != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                return
+            }
+            copiedAt = nil
+        }
+        .onDisappear { copiedAt = nil }
+    }
+}
+
 extension RouteNextView {
     /// Debug captures only: `-TokeiProofRouteExpanded YES` opens the next plans.
     static var startsExpanded: Bool {
@@ -129,13 +176,16 @@ extension DashboardViewModel {
     var routeSuggestion: RouteSuggestion {
         let now = Date()
         let visible = ProviderVisibility.visible(snapshots)
-        return RouteSuggestion.make(RoutePlan.make(snapshots: visible, now: now), snapshots: visible, now: now)
+        let plan = RoutePlan.make(snapshots: visible, now: now, excludedProviders: routingExcludedProviders)
+        return RouteSuggestion.make(plan, snapshots: visible, now: now)
     }
 
     /// The tile and drill-in chips' plan (`RouteSuggestion.chipTarget`), over the same live
     /// readings the shipped chip used, minus hidden agents.
     var routeChipTarget: ProviderID? {
-        let readings = gaugeUtilizations.filter { !ProviderVisibility.isHidden($0.providerID) }
+        let readings = gaugeUtilizations.filter {
+            !ProviderVisibility.isHidden($0.providerID) && !routingExcludedProviders.contains($0.providerID)
+        }
         return RouteSuggestion.chipTarget(routeSuggestion, utilizations: readings, now: Date())
     }
 }
