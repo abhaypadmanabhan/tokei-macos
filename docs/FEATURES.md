@@ -109,3 +109,5 @@ otherwise it prints `FACTORY-BLOCKER notification-permission morning-briefing` a
 fictional text without requesting permission. Use `MorningBriefingTests` as fallback proof.
 Implementation: `Core/Notifications/MorningBriefing.swift`, `NotificationEngine.swift`,
 `BurnNudges.swift`, and `App/DemoFixture.swift`.
+
+| Proof exports (Debug only) | Demo proof routes | `-TokeiProofSnapshotOut /path.png` renders the visible window content to PNG; `-TokeiProofClipOut /path.mov -TokeiProofClipSeconds 5` records the same content at 10 fps (1–60 seconds). Use `-TokeiProofFixture demo -TokeiProofVisible YES -TokeiProofRoute popover` or `overview.quota`. Output parent must exist; MOV destination must be new. Wait three seconds for layout, then export. Errors print to stderr. No Screen Recording grant; Release excludes the exporter. | `App/ProofCapture.swift`, `App/ProofRoute.swift` | `ProofCaptureTests`; pending Verifier: exported demo PNG and five-second Overview clip, then PR #218 |
