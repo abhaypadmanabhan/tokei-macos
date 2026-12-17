@@ -76,21 +76,7 @@ enum ProofCapture {
                 guard let image = bitmap.cgImage, let pool = adaptor.pixelBufferPool else {
                     throw CaptureError.pixelBuffer
                 }
-                var output: CVPixelBuffer?
-                guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output) == kCVReturnSuccess,
-                      let buffer = output else { throw CaptureError.pixelBuffer }
-                CVPixelBufferLockBaseAddress(buffer, [])
-                let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
-                    bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)
-                guard let context else {
-                    CVPixelBufferUnlockBaseAddress(buffer, [])
-                    throw CaptureError.pixelBuffer
-                }
-                context.setFillColor(NSColor.black.cgColor)
-                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-                context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-                CVPixelBufferUnlockBaseAddress(buffer, [])
+                let buffer = try pixelBuffer(image: image, pool: pool, width: width, height: height)
                 guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 10)) else {
                     throw writer.error ?? CaptureError.writerNotReady
                 }
@@ -105,5 +91,25 @@ enum ProofCapture {
             throw error
         }
     }
+    private static func pixelBuffer(image: CGImage, pool: CVPixelBufferPool,
+                                    width: Int, height: Int) throws -> CVPixelBuffer {
+        var output: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output) == kCVReturnSuccess,
+              let buffer = output else { throw CaptureError.pixelBuffer }
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue)
+        guard let context else {
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            throw CaptureError.pixelBuffer
+        }
+        context.setFillColor(NSColor.black.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        return buffer
+    }
+
 }
 #endif

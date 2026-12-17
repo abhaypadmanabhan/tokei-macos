@@ -21,12 +21,16 @@ extension PopoverHeaderTests {
                 let png = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
                     .appendingPathComponent("proof.png")
                 try ProofCapture.writePNG(view: view, to: png)
-                guard let decoded = NSBitmapImageRep(data: try Data(contentsOf: png)) else { fatalError("PNG unreadable") }
+                guard let decoded = NSBitmapImageRep(data: try Data(contentsOf: png)) else {
+                    fatalError("PNG unreadable")
+                }
                 let expected = view.convertToBacking(view.bounds).size
                 precondition(decoded.pixelsWide == Int(expected.width) && decoded.pixelsHigh == Int(expected.height))
                 let red = decoded.colorAt(x: 5, y: 5)!.usingColorSpace(.deviceRGB)!
                 precondition(red.redComponent > 0.8 && red.greenComponent < 0.2)
-                precondition(Set(UnsafeBufferPointer(start: decoded.bitmapData!, count: decoded.bytesPerRow * decoded.pixelsHigh)).count > 2)
+                let bytes = UnsafeBufferPointer(start: decoded.bitmapData!,
+                    count: decoded.bytesPerRow * decoded.pixelsHigh)
+                precondition(Set(bytes).count > 2)
                 let mov = png.deletingPathExtension().appendingPathExtension("mov")
                 try await ProofCapture.writeClip(view: view, to: mov, seconds: 0.5)
                 let asset = AVURLAsset(url: mov)
@@ -47,7 +51,9 @@ extension PopoverHeaderTests {
     func testProofCaptureIsAbsentWithoutDebugCompilationCondition() throws {
         let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
         // A duplicate declaration fails compilation if the production type leaks into Release.
-        let output = try probe(source + "\nenum ProofCapture {}\n@main enum Probe { static func main() { print(\"PASS release excludes exporter\") } }")
+        let releaseProbe = "\nenum ProofCapture {}\n"
+            + "@main enum Probe { static func main() { print(\"PASS release excludes exporter\") } }"
+        let output = try probe(source + releaseProbe)
         XCTAssertTrue(output.contains("PASS release excludes exporter"), output)
     }
 }
