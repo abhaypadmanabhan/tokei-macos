@@ -19,11 +19,9 @@ extension PopoverHeaderTests {
     private static let onlineOfferProbe = #"""
 
     @main private enum Probe {
-        @MainActor private static var windows: [NSWindow] = []
         @MainActor static func main() throws {
             _ = NSApplication.shared
             NSApp.appearance = NSAppearance(named: .aqua)
-            defer { windows.forEach { $0.close() } }
             let suite = "TokeiOnlineOfferProbe.\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: suite)!
             // The old decision reads .standard directly. Keep even that baseline path
@@ -36,17 +34,22 @@ extension PopoverHeaderTests {
             let key = ProviderMetadata.liveQuotaEnabledKey(for: .grok)!
             defaults.set(false, forKey: key)
             let host = makeHost(.grok, defaults: defaults)
-            try expect("Enable online sync", in: host)
+            try expect("Enable online sync", in: host, matching: makeHost(.grok, defaults: defaults))
+            let off = pixels(host)
             defaults.set(true, forKey: key)
-            try expect("Online sync is on. No reading yet.", in: host)
+            let on = makeHost(.grok, defaults: defaults)
+            try expect("Online sync is on. No reading yet.", in: host, matching: on)
+            let onPixels = pixels(on)
+            precondition(off != onPixels, "On/off reference images must differ")
             defaults.set(false, forKey: key)
-            try expect("Enable online sync", in: host)
+            try expect("Enable online sync", in: host, matching: makeHost(.grok, defaults: defaults))
 
             // A fresh Codex install retains the connector's default-on behavior.
             let codexKey = ProviderMetadata.liveQuotaEnabledKey(for: .codex)!
             precondition(defaults.object(forKey: codexKey) == nil)
-            try expect("Online sync is on. No reading yet.", in: makeHost(.codex, defaults: defaults))
-            try expect("Enable online sync", in: makeHost(.gemini, defaults: defaults))
+            try expect("Online sync is on. No reading yet.", in: makeHost(.codex, defaults: defaults), matchingPixels: onPixels)
+            try expect("Enable online sync", in: makeHost(.gemini, defaults: defaults),
+                       matching: makeHost(.grok, defaults: defaults))
             print("PASS off -> on -> off; unset Codex; no live switch")
         }
 
@@ -64,38 +67,33 @@ extension PopoverHeaderTests {
                 .frame(width: 1000, height: 160)
             let host = NSHostingView(rootView: view)
             host.frame = NSRect(x: 0, y: 0, width: 1000, height: 160)
-            // SwiftUI publishes accessibility children once attached to a window.
-            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless],
-                                  backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            window.orderFront(nil)
-            windows.append(window)
             return host
         }
 
-        // Read the live SwiftUI host's accessibility tree in process. This needs no
-        // Accessibility grant or Vision model and still observes the displayed controls.
-        @MainActor private static func accessibilityText(_ object: Any) -> [String] {
-            guard let element = object as? NSAccessibilityProtocol else { return [] }
-            let own = [element.accessibilityLabel(), element.accessibilityValue() as? String]
-                .compactMap { $0 }
-            return own + (element.accessibilityChildren() ?? []).flatMap { accessibilityText($0) }
+        @MainActor private static func pixels(_ host: NSView) -> Data {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            return bitmap.representation(using: .png, properties: [:])!
         }
 
-        @MainActor private static func expect(_ expected: String, in host: NSView) throws {
+        @MainActor private static func expect(_ expected: String, in host: NSView,
+                                               matching reference: NSView) throws {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            try expect(expected, in: host, matchingPixels: pixels(reference))
+        }
+
+        @MainActor private static func expect(_ expected: String, in host: NSView, matchingPixels reference: Data) throws {
             let deadline = Date().addingTimeInterval(3)
-            var rendered = ""
             repeat {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
                 host.layoutSubtreeIfNeeded()
-                rendered = accessibilityText(host).joined(separator: " ")
-                if rendered.contains(expected) {
-                    print("RENDER \(rendered)")
+                if pixels(host) == reference {
+                    print("RENDER matches fresh \(expected)")
                     return
                 }
             } while Date() < deadline
-            preconditionFailure("Expected rendered '\(expected)', got '\(rendered)'")
+            preconditionFailure("Expected rendered '\(expected)', bitmap differs from fresh host")
         }
     }
     """#
