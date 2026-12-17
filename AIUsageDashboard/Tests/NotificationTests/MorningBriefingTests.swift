@@ -315,6 +315,7 @@ extension MorningBriefingTests {
         XCTAssertEqual(sent.count, 1)
         XCTAssertEqual(sent.first?.title, "Tokei")
         XCTAssertEqual(sent.first?.body,
-                       "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. Route today's work to Codex.")
+                       "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. " +
+                       "Route today's work to Codex.")
     }
 }
