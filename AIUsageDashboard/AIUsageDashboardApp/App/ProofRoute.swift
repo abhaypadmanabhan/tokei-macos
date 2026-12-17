@@ -63,6 +63,7 @@ enum ProofRoute {
             return
         }
         if let route { open(route, navigator: navigator, viewModel: viewModel) }
+        ProofCapture.start(windowID: wantsPopover ? popoverWindowID : DashboardWindow.id)
         startRefreshProof(viewModel: viewModel)
         if let size = UserDefaults.standard.string(forKey: "TokeiProofWindowSize") { sizeDashboard(size) }
         if let path = UserDefaults.standard.string(forKey: "TokeiProofTickReport") {
