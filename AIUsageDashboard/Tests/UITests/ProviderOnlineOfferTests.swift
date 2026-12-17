@@ -75,6 +75,9 @@ extension PopoverHeaderTests {
                 let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 let request = VNRecognizeTextRequest()
+                // Hosted macOS VMs have no Neural Engine. Keep OCR on the CPU
+                // while exercising the same rendered text and live host transitions.
+                request.usesCPUOnly = true
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["en-US"]
                 try VNImageRequestHandler(cgImage: bitmap.cgImage!, options: [:]).perform([request])
