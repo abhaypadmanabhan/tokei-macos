@@ -51,6 +51,7 @@ enum ProofCapture {
 
     static func writeClip(view: NSView, to url: URL, seconds: Double) async throws {
         guard seconds.isFinite, seconds > 0, seconds <= 60 else { throw CaptureError.invalidDuration }
+        let started = ProcessInfo.processInfo.systemUptime
         let first = try frame(view: view)
         // H.264 requires even dimensions. Preserve the entire view, padding at most one pixel.
         let width = (first.pixelsWide + 1) / 2 * 2
@@ -69,18 +70,26 @@ enum ProofCapture {
         guard writer.startWriting() else { throw writer.error ?? CaptureError.writerNotReady }
         writer.startSession(atSourceTime: .zero)
         do {
-            let count = Int(ceil(seconds * 10))
-            for index in 0..<count {
+            var nextBitmap: NSBitmapImageRep? = first
+            while nextBitmap != nil || ProcessInfo.processInfo.systemUptime - started < seconds {
+                let capturedAt = nextBitmap == nil ? ProcessInfo.processInfo.systemUptime - started : 0
+                let bitmap = try nextBitmap ?? frame(view: view)
+                nextBitmap = nil
+                // Rendering can itself cross the deadline; never append beyond the clip end.
+                guard capturedAt == 0 || ProcessInfo.processInfo.systemUptime - started < seconds else { break }
                 guard input.isReadyForMoreMediaData else { throw CaptureError.writerNotReady }
-                let bitmap = index == 0 ? first : try frame(view: view)
                 guard let image = bitmap.cgImage, let pool = adaptor.pixelBufferPool else {
                     throw CaptureError.pixelBuffer
                 }
                 let buffer = try pixelBuffer(image: image, pool: pool, width: width, height: height)
-                guard adaptor.append(buffer, withPresentationTime: CMTime(value: Int64(index), timescale: 10)) else {
+                let timestamp = CMTime(seconds: capturedAt, preferredTimescale: 600)
+                guard adaptor.append(buffer, withPresentationTime: timestamp) else {
                     throw writer.error ?? CaptureError.writerNotReady
                 }
-                try await Task.sleep(nanoseconds: 100_000_000)
+                let remaining = seconds - (ProcessInfo.processInfo.systemUptime - started)
+                if remaining > 0 {
+                    try await Task.sleep(nanoseconds: UInt64(min(0.1, remaining) * 1_000_000_000))
+                }
             }
             writer.endSession(atSourceTime: CMTime(seconds: seconds, preferredTimescale: 600))
             input.markAsFinished()
