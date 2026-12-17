@@ -17,7 +17,6 @@ extension PopoverHeaderTests {
     }
 
     private static let onlineOfferProbe = #"""
-    import Vision
 
     @main private enum Probe {
         @MainActor static func main() throws {
@@ -35,17 +34,23 @@ extension PopoverHeaderTests {
             let key = ProviderMetadata.liveQuotaEnabledKey(for: .grok)!
             defaults.set(false, forKey: key)
             let host = makeHost(.grok, defaults: defaults)
-            try expect("Enable online sync", in: host)
+            try expect("Enable online sync", in: host, matching: makeHost(.grok, defaults: defaults))
+            let off = pixels(host)
             defaults.set(true, forKey: key)
-            try expect("Online sync is on. No reading yet.", in: host)
+            let on = makeHost(.grok, defaults: defaults)
+            try expect("Online sync is on. No reading yet.", in: host, matching: on)
+            let onPixels = pixels(on)
+            precondition(off != onPixels, "On/off reference images must differ")
             defaults.set(false, forKey: key)
-            try expect("Enable online sync", in: host)
+            try expect("Enable online sync", in: host, matching: makeHost(.grok, defaults: defaults))
 
             // A fresh Codex install retains the connector's default-on behavior.
             let codexKey = ProviderMetadata.liveQuotaEnabledKey(for: .codex)!
             precondition(defaults.object(forKey: codexKey) == nil)
-            try expect("Online sync is on. No reading yet.", in: makeHost(.codex, defaults: defaults))
-            try expect("Enable online sync", in: makeHost(.gemini, defaults: defaults))
+            try expect("Online sync is on. No reading yet.",
+                       in: makeHost(.codex, defaults: defaults), matchingPixels: onPixels)
+            try expect("Enable online sync", in: makeHost(.gemini, defaults: defaults),
+                       matching: makeHost(.grok, defaults: defaults))
             print("PASS off -> on -> off; unset Codex; no live switch")
         }
 
@@ -66,26 +71,32 @@ extension PopoverHeaderTests {
             return host
         }
 
-        @MainActor private static func expect(_ expected: String, in host: NSView) throws {
+        @MainActor private static func pixels(_ host: NSView) -> Data {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            return bitmap.representation(using: .png, properties: [:])!
+        }
+
+        @MainActor private static func expect(_ expected: String, in host: NSView,
+                                               matching reference: NSView) throws {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            try expect(expected, in: host, matchingPixels: pixels(reference))
+        }
+
+        @MainActor private static func expect(
+            _ expected: String, in host: NSView, matchingPixels reference: Data
+        ) throws {
             let deadline = Date().addingTimeInterval(3)
-            var rendered = ""
             repeat {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
                 host.layoutSubtreeIfNeeded()
-                let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-                host.cacheDisplay(in: host.bounds, to: bitmap)
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.recognitionLanguages = ["en-US"]
-                try VNImageRequestHandler(cgImage: bitmap.cgImage!, options: [:]).perform([request])
-                rendered = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: " ")
-                if rendered.contains(expected) {
-                    print("RENDER \(rendered)")
+                if pixels(host) == reference {
+                    print("RENDER matches fresh \(expected)")
                     return
                 }
             } while Date() < deadline
-            preconditionFailure("Expected rendered '\(expected)', got '\(rendered)'")
+            preconditionFailure("Expected rendered '\(expected)', bitmap differs from fresh host")
         }
     }
     """#
