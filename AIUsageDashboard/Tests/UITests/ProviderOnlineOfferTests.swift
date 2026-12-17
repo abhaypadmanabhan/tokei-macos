@@ -19,9 +19,11 @@ extension PopoverHeaderTests {
     private static let onlineOfferProbe = #"""
 
     @main private enum Probe {
+        @MainActor private static var windows: [NSWindow] = []
         @MainActor static func main() throws {
             _ = NSApplication.shared
             NSApp.appearance = NSAppearance(named: .aqua)
+            defer { windows.forEach { $0.close() } }
             let suite = "TokeiOnlineOfferProbe.\(UUID().uuidString)"
             let defaults = UserDefaults(suiteName: suite)!
             // The old decision reads .standard directly. Keep even that baseline path
@@ -62,6 +64,13 @@ extension PopoverHeaderTests {
                 .frame(width: 1000, height: 160)
             let host = NSHostingView(rootView: view)
             host.frame = NSRect(x: 0, y: 0, width: 1000, height: 160)
+            // SwiftUI publishes accessibility children once attached to a window.
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFront(nil)
+            windows.append(window)
             return host
         }
 
