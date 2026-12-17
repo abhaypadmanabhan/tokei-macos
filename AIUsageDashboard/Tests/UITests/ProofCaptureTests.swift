@@ -27,7 +27,9 @@ extension PopoverHeaderTests {
                 let expected = view.convertToBacking(view.bounds).size
                 precondition(decoded.pixelsWide == Int(expected.width) && decoded.pixelsHigh == Int(expected.height))
                 let red = decoded.colorAt(x: 5, y: 5)!.usingColorSpace(.deviceRGB)!
-                precondition(red.redComponent > 0.8 && red.greenComponent < 0.2)
+                let expectedRed = NSColor.red.usingColorSpace(.deviceRGB)!
+                precondition(abs(red.redComponent - expectedRed.redComponent) < 0.02)
+                precondition(abs(red.greenComponent - expectedRed.greenComponent) < 0.02)
                 let bytes = UnsafeBufferPointer(start: decoded.bitmapData!,
                     count: decoded.bytesPerRow * decoded.pixelsHigh)
                 precondition(Set(bytes).count > 2)
