@@ -25,7 +25,7 @@ class DiagnosticsTests(unittest.TestCase):
                 executable.write_text('#!/bin/bash\n' + body + '\n')
                 executable.chmod(0o755)
             env = dict(os.environ, PATH=str(binaries) + ':' + os.environ['PATH'],
-                       FIXTURE_ROOT=str(root))
+                       FIXTURE_ROOT=str(root), TMPDIR=str(root))
             result = subprocess.run(['bash', str(gates / 'test.sh')], env=env,
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
