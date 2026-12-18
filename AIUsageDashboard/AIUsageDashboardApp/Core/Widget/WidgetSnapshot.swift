@@ -26,6 +26,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     static let filename = "widget-usage-v1.json"
     static let empty = Self(usage: nil, issue: nil, showingSavedUsage: false)
     static let unavailable = Self(usage: nil, issue: Issue(kind: .cache, provider: nil), showingSavedUsage: false)
+    static let staleInterval: TimeInterval = 300
+    static let lowPowerStaleInterval: TimeInterval = 1800
 
     let usage: Usage?
     let issue: Issue?
@@ -34,7 +36,30 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     var hiddenProviders: Set<String> = []
 
     func staleDate(lowPower: Bool) -> Date? {
-        usage?.observedAt.addingTimeInterval(lowPower ? 1800 : 300)
+        usage?.observedAt.addingTimeInterval(lowPower ? Self.lowPowerStaleInterval : Self.staleInterval)
+    }
+
+    /// `-TokeiWidgetProofState live|stale|failure|empty`. Release never reads the argument
+    /// and contains none of the fixture data. Kept callable so Release exclusion is testable.
+    public static func proofSnapshot(now: Date) -> Self? {
+        #if DEBUG
+        guard let state = UserDefaults.standard.string(forKey: "TokeiWidgetProofState"),
+              ["live", "stale", "failure", "empty"].contains(state) else { return nil }
+        if state == "empty" { return .empty }
+        let age = state == "stale" ? max(staleInterval, lowPowerStaleInterval) + 1 : 0
+        let usage = Usage(
+            todayTokens: 12_400_000, todayUSD: 3.68,
+            sevenDayTokens: [2_100_000, 9_200_000, 5_400_000, 10_800_000, 8_900_000, 6_100_000, 12_400_000],
+            topModel: "claude-sonnet-4-6", isEstimated: false,
+            observedAt: now.addingTimeInterval(-age), day: Calendar.current.startOfDay(for: now)
+        )
+        return Self(
+            usage: usage, issue: state == "failure" ? Issue(kind: .unreachable, provider: "Claude Code") : nil,
+            showingSavedUsage: state == "failure"
+        )
+        #else
+        return nil
+        #endif
     }
 
     func isStale(at date: Date, lowPower: Bool) -> Bool {
