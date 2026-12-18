@@ -34,6 +34,9 @@ public struct MorningBriefing: Sendable {
             let age = now.timeIntervalSince(observed)
             return age >= 0 && age < policy.maximumReadingAge
         }.sorted {
+            let leftIsLongPlan = [.weekly, .monthly].contains($0.windowType)
+            let rightIsLongPlan = [.weekly, .monthly].contains($1.windowType)
+            if leftIsLongPlan != rightIsLongPlan { return leftIsLongPlan }
             if $0.unusedPercent != $1.unusedPercent { return $0.unusedPercent > $1.unusedPercent }
             if $0.resetAt != $1.resetAt { return $0.resetAt < $1.resetAt }
             return $0.id < $1.id
