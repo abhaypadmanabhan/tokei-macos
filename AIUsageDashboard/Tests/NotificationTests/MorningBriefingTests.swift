@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import UserNotifications
 @testable import AIUsageDashboardCore
@@ -39,6 +40,34 @@ final class MorningBriefingTests: XCTestCase {
         NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
     }
 
+    func testMorningCommandCategoryAndExactPasteboardCopy() async {
+        let center = MorningCenter()
+        await engine(center).evaluateMorning(for: [snapshot()])
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.categoryIdentifier, MorningCommand.category)
+        XCTAssertEqual(sent.first?.command, "codex")
+        await MainActor.run {
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            XCTAssertTrue(MorningCommand.copy(action: MorningCommand.action, command: sent.first?.command,
+                                              pasteboard: pasteboard))
+            XCTAssertEqual(pasteboard.string(forType: .string), "codex")
+            XCTAssertFalse(MorningCommand.copy(action: UNNotificationDefaultActionIdentifier,
+                                               command: "claude", pasteboard: pasteboard))
+            XCTAssertEqual(pasteboard.string(forType: .string), "codex")
+        }
+    }
+
+    func testUninstalledPlanHasNoCommandAction() async {
+        var input = snapshot()
+        input.availability = .notInstalled
+        let center = MorningCenter()
+        await engine(center).evaluateMorning(for: [input])
+        let sent = await center.requests
+        XCTAssertNil(sent.first?.command)
+        XCTAssertTrue(sent.first?.categoryIdentifier.isEmpty ?? true)
+    }
+
     func testStoredRoutingExclusionRemovesProviderFromMorningNotification() async {
         defaults.set(["codex"], forKey: "routingExcludedProviderIDs")
         let center = MorningCenter()
@@ -47,6 +76,7 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertFalse(sent.first?.body.contains("Codex") == true)
         XCTAssertTrue(sent.first?.body.contains("Claude Code") == true)
+        XCTAssertEqual(sent.first?.command, "claude")
         defaults.set(["codex", "claude_code"], forKey: "routingExcludedProviderIDs")
         let emptyCenter = MorningCenter()
         await engine(emptyCenter).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
