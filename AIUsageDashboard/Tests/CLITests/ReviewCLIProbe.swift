@@ -43,6 +43,6 @@ enum ReviewCLIProbe {
         process.waitUntilExit()
         return Output(status: process.terminationStatus, reason: process.terminationReason,
                       text: String(bytes: data, encoding: .utf8) ?? "",
-                      stderr: String(decoding: errorData, as: UTF8.self))
+                      stderr: String(bytes: errorData, encoding: .utf8) ?? "")
     }
 }

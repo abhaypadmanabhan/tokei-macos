@@ -38,7 +38,7 @@ final class PaidCapacityUsedTests: XCTestCase {
     func testMergeResetEstimatesBeforeFilteringPreResetSamples() {
         let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex)], samples: [
             reading(.codex, 10, age: 300, resetIn: -100),
-            reading(.codex, 95, age: 99, resetIn: -101)
+            reading(.codex, 95, age: 100.5, resetIn: -101)
         ], now: now)
         XCTAssertEqual(metric.usedPercent, 95)
         XCTAssertEqual(metric.windows.first?.readings.count, 1)
