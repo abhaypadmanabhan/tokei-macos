@@ -64,30 +64,6 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(sent.first?.sound, false)
     }
 
-    func testWeeklyPlanWinsOverMoreUnusedFiveHourWindow() throws {
-        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
-            snapshot(used: 23, type: .fiveHour, resetIn: 41 * 60), snapshot(used: 36)
-        ], now: now))
-        XCTAssertEqual(briefing.window.windowType, .weekly)
-        XCTAssertTrue(briefing.body.hasPrefix("Codex weekly: 64% unused, resets "))
-    }
-
-    func testMonthlyPlanWinsOverMoreUnusedDailyWindow() throws {
-        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
-            snapshot(used: 10, type: .daily), snapshot(used: 50, type: .monthly)
-        ], now: now))
-        XCTAssertEqual(briefing.window.windowType, .monthly)
-    }
-
-    func testFiveHourFallbackWhenLongerPlansDoNotQualify() throws {
-        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
-            snapshot(used: 23, type: .fiveHour, resetIn: 41 * 60),
-            snapshot(used: 61), snapshot(type: .monthly, resetIn: 8 * 86_400)
-        ], now: now))
-        XCTAssertEqual(briefing.window.windowType, .fiveHour)
-        XCTAssertTrue(briefing.body.hasPrefix("Codex 5-hour: 77% unused, resets "))
-    }
-
     func testWeeklyCostUsesProratedShareAndRoundsToWholeDollars() async {
         MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "codex")
         let center = MorningCenter()
@@ -341,5 +317,31 @@ extension MorningBriefingTests {
         XCTAssertEqual(sent.first?.body,
                        "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. " +
                        "Route today's work to Claude Code.")
+    }
+}
+
+extension MorningBriefingTests {
+    func testWeeklyPlanWinsOverMoreUnusedFiveHourWindow() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            snapshot(used: 23, type: .fiveHour, resetIn: 41 * 60), snapshot(used: 36)
+        ], now: now))
+        XCTAssertEqual(briefing.window.windowType, .weekly)
+        XCTAssertTrue(briefing.body.hasPrefix("Codex weekly: 64% unused, resets "))
+    }
+
+    func testMonthlyPlanWinsOverMoreUnusedDailyWindow() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            snapshot(used: 10, type: .daily), snapshot(used: 50, type: .monthly)
+        ], now: now))
+        XCTAssertEqual(briefing.window.windowType, .monthly)
+    }
+
+    func testFiveHourFallbackWhenLongerPlansDoNotQualify() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            snapshot(used: 23, type: .fiveHour, resetIn: 41 * 60),
+            snapshot(used: 61), snapshot(type: .monthly, resetIn: 8 * 86_400)
+        ], now: now))
+        XCTAssertEqual(briefing.window.windowType, .fiveHour)
+        XCTAssertTrue(briefing.body.hasPrefix("Codex 5-hour: 77% unused, resets "))
     }
 }
