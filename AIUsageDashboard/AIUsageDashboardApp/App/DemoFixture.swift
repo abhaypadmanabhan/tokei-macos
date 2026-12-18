@@ -178,7 +178,7 @@ enum DemoFixture {
             .gemini, "Gemini", now: now, calendar: calendar, dailyScale: 1_100_000, seed: 5,
             models: [("gemini-3.5-flash", 1)],
             windows: [
-                window(.gemini, .daily, used: 47, resetIn: 14 * 3_600, duration: 86_400,
+                window(.gemini, .daily, used: 0, resetIn: 14 * 3_600, duration: 86_400,
                        observed: observed, now: now, bucket: "gemini_daily")
             ],
             warnings: []
