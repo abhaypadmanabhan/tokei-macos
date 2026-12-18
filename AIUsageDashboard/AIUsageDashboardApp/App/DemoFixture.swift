@@ -111,7 +111,7 @@ enum DemoFixture {
     /// throws only for Cursor so the real sync path combines fresh and missing readings.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
-        var displayName: String { id.rawValue }
+        var displayName: String { BurnCopy.agentName(id) }
         var capabilities: ProviderCapabilities { [.localLog, .quota, .tokenUsage] }
         func detectAvailability() async -> ProviderAvailability { .installed }
         func authenticate() async throws -> AuthStatus { .authenticated }

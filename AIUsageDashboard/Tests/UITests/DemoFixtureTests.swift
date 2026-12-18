@@ -5,6 +5,46 @@ import XCTest
 /// identify this Mac or a person: no home-directory path, no `@` (e-mail addresses, and the
 /// `<model>@<tier>` keys that carry real model routing), and every screen gets data.
 final class DemoFixtureTests: XCTestCase {
+    @MainActor
+    func testFailedFirstSyncDemoUsesProviderDisplayName() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiProofFixture"] = "demo"
+        arguments["TokeiDemoStatus"] = "firstSyncFailed"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let model = DemoFixture.viewModel()
+        await model.refresh()
+        let cursor = try XCTUnwrap(model.snapshot(for: .cursor))
+        XCTAssertEqual(cursor.displayName, "Cursor")
+        XCTAssertEqual(cursor.authStatus, .error)
+        XCTAssertNil(cursor.lastSyncedAt)
+        XCTAssertNil(cursor.todayUsage.totalTokens)
+    }
+
+    @MainActor
+    func testFailedFirstSyncDemoHasAnEmptyGoalRing() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        store.setVolatileDomain([
+            "TokeiProofFixture": "demo", "TokeiDemoStatus": "firstSyncFailed"
+        ], forName: UserDefaults.argumentDomain)
+        let board = BurnBoard(viewModel: DashboardViewModel(now: { self.now }))
+        XCTAssertNil(board.snapshot.today.progress)
+        XCTAssertNil(board.snapshot.today.valueUSD)
+        XCTAssertNil(board.snapshot.today.goal)
+        XCTAssertEqual(BurnCopy.progressText(board.snapshot.today.progress), "—")
+        XCTAssertNil(board.celebration)
+
+        store.setVolatileDomain(["TokeiProofFixture": "demo"], forName: UserDefaults.argumentDomain)
+        XCTAssertEqual(BurnDebug.fixedSnapshot(now: now)?.today.valueUSD, 14.62,
+                       "The successful demo keeps its sample")
+        store.setVolatileDomain(["TokeiDemoStatus": "firstSyncFailed"], forName: UserDefaults.argumentDomain)
+        XCTAssertNil(BurnDebug.fixedSnapshot(now: now), "The failure switch only changes the demo")
+    }
+
     /// Friday 2026-11-13 15:00:00 UTC.
     private let now = Date(timeIntervalSince1970: 1_794_582_000)
 

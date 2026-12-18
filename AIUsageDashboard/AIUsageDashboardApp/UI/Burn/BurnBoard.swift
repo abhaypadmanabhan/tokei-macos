@@ -118,6 +118,10 @@ enum BurnDebug {
     static func fixedSnapshot(now: Date) -> BurnSnapshot? {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "TokeiBurnEmpty") { return .empty(now: now) }
+        // A failed first sync must not inherit the successful demo's ring, dollars or streak.
+        if DemoFixture.isActive, defaults.string(forKey: "TokeiDemoStatus") == "firstSyncFailed" {
+            return .empty(now: now)
+        }
         // Explicit unpriced proof: no model-pricing or plan-cost fallback can turn it into dollars.
         let tokens = defaults.integer(forKey: "TokeiBurnNoCostTokens")
         if tokens > 0 {
