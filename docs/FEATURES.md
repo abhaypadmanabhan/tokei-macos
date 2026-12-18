@@ -107,6 +107,13 @@ cost, weekly windows add the unused dollar value out of the weekly share (monthl
 cost × 7/30), both rounded to whole USD. The clause is omitted when the unused
 value rounds to $0; missing costs and 5-hour windows retain their original text.
 
+Clicking a `morning_` briefing or `burn_` nudge opens Dashboard on Overview, closes
+its drawers, and scrolls to the routing suggestion. Unknown identifiers do not navigate.
+Banners also appear while Tokei is frontmost; quiet briefings remain silent.
+`NotificationResponseTests` covers the destination mapping; the real banner click is
+pending Verifier: launch the demo on Burn or close Dashboard, deliver the morning
+briefing, click its banner, and record Overview with the routing suggestion in view.
+
 Proof: launch a Debug build with `-TokeiProofFixture demo -TokeiProofMorning YES`.
 Add `-TokeiProofMorningWeekly YES` to select only weekly demo windows and use the
 fictional demo plan costs (Codex $20/month gives about $3 unused of $5 this week).
@@ -114,6 +121,9 @@ The demo-only switch delivers the same text as a banner when permission already 
 otherwise it prints `FACTORY-BLOCKER notification-permission morning-briefing` and the
 fictional text without requesting permission. Use `MorningBriefingTests` as fallback proof.
 Implementation: `Core/Notifications/MorningBriefing.swift`, `NotificationEngine.swift`,
-`BurnNudges.swift`, and `App/DemoFixture.swift`.
+`BurnNudges.swift`, `NotificationDestination.swift`, `App/AIUsageDashboardApp.swift`,
+`App/DashboardNavigator.swift`, `App/DemoMorningProof.swift`, `App/DemoFixture.swift`,
+and `UI/Overview/OverviewView.swift`.
 
 | Proof exports (Debug only) | Demo proof routes | `-TokeiProofSnapshotOut /path.png` renders the visible window content to PNG; `-TokeiProofClipOut /path.mov -TokeiProofClipSeconds 5` records the same content at 10 fps (1–60 seconds). Use `-TokeiProofFixture demo -TokeiProofVisible YES -TokeiProofRoute popover` or `overview.quota`. Output parent must exist; MOV destination must be new. Wait three seconds for layout, then export. Errors print to stderr. No Screen Recording grant; Release excludes the exporter. | `App/ProofCapture.swift`, `App/ProofRoute.swift` | `ProofCaptureTests`; pending Verifier: exported demo PNG and five-second Overview clip, then PR #218 |
+
