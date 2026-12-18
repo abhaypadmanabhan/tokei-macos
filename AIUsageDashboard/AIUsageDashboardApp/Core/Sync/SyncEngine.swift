@@ -165,8 +165,6 @@ public actor SyncEngine {
         await publishAgentSnapshot(published, burn: burn)
     }
 
-
-
     /// Rewrites the helper snapshot immediately without fetching provider accounts.
     public func publishRoutingPreferences() async {
         guard let lastProviderSnapshots else { return }
