@@ -165,11 +165,7 @@ public actor SyncEngine {
         await publishAgentSnapshot(published, burn: burn)
     }
 
-    private func publishAgentSnapshot(_ snapshots: [ProviderSnapshot], burn: BurnSnapshot?) async {
-        let timestamp = now()
-        let samples = await quotaSeriesStore.allSamples(since: timestamp.addingTimeInterval(-PaidCapacityUsed.lookback))
-        await agentSnapshotWriter.write(from: snapshots, generatedAt: timestamp, burn: burn, quotaSamples: samples)
-    }
+
 
     /// Rewrites the helper snapshot immediately without fetching provider accounts.
     public func publishRoutingPreferences() async {
@@ -289,5 +285,13 @@ public actor SyncEngine {
         Task {
             await watcher.stop()
         }
+    }
+}
+
+extension SyncEngine {
+    private func publishAgentSnapshot(_ snapshots: [ProviderSnapshot], burn: BurnSnapshot?) async {
+        let timestamp = now()
+        let samples = await quotaSeriesStore.allSamples(since: timestamp.addingTimeInterval(-PaidCapacityUsed.lookback))
+        await agentSnapshotWriter.write(from: snapshots, generatedAt: timestamp, burn: burn, quotaSamples: samples)
     }
 }
