@@ -98,6 +98,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        if response.actionIdentifier == MorningCommand.action,
+           response.notification.request.identifier.hasPrefix("morning_") {
+            let command = response.notification.request.content.userInfo[MorningCommand.commandKey] as? String
+            let copied = await MainActor.run {
+                MorningCommand.copy(action: MorningCommand.action, command: command, pasteboard: .general)
+            }
+            if copied {
+                try? await UserNotificationCenterWrapper().add(request: NotificationRequest(
+                    identifier: "route_command_copied", title: "Tokei", body: "Copied", sound: false
+                ))
+            }
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               NotificationDestination.destination(for: response.notification.request.identifier) == .overview
         else { return }
