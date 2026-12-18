@@ -5,9 +5,14 @@ enum StatusCommand {
     static func run(json: Bool, reader: SnapshotReader = SnapshotReader()) -> Int32 {
         do {
             let now = reader.now()
-            var snapshot = (try? reader.read()) ?? AgentSnapshot(
-                generatedAt: now, providers: [], aggregateUtilizationPercent: nil,
-                recommendation: nil, stale: true)
+            var snapshot: AgentSnapshot
+            do {
+                snapshot = try reader.read()
+            } catch let error as SnapshotReadError {
+                FileHandle.standardError.write(Data((error.message + "\n").utf8))
+                snapshot = AgentSnapshot(generatedAt: now, providers: [], aggregateUtilizationPercent: nil,
+                                         recommendation: nil, stale: true)
+            }
             if snapshot.paidCapacityUsed == nil {
                 snapshot.paidCapacityUsed = AgentPaidCapacityUsed(
                     since: snapshot.generatedAt.addingTimeInterval(-7 * 86_400), through: snapshot.generatedAt,

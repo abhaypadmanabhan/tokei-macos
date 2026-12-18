@@ -33,14 +33,13 @@ public enum PaidCapacityUsed {
                         sample.providerID == snapshot.providerID && sample.accountID == source.0
                             && (accounts.isEmpty || source.0 != nil)
                             && sample.windowType == window.type && sample.bucketKey == bucket
-                            && (sample.resetAt.map { sample.sampledAt <= $0 } ?? true)
                     }
-                    // nil reset is one unsegmented period, never a fabricated reset.
-                    let periods = Dictionary(grouping: matching, by: \.resetAt)
-                    let readings = periods.values.compactMap { period in
-                        period.max { $0.sampledAt < $1.sampledAt }.map {
+                    let readings = QuotaResetPeriods.group(matching).compactMap { period in
+                        period.samples.filter { sample in
+                            period.resetAt.map { sample.sampledAt < $0 } ?? true
+                        }.max { $0.sampledAt < $1.sampledAt }.map {
                             AgentPaidCapacityReading(usedPercent: $0.usedPercent,
-                                                     sampledAt: $0.sampledAt, resetAt: $0.resetAt)
+                                                     sampledAt: $0.sampledAt, resetAt: period.resetAt)
                         }
                     }.sorted { $0.sampledAt < $1.sampledAt }
                     let percent = mean(readings.map(\.usedPercent))
