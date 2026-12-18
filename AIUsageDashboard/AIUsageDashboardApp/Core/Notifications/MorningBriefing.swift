@@ -20,7 +20,10 @@ public struct MorningBriefing: Sendable {
     }
 
     public let window: ExpiringHeadroom
-    public let body: String
+    /// Shared with the popover when the morning notification was missed.
+    public let wasteSentence: String
+    public let routeAdvice: String
+    public var body: String { wasteSentence + " " + routeAdvice }
 
     /// All surfaces use the same candidates and ordering as the morning notification.
     public static func candidates(
@@ -70,8 +73,8 @@ public struct MorningBriefing: Sendable {
                     "$\(String(format: "%.0f", weekly.rounded())) this week)"
             }
         }
-        return Self(window: window, body: "\(window.providerName)\(account) \(label): " +
+        return Self(window: window, wasteSentence: "\(window.providerName)\(account) \(label): " +
                     "\(Int(window.unusedPercent.rounded()))% unused\(value), " +
-                    "resets \(formatter.string(from: window.resetAt)). \(advice)")
+                    "resets \(formatter.string(from: window.resetAt)).", routeAdvice: advice)
     }
 }
