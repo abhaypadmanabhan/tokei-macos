@@ -59,6 +59,20 @@ final class PaidCapacityStatusTests: XCTestCase {
         }
     }
 
+    func testMissingAndCorruptSnapshotsKeepNullJSONAndDistinctDiagnostics() throws {
+        let missing = try ReviewCLIProbe.run(["status", "--json"])
+        let corrupt = try ReviewCLIProbe.run(["status", "--json"], rawSnapshot: "{broken")
+        for output in [missing, corrupt] {
+            XCTAssertEqual(output.status, 69)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(
+                with: Data(output.text.utf8)) as? [String: Any])
+            XCTAssertTrue((object["paid_capacity_used"] as? [String: Any])?["used_percent"] is NSNull)
+        }
+        XCTAssertTrue(missing.stderr.contains("no usage snapshot found"))
+        XCTAssertTrue(corrupt.stderr.contains("is not valid JSON"))
+        XCTAssertNotEqual(missing.stderr, corrupt.stderr)
+    }
+
     func testLegacySnapshotHasNullCapacityAndUnavailableExit() throws {
         let snapshot = AgentSnapshot(generatedAt: Date(), providers: [],
                                      aggregateUtilizationPercent: nil, recommendation: nil)

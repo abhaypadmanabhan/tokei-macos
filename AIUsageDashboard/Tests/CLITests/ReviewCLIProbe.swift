@@ -7,10 +7,11 @@ enum ReviewCLIProbe {
         let status: Int32
         let reason: Process.TerminationReason
         let text: String
+        let stderr: String
     }
 
     static func run(
-        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false
+        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false, rawSnapshot: String? = nil
     ) throws -> Output {
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -24,14 +25,24 @@ enum ReviewCLIProbe {
             environment["TOKEI_SNAPSHOT_PATH"] = url.path
             process.environment = environment
         }
+        if snapshot == nil {
+            let url = directory.appendingPathComponent("snapshot.json")
+            if let rawSnapshot { try Data(rawSnapshot.utf8).write(to: url) }
+            var environment = ProcessInfo.processInfo.environment
+            environment["TOKEI_SNAPSHOT_PATH"] = url.path
+            process.environment = environment
+        }
+        let errors = Pipe()
         let output = Pipe()
         process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errors
         if closedOutput { try output.fileHandleForReading.close() }
         try process.run()
         let data = closedOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
+        let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return Output(status: process.terminationStatus, reason: process.terminationReason,
-                      text: String(bytes: data, encoding: .utf8) ?? "")
+                      text: String(bytes: data, encoding: .utf8) ?? "",
+                      stderr: String(decoding: errorData, as: UTF8.self))
     }
 }

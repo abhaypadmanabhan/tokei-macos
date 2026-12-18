@@ -25,6 +25,25 @@ final class PaidCapacityUsedTests: XCTestCase {
         XCTAssertEqual(metric.windows.map { $0.readings.count }, [1, 1])
     }
 
+    func testResetJitterCountsOneWindowAtItsLatestReading() throws {
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex)], samples: [
+            reading(.codex, 10, age: 300, resetIn: 100),
+            reading(.codex, 50, age: 200, resetIn: 101),
+            reading(.codex, 95, age: 100, resetIn: 102)
+        ], now: now)
+        XCTAssertEqual(metric.usedPercent, 95)
+        XCTAssertEqual(metric.windows.first?.readings.count, 1)
+    }
+
+    func testMergeResetEstimatesBeforeFilteringPreResetSamples() {
+        let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex)], samples: [
+            reading(.codex, 10, age: 300, resetIn: -100),
+            reading(.codex, 95, age: 99, resetIn: -101)
+        ], now: now)
+        XCTAssertEqual(metric.usedPercent, 95)
+        XCTAssertEqual(metric.windows.first?.readings.count, 1)
+    }
+
     func testResetMidweekCountsBothPeriodsWithoutGivingPlanExtraWeight() throws {
         let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex), plan(.claudeCode)], samples: [
             reading(.codex, 10, age: 200_000, resetIn: -86_400),
