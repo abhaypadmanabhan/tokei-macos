@@ -9,7 +9,7 @@ final class AgentRouteSnapshotTests: XCTestCase {
                                   source: "fixture", observedAt: now)
         let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         let route = try XCTUnwrap(snapshot.route)
         XCTAssertEqual(route.generatedAt, now)
         XCTAssertEqual(route.rows.first?.provider, "codex")

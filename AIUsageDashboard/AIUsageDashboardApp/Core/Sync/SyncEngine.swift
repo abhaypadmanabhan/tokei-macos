@@ -169,7 +169,7 @@ public actor SyncEngine {
     public func publishRoutingPreferences() async {
         guard let lastProviderSnapshots else { return }
         let published = SharedQuotaPool.deduplicated(lastProviderSnapshots, now: now())
-        await agentSnapshotWriter.write(from: published, burn: lastBurn)
+        await publishAgentSnapshot(published, burn: lastBurn)
     }
 
     public func startAutoSync() {

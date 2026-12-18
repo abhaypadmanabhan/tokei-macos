@@ -102,7 +102,7 @@ final class ExpiringHeadroomTests: XCTestCase {
         let nudges = BurnNudge.candidates(snapshot: burn, delivered: [:], windowKeys: [], now: instant)
         XCTAssertEqual(nudges.compactMap { $0.windowKey?.providerID }, [.claudeCode])
 
-        let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: instant, burn: burn)
+        let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: instant, burn: burn, quotaSamples: [])
         XCTAssertEqual(exported.burn?.expiring.map(\.provider), ["claude_code"])
         let cli = try ReviewCLIProbe.run(["burn"], snapshot: exported)
         XCTAssertEqual(cli.status, 0)

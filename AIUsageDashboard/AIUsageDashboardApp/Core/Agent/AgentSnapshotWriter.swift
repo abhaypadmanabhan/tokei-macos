@@ -42,7 +42,7 @@ public actor AgentSnapshotWriter {
     /// thrown, so it can't take down a refresh cycle.
     @discardableResult
     public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(),
-                      burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample] = [],
+                      burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample],
                       excludedProviders: Set<ProviderID> = RoutingPreferences.excludedProviders()) -> Bool {
         persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn,
                                    quotaSamples: quotaSamples, excludedProviders: excludedProviders))
@@ -54,7 +54,7 @@ public actor AgentSnapshotWriter {
     /// beyond the injected `generatedAt` — so schema encoding is directly testable.
     public static func buildSnapshot(
         from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil,
-        quotaSamples: [QuotaSample] = [], excludedProviders: Set<ProviderID> = []
+        quotaSamples: [QuotaSample], excludedProviders: Set<ProviderID> = []
     ) -> AgentSnapshot {
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in

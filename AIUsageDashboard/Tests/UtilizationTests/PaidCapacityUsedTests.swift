@@ -5,7 +5,7 @@ final class PaidCapacityUsedTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 2_000_000_000)
 
     func testSnapshotNamesUnknownPlanWithoutInventingZero() throws {
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [plan(.codex)], generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [plan(.codex)], generatedAt: now, quotaSamples: [])
         let json = try XCTUnwrap(JSONSerialization.jsonObject(
             with: AgentSnapshot.makeEncoder().encode(snapshot)) as? [String: Any])
         let metric = try XCTUnwrap(json["paid_capacity_used"] as? [String: Any])
