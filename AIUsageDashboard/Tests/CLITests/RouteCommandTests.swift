@@ -284,7 +284,7 @@ extension RouteCommandTests {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         func window(used: Double) -> QuotaWindow {
             QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
-                        resetAt: now.addingTimeInterval(3 * 86_400), confidence: .providerReported,
+                        resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
                         source: "fixture", observedAt: now)
         }
         let accounts = [("default", 40.0), ("account-2", 20.0)].map { label, used in
@@ -329,7 +329,7 @@ enum WasteRouteFixtures {
         func snapshot(used: Double = 40, readingAge: TimeInterval = 0, age: TimeInterval = 0) -> AgentSnapshot {
             let generated = now.addingTimeInterval(-age)
             let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
-                                     resetAt: now.addingTimeInterval(3 * 86_400), confidence: .providerReported,
+                                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
                                      source: "fixture", observedAt: now.addingTimeInterval(-readingAge))
             let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                             quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
