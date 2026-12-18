@@ -12,6 +12,16 @@ final class ExpiringHeadroomTests: XCTestCase {
         XCTAssertTrue(MorningBriefing.candidates(snapshots: [input], now: now).isEmpty)
     }
 
+    func testUntouchedKnownWindowQualifiesOnlyAfterHalfway() {
+        for (daysLeft, qualifies) in [(7.0, false), (6, false), (3.5, false), (2, true)] {
+            let input = snapshot(.codex, windows: [
+                window(.codex, .weekly, used: 0, resetIn: daysLeft * 86_400)
+            ])
+            XCTAssertEqual(!MorningBriefing.candidates(snapshots: [input], now: now).isEmpty,
+                           qualifies, "days left: \(daysLeft)")
+        }
+    }
+
     func testMorningSlowWindowWithOneDayLeftQualifies() {
         let input = snapshot(.codex, windows: [
             window(.codex, .weekly, used: 10, resetIn: 86_400)
