@@ -200,6 +200,18 @@ struct OverviewView: View {
             HairlineDivider()
             SectionHeading(RouteSuggestion.heading)
             RouteNextView(suggestion: viewModel.routeSuggestion)
+            ForEach(viewModel.overviewIdlePaidPlans) { plan in
+                HStack(spacing: PadzySpace.s) {
+                    ProviderIcon(provider: plan.providerID, size: 16)
+                        .accessibilityHidden(true)
+                    Text(plan.text)
+                        .font(.sans(size: 15))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(plan.text)
+            }
         }
     }
 

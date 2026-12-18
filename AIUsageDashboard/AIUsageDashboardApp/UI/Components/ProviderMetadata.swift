@@ -53,6 +53,19 @@ enum ProviderCapabilityTier {
 /// Static, UI-only facts about each provider that never need Core access: local
 /// paths, live-quota settings, and plan/tier display text.
 enum ProviderMetadata {
+    /// Bare launch commands only; copying never runs a shell or selects an account.
+    static func cliCommand(for providerID: ProviderID) -> String? {
+        switch providerID {
+        case .codex: return "codex"
+        case .claudeCode: return "claude"
+        case .cursor: return "cursor-agent"
+        case .gemini: return "gemini"
+        case .grok: return "grok"
+        case .opencode: return "opencode"
+        case .copilot, .antigravity, .cline: return nil
+        }
+    }
+
     static let liveQuotaProviders: Set<ProviderID> = [
         .claudeCode, .codex, .cursor, .antigravity, .grok, .copilot, .opencode
     ]

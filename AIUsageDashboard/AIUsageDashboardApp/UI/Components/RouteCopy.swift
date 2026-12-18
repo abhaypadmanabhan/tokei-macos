@@ -54,6 +54,12 @@ struct RouteSuggestion: Equatable {
         }
     }
 
+    /// A command is actionable only while this row recommends a fresh plan.
+    var copyCommand: String? {
+        guard state == .recommend, let target else { return nil }
+        return ProviderMetadata.cliCommand(for: target)
+    }
+
     static let heading = "Send work here next"
 
     static func moreLabel(state: State, count: Int) -> String {

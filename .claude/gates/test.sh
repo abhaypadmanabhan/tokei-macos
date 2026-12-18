@@ -11,7 +11,7 @@ xcodegen generate >/dev/null || fail "xcodegen generate failed"
 
 log "xcodebuild test ($TEST_SCHEME)"
 result_dir="$(mktemp -d)" || fail "could not create test result directory"
-trap 'rm -rf "${result_dir:?}"' EXIT
+trap 'rm -r "${result_dir:?}"' EXIT
 result_bundle="$result_dir/tests.xcresult"
 # Live-corpus smoke suites stay skipped unless a manual run sets TOKEI_REAL_LOGS=1.
 set -o pipefail
@@ -23,6 +23,7 @@ xcrun xcresulttool export attachments --path "$result_bundle" \
   --output-path "$result_dir/att" >/dev/null 2>&1 || true
 grep -rh 'peak growth bytes:' "$result_dir/att" 2>/dev/null || true
 if [ "$test_exit" -ne 0 ]; then
+  xcrun xcresulttool get test-results summary --path "$result_bundle" --format json >&2 || true
   printf '%s\n' "$out" | tail -60 >&2
   fail "tests failed ($TEST_SCHEME)"
 fi

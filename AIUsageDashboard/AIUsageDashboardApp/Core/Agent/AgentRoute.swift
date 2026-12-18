@@ -6,11 +6,19 @@ public struct AgentRoute: Codable, Sendable, Equatable {
     public let generatedAt: Date
     public let rows: [AgentRouteRow]
     public let unknown: [AgentRouteUnknown]
+    public let goingToWaste: [AgentWasteWindow]?
 
-    public init(generatedAt: Date, rows: [AgentRouteRow], unknown: [AgentRouteUnknown]) {
+    private enum CodingKeys: String, CodingKey {
+        case generatedAt, rows, unknown
+        case goingToWaste = "going_to_waste"
+    }
+
+    public init(generatedAt: Date, rows: [AgentRouteRow], unknown: [AgentRouteUnknown],
+                goingToWaste: [AgentWasteWindow]? = nil) {
         self.generatedAt = generatedAt
         self.rows = rows
         self.unknown = unknown
+        self.goingToWaste = goingToWaste
     }
 }
 
@@ -67,3 +75,25 @@ public struct AgentRouteUnknown: Codable, Sendable, Equatable {
 
 // The public tool target compiles AgentRoute.swift directly, so Core-only projection
 // lives in RoutePlan+Agent.swift instead of a canImport-dependent build path.
+
+/// Morning briefing candidates, projected without raw account IDs or selectors.
+public struct AgentWasteWindow: Codable, Sendable, Equatable {
+    public let provider: String
+    public let accountLabel: String?
+    public let windowType: String
+    public let windowLabel: String?
+    public let unusedPercent: Double
+    public let resetAt: Date
+    public let observedAt: Date
+
+    public init(provider: String, accountLabel: String?, windowType: String, windowLabel: String?,
+                unusedPercent: Double, resetAt: Date, observedAt: Date) {
+        self.provider = provider
+        self.accountLabel = accountLabel
+        self.windowType = windowType
+        self.windowLabel = windowLabel
+        self.unusedPercent = unusedPercent
+        self.resetAt = resetAt
+        self.observedAt = observedAt
+    }
+}

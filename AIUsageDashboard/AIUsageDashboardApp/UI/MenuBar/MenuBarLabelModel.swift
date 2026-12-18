@@ -41,15 +41,24 @@ final class MenuBarLabelModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
             .store(in: &subscriptions)
+        // A stalled sync must not leave an old quota sentence current forever.
+        // Equal values below never redraw the status item on a clock tick.
+        Timer.publish(every: PopoverFreshness.clockInterval, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] now in MainActor.assumeIsolated { self?.refresh(now: now) } }
+            .store(in: &subscriptions)
     }
 
-    func refresh() {
+    func refresh(now: Date = Date()) {
         guard let viewModel else { return }
         update(\.todayTotal, viewModel.menuBarTodayTotal)
         update(\.todayIsUnknown, viewModel.todayIsUnknown)
         let tightest = viewModel.tightestAccountPressure
         update(\.tightestPercent, tightest?.usedPercent)
-        update(\.spokenLabel, Self.spokenLabel(for: tightest))
+        let freshness = PopoverFreshness(viewModel: viewModel, now: now,
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            refreshingAfterUpdate: false, completedAt: nil)
+        update(\.spokenLabel, Self.spokenLabel(for: tightest, isStale: freshness.isStale, now: now))
         update(\.isLoading, viewModel.isLoading)
         let mode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? "")
         if mode == .lifetime {
@@ -61,12 +70,14 @@ final class MenuBarLabelModel {
     }
 
     /// The status item reveals only the quota sentence, never account labels or local totals.
-    static func spokenLabel(for reading: AccountPressureReading?) -> String {
+    static func spokenLabel(for reading: AccountPressureReading?, isStale: Bool = false, now: Date = Date()) -> String {
         guard let reading else { return "Tokei, no live quota reading yet" }
+        guard !isStale else { return "Tokei, no current reading" }
         let window = RouteSuggestion.windowName(type: reading.window, label: reading.windowLabel)
         let name = (reading.windowLabel ?? "").isEmpty ? window.lowercased() : window
+        let reset = reading.resetAt.map { ", resets in \(PaceCopy.lead($0.timeIntervalSince(now)))" } ?? ""
         return "Tokei, \(RouteSuggestion.percent(reading.usedPercent)) of \(reading.providerName) "
-            + "\(name) window used"
+            + "\(name) window used\(reset)"
     }
 
     /// Assigns only a changed value: an `@Observable` write notifies even when equal.
