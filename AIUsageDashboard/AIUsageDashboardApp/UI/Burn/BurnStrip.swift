@@ -13,6 +13,12 @@ struct BurnStrip: View {
     let onOpen: () -> Void
     let onCelebrationFinished: (UUID) -> Void
 
+    @EnvironmentObject private var viewModel: DashboardViewModel
+
+    private var routingExpiring: [ExpiringHeadroom] {
+        snapshot.expiring.filter { !viewModel.routingExcludedProviders.contains($0.providerID) }
+    }
+
     @Environment(\.dashboardVisible) private var visible
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
@@ -128,7 +134,7 @@ struct BurnStrip: View {
     private var expiringLine: some View {
         if let celebration {
             line(icon: "sparkles", text: celebration.title, color: PadzyTheme.ink)
-        } else if let top = snapshot.expiring.first {
+        } else if let top = routingExpiring.first {
             if visible {
                 TimelineView(.everyMinute) { context in
                     line(icon: "hourglass", text: BurnCopy.expiringLine(top, now: context.date), color: PadzyTheme.ink2)
@@ -164,7 +170,7 @@ struct BurnStrip: View {
             parts.append(BurnCopy.noGoalTitle)
         }
         parts.append("\(BurnCopy.streakTitle(snapshot.streak)). \(BurnCopy.streakDetail(snapshot.streak))")
-        if let top = snapshot.expiring.first {
+        if let top = routingExpiring.first {
             parts.append(BurnCopy.expiringSpoken(top, now: Date()))
         }
         return parts.joined(separator: ". ")
@@ -175,12 +181,14 @@ struct BurnStrip: View {
 
 #Preview("Burn strip · sample") {
     BurnStrip(snapshot: .sample(now: Date()), celebration: nil, onOpen: {}, onCelebrationFinished: { _ in })
+        .environmentObject(DashboardViewModel())
         .frame(width: 300)
         .background(PadzyTheme.menuPanel)
 }
 
 #Preview("Burn strip · empty") {
     BurnStrip(snapshot: .empty(now: Date()), celebration: nil, onOpen: {}, onCelebrationFinished: { _ in })
+        .environmentObject(DashboardViewModel())
         .frame(width: 300)
         .background(PadzyTheme.menuPanel)
 }

@@ -61,12 +61,12 @@ extension MCPServer {
 }
 
 extension MCPServer {
+    private static var emptyInput: [String: Any] {
+        ["type": "object", "properties": [String: Any](), "additionalProperties": false]
+    }
+
     func toolDefinitions() -> [[String: Any]] {
-        let emptyInput: [String: Any] = [
-            "type": "object",
-            "properties": [String: Any](),
-            "additionalProperties": false
-        ]
+        let emptyInput = Self.emptyInput
         var usageInput = emptyInput
         usageInput["properties"] = [
             "provider": ["type": "string", "enum": SnapshotReader.providerIDs.sorted()],
@@ -74,7 +74,7 @@ extension MCPServer {
         ]
         var routeInput = emptyInput
         routeInput["properties"] = ["for": ["type": "string", "enum": SnapshotReader.providerIDs.sorted()]]
-        var definitions: [[String: Any]] = [
+        let definitions: [[String: Any]] = [
             [
                 "name": ToolName.usage.rawValue,
                 // Trigger first, payload second: an agent decides whether to call from the
@@ -108,22 +108,32 @@ extension MCPServer {
             ],
             [
                 "name": ToolName.route.rawValue,
-                "description": "Which plan should the next task go to. Returns ranked flat-rate plans and one advice line. "
+                "description": "Which plan should the next task go to. Returns ranked flat-rate plans, one advice line "
+                    + "and going_to_waste windows from the morning briefing. "
                     + "Use for with a provider ID to check one agent. Unknown readings are withheld and nearly exhausted plans say avoid. "
                     + "Only short plain labels are returned; no account paths or selectors.",
                 "inputSchema": routeInput
             ]
         ]
+        return annotated(definitions)
+    }
+
+    private func annotated(_ definitions: [[String: Any]]) -> [[String: Any]] {
+        var definitions = definitions
         for index in definitions.indices {
             let usage = index == 0
             definitions[index]["title"] = ["Usage and quota", "Route recommendation", "Use it or lose it", "Which plan next"][index]
             definitions[index]["annotations"] = ["readOnlyHint": true, "idempotentHint": true, "openWorldHint": false]
             if negotiatedVersion == Self.protocolVersion {
                 if index == 3 {
-                    definitions[index]["outputSchema"] = ["type": "object", "required": ["generatedAt", "stale", "status", "rows", "unknown", "advice"],
+                    definitions[index]["outputSchema"] = [
+                        "type": "object",
+                        "required": ["generatedAt", "stale", "status", "rows", "unknown", "advice", "going_to_waste"],
                         "properties": ["generatedAt": ["type": "string", "format": "date-time"], "stale": ["type": "boolean"],
                                        "status": ["type": "string"], "rows": ["type": "array", "items": ["type": "object"]],
-                                       "unknown": ["type": "array", "items": ["type": "object"]], "advice": ["type": "string"]]]
+                                       "unknown": ["type": "array", "items": ["type": "object"]],
+                                       "advice": ["type": "string"],
+                                       "going_to_waste": ["type": "array", "items": ["type": "object"]]]]
                 } else {
                     definitions[index]["outputSchema"] = index == 2
                     ? ["type": "object", "required": ["generatedAt", "stale", "expiring"],

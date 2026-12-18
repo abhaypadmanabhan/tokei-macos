@@ -213,7 +213,6 @@ final class MCPServer {
     }
 
     // MARK: - tools/list
-
     private func filtered(_ snapshot: AgentSnapshot, provider: String?) -> AgentSnapshot {
         guard let provider else { return snapshot }
         return AgentSnapshot(schemaVersion: snapshot.schemaVersion, generatedAt: snapshot.generatedAt,
@@ -222,8 +221,9 @@ final class MCPServer {
                              stale: snapshot.stale, ageSeconds: snapshot.ageSeconds,
                              burn: snapshot.burn.map { AgentBurn(expiring: $0.expiring.filter { $0.provider == provider }) },
                              route: snapshot.route.map { AgentRoute(generatedAt: $0.generatedAt,
-                                                                   rows: $0.rows.filter { $0.provider == provider },
-                                                                   unknown: $0.unknown.filter { $0.provider == provider }) })
+                                        rows: $0.rows.filter { $0.provider == provider },
+                                        unknown: $0.unknown.filter { $0.provider == provider },
+                                        goingToWaste: $0.goingToWaste?.filter { $0.provider == provider }) })
     }
 
     // MARK: - tools/call

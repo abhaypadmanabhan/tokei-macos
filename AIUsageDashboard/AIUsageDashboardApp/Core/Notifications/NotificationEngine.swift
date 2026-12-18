@@ -61,6 +61,7 @@ public actor NotificationEngine {
         clock: Clock = SystemClock(),
         userDefaults: UserDefaults = .standard
     ) {
+        MorningBriefing.migratePreferences(in: userDefaults)
         self.notificationCenter = notificationCenter
         self.clock = clock
         self.userDefaults = userDefaults
@@ -118,7 +119,7 @@ public actor NotificationEngine {
 
     /// Shares the burn delivery lock so a refresh cannot race a reset-time nudge.
     public func evaluateMorning(for snapshots: [ProviderSnapshot], calendar: Calendar = .current) async {
-        guard burnNotificationsEnabled, !isEvaluatingBurn else { return }
+        guard !isEvaluatingBurn else { return }
         isEvaluatingBurn = true
         defer { isEvaluatingBurn = false }
         guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil else { return }
@@ -126,8 +127,7 @@ public actor NotificationEngine {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
         } catch { return }
         let now = clock.now()
-        guard burnNotificationsEnabled,
-              let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
+        guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
         let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
                                           title: "Tokei", body: briefing.body, sound: false)
         do {
@@ -142,9 +142,14 @@ public actor NotificationEngine {
         _ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar
     ) -> MorningBriefing? {
         burnState.advance(to: now, calendar: calendar)
-        guard calendar.component(.hour, from: now) >= 8,
+        guard userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
+              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
+              calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults),
               burnState.morningDay != calendar.startOfDay(for: now),
-              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar),
+              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
+                                                  planCosts: MaxxerPlanCostStore(defaults: userDefaults),
+                                                  excludedProviders: RoutingPreferences.excludedProviders(
+                                                    in: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing
