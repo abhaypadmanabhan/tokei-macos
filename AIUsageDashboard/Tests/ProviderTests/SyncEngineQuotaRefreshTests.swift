@@ -33,7 +33,54 @@ private actor QuotaRefreshProvider: UsageProvider {
     }
 }
 
+private struct RoutingQuotaProvider: UsageProvider {
+    let id: ProviderID = .codex
+    let displayName = "fixture"
+    let capabilities: ProviderCapabilities = [.quota]
+    let snapshot: ProviderSnapshot
+    func detectAvailability() async -> ProviderAvailability { .installed }
+    func authenticate() async throws -> AuthStatus { .authenticated }
+    func fetchSnapshot() async throws -> ProviderSnapshot { snapshot }
+}
+
 final class SyncEngineQuotaRefreshTests: XCTestCase {
+    func testRoutingPreferenceRepublishPreservesStoredPaidCapacity() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = UserDefaults.standard
+        let key = RoutingPreferences.excludedProvidersKey
+        let previous = defaults.object(forKey: key)
+        defer {
+            if let previous { defaults.set(previous, forKey: key) }
+            else { defaults.removeObject(forKey: key) }
+        }
+        RoutingPreferences.save([])
+        let now = Date()
+        let reading = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            quotaWindows: [QuotaWindow(providerID: .codex, type: .weekly, used: 54, limit: 100,
+                resetAt: now.addingTimeInterval(3600), confidence: .providerReported,
+                source: "fixture", observedAt: now)],
+            todayUsage: .unavailable, weekUsage: .unavailable)
+        let series = QuotaSeriesStore(now: { now }, directory: directory)
+        await series.append(from: [reading])
+        let writer = AgentSnapshotWriter(directory: directory)
+        let engine = SyncEngine(registry: ProviderRegistry(providers: [RoutingQuotaProvider(snapshot: reading)]),
+            store: UsageStore(directory: directory), quotaSeriesStore: series, agentSnapshotWriter: writer,
+            watcher: FileWatcher(paths: [directory]), evaluateThresholds: { _ in }, now: { now })
+        _ = await engine.refreshAll()
+        let url = await writer.location
+        let before = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(contentsOf: url))
+        XCTAssertEqual(before.paidCapacityUsed?.usedPercent, 54)
+        XCTAssertEqual(before.route?.rows.map(\.provider), ["codex"])
+        for excluded: Set<ProviderID> in [[.codex], []] {
+            RoutingPreferences.save(excluded)
+            await engine.publishRoutingPreferences()
+            let after = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(contentsOf: url))
+            XCTAssertEqual(after.paidCapacityUsed?.usedPercent, before.paidCapacityUsed?.usedPercent)
+            XCTAssertEqual(after.route?.rows.map(\.provider), excluded.isEmpty ? ["codex"] : [])
+        }
+    }
+
     private func engine(directory: URL, provider: QuotaRefreshProvider, sleeper: QuotaRefreshSleeper) -> SyncEngine {
         SyncEngine(registry: ProviderRegistry(providers: [provider]),
                    store: UsageStore(directory: directory), quotaSeriesStore: QuotaSeriesStore(directory: directory),

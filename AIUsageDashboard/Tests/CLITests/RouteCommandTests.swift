@@ -167,7 +167,7 @@ final class RouteCommandTests: XCTestCase {
                                   source: "fixture", observedAt: now)
         let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
-        return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
     }
 
     func testProcessFormattingJSONAndExitCodes() throws {
@@ -295,7 +295,7 @@ extension RouteCommandTests {
                                         quotaWindows: [window(used: 20)], todayUsage: .unavailable,
                                         weekUsage: .unavailable, accounts: accounts)
         let input = [provider]
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
         let result = RouteFormatting.output(snapshot, now: now)
         XCTAssertEqual(result.goingToWaste.map(\.accountLabel), ["account-2", "default"])
         XCTAssertEqual(result.goingToWaste.map(\.unusedPercent), [80, 60])
@@ -311,7 +311,7 @@ extension RouteCommandTests {
     func testDemoSnapshotRoutesThroughTheDebugHelper() throws {
         let now = Date()
         let input = DemoFixture.snapshots(now: now)
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
         let result = try ReviewCLIProbe.run(["route", "--json"], snapshot: snapshot)
         XCTAssertEqual(result.status, 0)
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any])
@@ -333,7 +333,7 @@ enum WasteRouteFixtures {
                                      source: "fixture", observedAt: now.addingTimeInterval(-readingAge))
             let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                             quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
-            return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: generated)
+            return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: generated, quotaSamples: [])
         }
         return [(snapshot(), 1), (snapshot(used: 70), 0),
                 (snapshot(readingAge: 1_801), 0), (snapshot(age: 601), 0)]

@@ -91,7 +91,7 @@ final class CacheReadHeadlineTests: XCTestCase {
                                cacheCreationTokens: 2_000, confidence: .localParsed)
         let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
                                         authStatus: .authenticated, todayUsage: today, weekUsage: today)
-        let agent = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let agent = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         let row = try XCTUnwrap(agent.providers.first)
         XCTAssertEqual(row.tokensToday, 3_500)
         XCTAssertEqual(row.cacheReadTokensToday, 100_000)
