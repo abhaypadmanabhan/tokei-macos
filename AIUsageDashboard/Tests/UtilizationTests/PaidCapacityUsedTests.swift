@@ -16,6 +16,15 @@ final class PaidCapacityUsedTests: XCTestCase {
         XCTAssertTrue(windows.first?["used_percent"] is NSNull)
     }
 
+    func testExcludedProviderStillCountsInPaidCapacityUsed() {
+        let snapshot = AgentSnapshotWriter.buildSnapshot(
+            from: [plan(.codex), plan(.claudeCode)], generatedAt: now,
+            quotaSamples: [reading(.codex, 30, age: 100), reading(.claudeCode, 90, age: 100)],
+            excludedProviders: [.claudeCode]
+        )
+        XCTAssertEqual(snapshot.paidCapacityUsed?.usedPercent, 60)
+    }
+
     func testEqualPlanWeightAndLatestReadingPerPeriod() throws {
         let metric = PaidCapacityUsed.calculate(snapshots: [plan(.codex), plan(.claudeCode)], samples: [
             reading(.codex, 5, age: 500), reading(.codex, 30, age: 100),

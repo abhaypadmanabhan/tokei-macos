@@ -67,7 +67,7 @@ public struct ExpiringHeadroom: Sendable, Equatable, Identifiable {
 /// including `now`.
 public enum ExpiringHeadroomFinder {
     public struct Policy: Sendable, Equatable {
-        /// Smallest unused share (0…100) worth flagging.
+        /// Smallest projected unused share at reset (0…100) worth flagging.
         public var minimumUnusedPercent: Double
         /// A reading older than this is not headroom: absence of fresh data is not room.
         public var maximumReadingAge: TimeInterval
@@ -161,7 +161,17 @@ public enum ExpiringHeadroomFinder {
             return nil
         }
         let usedPercent = min(100, max(0, used / limit * 100))
-        guard 100 - usedPercent >= policy.minimumUnusedPercent else { return nil }
+        var projectedUnused = 100 - usedPercent
+        if let pace = QuotaPace(window: window, now: now) {
+            if usedPercent == 0 {
+                // No usage means no measured pace: wait until most of the window has passed.
+                guard pace.elapsedPercent > 50 else { return nil }
+            } else {
+                guard pace.elapsedPercent > 0 else { return nil }
+                projectedUnused = 100 - usedPercent / pace.elapsedPercent * 100
+            }
+        }
+        guard projectedUnused >= policy.minimumUnusedPercent else { return nil }
         return ExpiringHeadroom(
             providerID: snapshot.providerID,
             providerName: snapshot.displayName,

@@ -1,6 +1,7 @@
 import SwiftUI
 import AIUsageDashboardCore
 import Sparkle
+import UserNotifications
 
 @main
 struct AIUsageDashboardApp: App {
@@ -78,8 +79,47 @@ struct AIUsageDashboardApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     static weak var shared: AppDelegate?
+
+    /// SwiftUI supplies its window action when the dashboard first mounts. A cold
+    /// notification launch can arrive before then; retain that request until ready.
+    var openDashboard: (() -> Void)? {
+        didSet {
+            if pendingNotificationOverview { showNotificationOverview() }
+        }
+    }
+    private var pendingNotificationOverview = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              NotificationDestination.destination(for: response.notification.request.identifier) == .overview
+        else { return }
+        await showNotificationOverview()
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    private func showNotificationOverview() {
+        guard let openDashboard else {
+            pendingNotificationOverview = true
+            return
+        }
+        pendingNotificationOverview = false
+        DashboardNavigator.shared.showNotificationOverview(viewModel: viewModel)
+        openDashboard()
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     #if TOKEI_WIDGET_DEV
     private let widgetPublisher = WidgetPublisher()

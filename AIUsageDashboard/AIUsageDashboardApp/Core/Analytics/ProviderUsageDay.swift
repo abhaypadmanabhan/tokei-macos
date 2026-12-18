@@ -22,11 +22,53 @@ public struct ProviderUsageDay: Identifiable, Equatable, Sendable {
 }
 
 extension DashboardViewModel {
+    /// Independent of the chart range: an idle subscription must not disappear on 7D.
+    public var overviewIdlePaidPlans: [IdlePaidPlan] {
+        let costs = MaxxerPlanCostStore(defaults: burnDefaults)
+        let now = now()
+        let today = analyticsCalendar.startOfDay(for: now)
+        let days = UsageAnalytics.providerTrend(
+            snapshots: snapshots, hiddenProviders: hiddenProviders,
+            range: .lifetime, calendar: analyticsCalendar, now: now
+        )
+        var lastUsed: [ProviderID: Date] = [:]
+        for day in days where day.date <= today {
+            for contribution in day.providers { lastUsed[contribution.provider] = day.date }
+        }
+        return ProviderID.allCases.compactMap { id -> IdlePaidPlan? in
+            // No history means no known age; do not invent a "not used in N days" claim.
+            guard let cost = costs.monthlyUSD(for: id.rawValue), let last = lastUsed[id],
+                  let idleDays = analyticsCalendar.dateComponents([.day], from: last, to: today).day,
+                  idleDays >= 5 else { return nil }
+            let name = snapshots.first { $0.providerID == id }?.displayName ?? id.rawValue
+            return IdlePaidPlan(providerID: id, name: name, monthlyUSD: cost, idleDays: idleDays)
+        }
+        .sorted {
+            if $0.monthlyUSD != $1.monthlyUSD { return $0.monthlyUSD > $1.monthlyUSD }
+            return $0.providerID.rawValue < $1.providerID.rawValue
+        }
+        .prefix(2).map { $0 }
+    }
+
     public var overviewProviderTrend: [ProviderUsageDay] {
         UsageAnalytics.providerTrend(
             snapshots: snapshots, hiddenProviders: hiddenProviders,
             range: range, calendar: analyticsCalendar, now: now()
         )
+    }
+}
+
+public struct IdlePaidPlan: Identifiable, Equatable, Sendable {
+    public let providerID: ProviderID
+    public let name: String
+    public let monthlyUSD: Double
+    public let idleDays: Int
+    public var id: ProviderID { providerID }
+
+    public var text: String {
+        let amount = monthlyUSD.formatted(.number.locale(Locale(identifier: "en_US"))
+            .precision(.fractionLength(0...2)))
+        return "\(name): paid $\(amount)/month, not used in \(idleDays) days"
     }
 }
 
