@@ -23,7 +23,7 @@ final class MorningBriefingTests: XCTestCase {
     }
 
     private func snapshot(_ provider: ProviderID = .codex, used: Double = 36,
-                          type: QuotaWindowType = .weekly, resetIn: TimeInterval = 3 * 86_400,
+                          type: QuotaWindowType = .weekly, resetIn: TimeInterval = 86_400,
                           age: TimeInterval? = 0, confidence: MetricConfidence = .providerReported,
                           time: Date? = nil) -> ProviderSnapshot {
         let instant = time ?? now
@@ -130,9 +130,9 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(asked, 0)
     }
 
-    func testFortyPercentAtSevenDayBoundaryQualifies() async {
+    func testUnknownLengthFortyPercentAtSevenDayBoundaryQualifies() async {
         let center = MorningCenter()
-        await engine(center).evaluateThresholds(for: [snapshot(used: 60, resetIn: 7 * 86_400, confidence: .exact)])
+        await engine(center).evaluateThresholds(for: [snapshot(used: 60, type: .monthly, resetIn: 7 * 86_400, confidence: .exact)])
         let sent = await center.requests
         XCTAssertEqual(sent.count, 1)
         XCTAssertTrue(sent.first?.body.contains("40% unused") == true)

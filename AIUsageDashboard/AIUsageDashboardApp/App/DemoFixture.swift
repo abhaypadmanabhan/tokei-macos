@@ -160,7 +160,7 @@ enum DemoFixture {
             windows: [
                 window(.codex, .fiveHour, used: 23, resetIn: 41 * 60, duration: 5 * 3_600,
                        observed: observed, now: now, bucket: "codex_primary"),
-                window(.codex, .weekly, used: 36, resetIn: 4 * 86_400 + 2 * 3_600, duration: 7 * 86_400,
+                window(.codex, .weekly, used: 36, resetIn: 86_400, duration: 7 * 86_400,
                        observed: observed, now: now, bucket: "codex_secondary")
             ],
             warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
