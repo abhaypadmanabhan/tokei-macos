@@ -39,26 +39,6 @@ final class MorningBriefingTests: XCTestCase {
         NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
     }
 
-    func testPopoverWasteSentenceMatchesBriefingWithoutRouteAdvice() throws {
-        var utc = Calendar(identifier: .gregorian)
-        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
-        utc.locale = Locale(identifier: "en_US_POSIX")
-        let instant = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8)))
-        let briefing = try XCTUnwrap(MorningBriefing.make(
-            snapshots: [snapshot(used: 38, time: instant)], now: instant, calendar: utc))
-        XCTAssertEqual(briefing.wasteSentence, "Codex weekly: 62% unused, resets Thu 08:00.")
-        XCTAssertEqual(briefing.body, briefing.wasteSentence + " Route today's work to Codex.")
-    }
-
-    func testPopoverWasteSentenceAbsentForStaleOrNonqualifyingSnapshots() {
-        for input in [[], [snapshot(age: 1800)], [snapshot(age: nil)], [snapshot(used: 61)]] {
-            XCTAssertNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
-        }
-        let input = [snapshot()]
-        XCTAssertNotNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
-        XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
-    }
-
     func testStoredRoutingExclusionRemovesProviderFromMorningNotification() async {
         defaults.set(["codex"], forKey: "routingExcludedProviderIDs")
         let center = MorningCenter()
@@ -338,4 +318,27 @@ extension MorningBriefingTests {
                        "Codex weekly: 64% unused (about $3 of $5 this week), resets Fri 10:00. " +
                        "Route today's work to Claude Code.")
     }
+}
+
+extension MorningBriefingTests {
+    func testPopoverWasteSentenceMatchesBriefingWithoutRouteAdvice() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        utc.locale = Locale(identifier: "en_US_POSIX")
+        let instant = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8)))
+        let briefing = try XCTUnwrap(MorningBriefing.make(
+            snapshots: [snapshot(used: 38, time: instant)], now: instant, calendar: utc))
+        XCTAssertEqual(briefing.wasteSentence, "Codex weekly: 62% unused, resets Thu 08:00.")
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " Route today's work to Codex.")
+    }
+
+    func testPopoverWasteSentenceAbsentForStaleOrNonqualifyingSnapshots() {
+        for input in [[], [snapshot(age: 1800)], [snapshot(age: nil)], [snapshot(used: 61)]] {
+            XCTAssertNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
+        }
+        let input = [snapshot()]
+        XCTAssertNotNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
+        XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
+    }
+
 }

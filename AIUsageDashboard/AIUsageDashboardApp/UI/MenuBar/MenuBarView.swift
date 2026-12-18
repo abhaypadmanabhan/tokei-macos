@@ -206,7 +206,8 @@ struct MenuBarView: View {
                 VStack(alignment: .leading, spacing: PadzySpace.s) {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         if let sentence = MorningBriefing.make(
-                            snapshots: activeSnapshots, now: context.date, planCosts: MaxxerPlanCostStore()
+                            snapshots: activeSnapshots, now: context.date, planCosts: MaxxerPlanCostStore(),
+                            excludedProviders: RoutingPreferences.excludedProviders(in: .standard)
                         )?.wasteSentence {
                             Text(sentence)
                                 .font(.sans(size: 12.5))
