@@ -206,6 +206,7 @@ struct DashboardView: View {
         case .overview:
             OverviewView(
                 routeRequest: navigator.notificationOverviewRequest,
+                onRouteRequestHandled: navigator.handledNotificationOverview,
                 onSelectProvider: { openProvider($0) },
                 onAddAgent: { showingAddAgent = true },
                 onOpenSettings: { openSettings() },

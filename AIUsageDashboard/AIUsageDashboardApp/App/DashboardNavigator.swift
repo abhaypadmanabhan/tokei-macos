@@ -20,9 +20,18 @@ final class DashboardNavigator: ObservableObject {
     /// Each notification click reveals the route suggestion, even when already on Overview.
     @Published private(set) var notificationOverviewRequest = 0
 
+    private var notificationOverviewSequence = 0
+
     func showNotificationOverview(viewModel: DashboardViewModel) {
         select(.overview, viewModel: viewModel)
-        notificationOverviewRequest += 1
+        notificationOverviewSequence += 1
+        notificationOverviewRequest = notificationOverviewSequence
+    }
+
+    /// Ignore a cancelled task's completion if a newer click is already pending.
+    func handledNotificationOverview(_ request: Int) {
+        guard notificationOverviewRequest == request else { return }
+        notificationOverviewRequest = 0
     }
 
     var canGoBack: Bool { section.isDrillIn }

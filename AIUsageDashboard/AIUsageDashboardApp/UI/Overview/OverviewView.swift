@@ -21,6 +21,7 @@ struct OverviewView: View {
 
     /// A nonzero request reveals the routing section after a notification click.
     var routeRequest = 0
+    var onRouteRequestHandled: (Int) -> Void = { _ in }
 
     /// Open a provider's drill-in (wired by `DashboardView` to `openProvider`).
     var onSelectProvider: (ProviderID) -> Void = { _ in }
@@ -109,6 +110,7 @@ struct OverviewView: View {
                 await Task.yield()
                 guard !Task.isCancelled else { return }
                 proxy.scrollTo("notification-route", anchor: .top)
+                onRouteRequestHandled(routeRequest)
             }
         }
     }
