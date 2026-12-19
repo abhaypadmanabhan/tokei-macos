@@ -47,7 +47,7 @@ final class RouteMCPTests: XCTestCase {
         for (providers, target, avoided) in cases {
             let directory = try CLITestSupport.temporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
-            let snapshot = AgentSnapshotWriter.buildSnapshot(from: providers, generatedAt: now)
+            let snapshot = AgentSnapshotWriter.buildSnapshot(from: providers, generatedAt: now, quotaSamples: [])
             let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
             let helper = try MCPProcessHarness(snapshotURL: url)
             defer { helper.stop() }
@@ -95,7 +95,7 @@ final class RouteMCPTests: XCTestCase {
                                    source: "fixture", observedAt: now)]
         let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable)
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)

@@ -28,7 +28,7 @@ final class RoutingPreferenceProcessTests: XCTestCase {
         let writer = AgentSnapshotWriter(directory: directory)
         for excluded in [["codex"], ["codex", "claude_code"], [String]()] {
             defaults.set(excluded, forKey: key)
-            let written = await writer.write(from: providers, generatedAt: now)
+            let written = await writer.write(from: providers, generatedAt: now, quotaSamples: [])
             XCTAssertTrue(written)
             let url = await writer.location
             let snapshot = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(contentsOf: url))
