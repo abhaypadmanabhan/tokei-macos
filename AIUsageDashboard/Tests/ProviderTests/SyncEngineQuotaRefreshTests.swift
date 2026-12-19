@@ -51,8 +51,11 @@ final class SyncEngineQuotaRefreshTests: XCTestCase {
         let key = RoutingPreferences.excludedProvidersKey
         let previous = defaults.object(forKey: key)
         defer {
-            if let previous { defaults.set(previous, forKey: key) }
-            else { defaults.removeObject(forKey: key) }
+            if let previous {
+                defaults.set(previous, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
         }
         RoutingPreferences.save([])
         let now = Date()

@@ -117,7 +117,9 @@ final class AgentSnapshotWriterTests: XCTestCase {
                 window(.monthly, used: 55) // kept
             ]
         )
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: []).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
         XCTAssertEqual(provider.windows.count, 2)
         XCTAssertEqual(provider.windows.map(\.type).sorted(), ["daily", "monthly"])
         XCTAssertEqual(provider.windows.first(where: { $0.type == "daily" })?.usedPercent, 70)
@@ -196,7 +198,9 @@ final class AgentSnapshotWriterTests: XCTestCase {
             ]
         )
 
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: []).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
 
         XCTAssertEqual(provider.accounts?.map(\.label), ["default", "account-1"])
         XCTAssertEqual(provider.accounts?.first?.windows.first?.usedPercent, 90)
@@ -207,7 +211,9 @@ final class AgentSnapshotWriterTests: XCTestCase {
     /// absent, not empty, so existing readers see no change at all.
     func testSingleAccountProvidersOmitTheAccountsField() {
         let snap = snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 55)])
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: []).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
         XCTAssertNil(provider.accounts)
     }
 
