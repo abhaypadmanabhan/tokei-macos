@@ -103,14 +103,11 @@ final class TargetedRefreshTests: XCTestCase {
         clock.advance(to: 100)
     }
 
-    func testClaudeFileEventDoesNotRefreshCodex() async throws {
+    func testClaudeFileEventDoesNotRefreshCodex() async {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         let claudeLogs = home.appendingPathComponent(".claude/projects")
         let codexLogs = home.appendingPathComponent(".codex/sessions")
-        for directory in [claudeLogs, codexLogs] {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        }
         let claude = CountingRefreshProvider(.claudeCode)
         let codex = CountingRefreshProvider(.codex)
         let output = home.appendingPathComponent("output")
@@ -122,19 +119,20 @@ final class TargetedRefreshTests: XCTestCase {
             evaluateThresholds: { _ in }
         )
         _ = await engine.refreshAll()
-        await engine.startAutoSync()
-        try await Task.sleep(nanoseconds: 200_000_000)
-        try Data("fixture".utf8).write(to: claudeLogs.appendingPathComponent("session.jsonl"))
-        for _ in 0..<500 {
-            if await claude.calls > 1 { break }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        // Exercise one known Claude event. A live stream can deliver additional
+        // events for either watched root, requiring additional provider refreshes.
+        // FileWatcherTests covers delivery from real filesystem writes separately.
+        await engine.handleFileEvent(.init(path: claudeLogs.appendingPathComponent("session.jsonl").path))
         let claudeCalls = await claude.calls
         let codexCalls = await codex.calls
-        await engine.stopAutoSync()
-        await watcher.stop()
-        XCTAssertGreaterThan(claudeCalls, 1, "the real FSEvent must reach sync")
+        XCTAssertEqual(claudeCalls, 2, "a Claude event must refresh Claude exactly once")
         XCTAssertEqual(codexCalls, 1, "a Claude file event must leave Codex alone")
+
+        await engine.handleFileEvent(.init(path: codexLogs.appendingPathComponent("session.jsonl").path))
+        let claudeAfterCodex = await claude.calls
+        let codexAfterCodex = await codex.calls
+        XCTAssertEqual(claudeAfterCodex, 2, "a Codex event must leave Claude alone")
+        XCTAssertEqual(codexAfterCodex, 2, "a Codex event must refresh Codex exactly once")
     }
 
     func testHiddenWritesRunAtMostOncePerFifteenSecondsAndOpeningCatchesUp() async throws {

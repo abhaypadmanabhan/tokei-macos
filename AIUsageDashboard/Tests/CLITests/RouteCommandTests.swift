@@ -127,9 +127,9 @@ final class RouteCommandTests: XCTestCase {
     func testJSONRetainsTheRouteContractWithARebuiltReason() throws {
         let output = RouteFormatting.output(copySnapshot(), now: copyNow)
         let before = #"{"advice":"Send the next task to Codex. Use this plan before unused capacity resets in 42m.","generatedAt":"2023-11-14T22:13:20Z","rows":[{"disposition":"ready","expiringAt":"2023-11-14T22:55:20Z","id":"codex:1","paceState":"behind","provider":"codex","providerName":"Codex","reason":"Use this plan before unused capacity resets in 42m.","remainingPercent":62,"resetAt":"2023-11-14T22:55:20Z","secondsToReset":2520,"validUntil":"2023-11-14T22:18:20Z","windowType":"fiveHour"}],"stale":false,"status":"ready","unknown":[]}"#
-        XCTAssertEqual(try AgentSnapshot.makeEncoder().encode(output), Data(before.utf8))
+        XCTAssertEqual(try withoutWasteField(AgentSnapshot.makeEncoder().encode(output)), Data(before.utf8))
         _ = RouteFormatting.render(output)
-        XCTAssertEqual(try AgentSnapshot.makeEncoder().encode(output), Data(before.utf8))
+        XCTAssertEqual(try withoutWasteField(AgentSnapshot.makeEncoder().encode(output)), Data(before.utf8))
     }
 
     func testProcessJSONBytesRemainTheOriginalRouteContract() throws {
@@ -147,7 +147,17 @@ final class RouteCommandTests: XCTestCase {
         """
         let result = try ReviewCLIProbe.run(["route", "--json"], snapshot: value)
         XCTAssertEqual(result.status, 0)
-        XCTAssertEqual(Data(result.text.utf8), Data((before + "\n").utf8))
+        XCTAssertEqual(withoutWasteField(Data(result.text.utf8)), Data((before + "\n").utf8))
+    }
+
+    private func withoutWasteField(_ data: Data) -> Data {
+        guard let text = String(bytes: data, encoding: .utf8) else {
+            XCTFail("Route JSON must be UTF-8")
+            return Data()
+        }
+        let addition = #""going_to_waste":[],"#
+        XCTAssertTrue(text.contains(addition))
+        return Data(text.replacingOccurrences(of: addition, with: "").utf8)
     }
 
     private func snapshot(used: Double = 40, age: TimeInterval = 0, reset: TimeInterval = 600) -> AgentSnapshot {
@@ -157,7 +167,7 @@ final class RouteCommandTests: XCTestCase {
                                   source: "fixture", observedAt: now)
         let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
-        return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
     }
 
     func testProcessFormattingJSONAndExitCodes() throws {
@@ -224,5 +234,108 @@ final class RouteCommandTests: XCTestCase {
         XCTAssertEqual(result.exitCode, 0)
         XCTAssertEqual(RouteFormatting.output(value, now: now.addingTimeInterval(101)).exitCode, 69)
         XCTAssertEqual(RouteFormatting.output(value, now: now.addingTimeInterval(-61)).exitCode, 69)
+    }
+}
+
+extension RouteCommandTests {
+    func testGoingToWasteOneEmptyAndStaleThroughRealHelper() throws {
+        for (value, count) in WasteRouteFixtures.cases() {
+            let result = try ReviewCLIProbe.run(["route", "--json"], snapshot: value)
+            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any])
+            let windows = try XCTUnwrap(payload["going_to_waste"] as? [[String: Any]])
+            XCTAssertEqual(windows.count, count)
+            if count == 1 {
+                XCTAssertEqual(windows[0]["provider"] as? String, "codex")
+                XCTAssertEqual(windows[0]["windowType"] as? String, "weekly")
+                XCTAssertEqual(windows[0]["unusedPercent"] as? Double, 60)
+                XCTAssertNotNil(windows[0]["resetAt"] as? String)
+                XCTAssertEqual(result.status, 0)
+            }
+            let text = try ReviewCLIProbe.run(["route"], snapshot: value).text
+            XCTAssertEqual(text.components(separatedBy: "\n").filter { $0.hasPrefix("Going to waste:") }.count, count)
+        }
+        let filtered = try ReviewCLIProbe.run(
+            ["route", "--json", "--for", "gemini"], snapshot: WasteRouteFixtures.cases()[0].0)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(filtered.text.utf8)) as? [String: Any])
+        XCTAssertEqual((payload["going_to_waste"] as? [Any])?.count, 0)
+    }
+
+    func testSavedWasteReadingExpiresAtReaderBoundaryAndSanitizesLabels() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func output(observed: Date, reset: Date = now.addingTimeInterval(600)) -> RouteOutput {
+            let window = AgentWasteWindow(provider: "codex", accountLabel: "person@example.com",
+                                          windowType: "weekly", windowLabel: "bad\nlabel", unusedPercent: 60,
+                                          resetAt: reset, observedAt: observed)
+            let value = AgentSnapshot(generatedAt: now, providers: [], aggregateUtilizationPercent: nil,
+                                      recommendation: nil, route: AgentRoute(generatedAt: now, rows: [], unknown: [],
+                                                        goingToWaste: [window]))
+            return RouteFormatting.output(value, now: now)
+        }
+        let fresh = output(observed: now.addingTimeInterval(-1_799))
+        XCTAssertEqual(fresh.goingToWaste.count, 1)
+        XCTAssertEqual(fresh.goingToWaste[0].accountLabel, "account")
+        XCTAssertNil(fresh.goingToWaste[0].windowLabel)
+        XCTAssertTrue(output(observed: now.addingTimeInterval(-1_800)).goingToWaste.isEmpty)
+        XCTAssertTrue(output(observed: now.addingTimeInterval(1)).goingToWaste.isEmpty)
+        XCTAssertTrue(output(observed: now, reset: now).goingToWaste.isEmpty)
+    }
+
+    func testAccountWindowsMatchMorningSelectionWithoutHeadlineDuplicate() throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func window(used: Double) -> QuotaWindow {
+            QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+                        resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                        source: "fixture", observedAt: now)
+        }
+        let accounts = [("default", 40.0), ("account-2", 20.0)].map { label, used in
+            ProviderAccountUsage(id: "/demo/" + label, accountID: label, label: label,
+                                 quotaWindows: [window(used: used)], todayUsage: .unavailable, quotaStatus: .eligible)
+        }
+        let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                        quotaWindows: [window(used: 20)], todayUsage: .unavailable,
+                                        weekUsage: .unavailable, accounts: accounts)
+        let input = [provider]
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
+        let result = RouteFormatting.output(snapshot, now: now)
+        XCTAssertEqual(result.goingToWaste.map(\.accountLabel), ["account-2", "default"])
+        XCTAssertEqual(result.goingToWaste.map(\.unusedPercent), [80, 60])
+        XCTAssertEqual(MorningBriefing.make(snapshots: input, now: now)?.window.accountLabel, "account-2")
+        let data = try AgentSnapshot.makeEncoder().encode(snapshot)
+        let decoded = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: data)
+        XCTAssertEqual(decoded.route?.goingToWaste, snapshot.route?.goingToWaste)
+        let text = RouteFormatting.render(result)
+        XCTAssertEqual(text.components(separatedBy: "\n").filter { $0.hasPrefix("Going to waste:") }.count, 1)
+        XCTAssertFalse(text.contains("/demo/"))
+    }
+
+    func testDemoSnapshotRoutesThroughTheDebugHelper() throws {
+        let now = Date()
+        let input = DemoFixture.snapshots(now: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
+        let result = try ReviewCLIProbe.run(["route", "--json"], snapshot: snapshot)
+        XCTAssertEqual(result.status, 0)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any])
+        let windows = try XCTUnwrap(payload["going_to_waste"] as? [[String: Any]])
+        XCTAssertFalse(windows.isEmpty)
+        XCTAssertEqual(windows.first?["provider"] as? String, "codex")
+        print("DEMO ROUTE JSON: " + result.text)
+    }
+}
+
+// The 3-day reset is outside the burn nudge horizon but inside the morning briefing's.
+enum WasteRouteFixtures {
+    static func cases() -> [(AgentSnapshot, Int)] {
+        let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        func snapshot(used: Double = 40, readingAge: TimeInterval = 0, age: TimeInterval = 0) -> AgentSnapshot {
+            let generated = now.addingTimeInterval(-age)
+            let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+                                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                                     source: "fixture", observedAt: now.addingTimeInterval(-readingAge))
+            let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                            quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+            return AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: generated, quotaSamples: [])
+        }
+        return [(snapshot(), 1), (snapshot(used: 70), 0),
+                (snapshot(readingAge: 1_801), 0), (snapshot(age: 601), 0)]
     }
 }

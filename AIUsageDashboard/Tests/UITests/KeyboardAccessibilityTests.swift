@@ -73,11 +73,14 @@ final class KeyboardAccessibilityTests: XCTestCase {
         let selector = try section(
             overview, from: "struct OverviewMetricSelector: View", to: "struct DottedUnderline: View"
         )
-        XCTAssertTrue(
-            selector.contains("isActive ? PadzyTheme.ink : PadzyTheme.ink3"),
-            "Inactive lens labels need the same readable ink as the other selectors"
-        )
-        XCTAssertTrue(selector.contains(".accessibilityValue(isActive ? \"selected\" : \"not selected\")"))
+        // The native control supplies contrast and radio-button selection to VoiceOver.
+        XCTAssertTrue(selector.contains("Picker(\"Measure\", selection: $metric"))
+        XCTAssertTrue(selector.contains(".pickerStyle(.segmented)"))
+        XCTAssertTrue(selector.contains("ForEach(OverviewMetric.allCases)"))
+        XCTAssertTrue(selector.contains("Text(option.title).tag(option)"))
+        XCTAssertFalse(selector.contains(".foreground"), "Preserve native active and inactive contrast")
+        XCTAssertFalse(selector.contains(".accessibilityHidden"))
+        XCTAssertFalse(selector.contains(".accessibilityValue"), "Preserve native selection state")
     }
 
     /// App-only state is exercised by the menu self-test; keep its shortcut wiring from disappearing.

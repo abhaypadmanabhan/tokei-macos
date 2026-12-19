@@ -495,7 +495,9 @@ private struct ValueRow: View {
     private var agentCell: some View {
         HStack(spacing: 11) {
             if let providerID {
-                ProviderBrandMark.tinted(providerID, size: 22)
+                ProviderIcon(provider: providerID, size: 16)
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
             }
             Text(displayName)
                 .font(.sans(size: 14, weight: .medium))

@@ -10,9 +10,14 @@ import AIUsageDashboardCore
 enum AgentDetection {
     /// True iff any of this provider's declared local read-paths exists on disk.
     /// Tilde is expanded; a bare marker file or directory both count.
-    static func isInstalled(_ providerID: ProviderID, fileManager: FileManager = .default) -> Bool {
+    static func isInstalled(
+        _ providerID: ProviderID, fileManager: FileManager = .default, home: URL? = nil
+    ) -> Bool {
+        let home = home ?? fileManager.homeDirectoryForCurrentUser
         for raw in ProviderMetadata.localPaths(for: providerID) {
-            let expanded = (raw as NSString).expandingTildeInPath
+            let expanded = raw.hasPrefix("~/")
+                ? home.appendingPathComponent(String(raw.dropFirst(2))).path
+                : raw
             if fileManager.fileExists(atPath: expanded) { return true }
         }
         return false

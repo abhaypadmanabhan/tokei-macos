@@ -2,28 +2,18 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class PopoverHeaderTests: XCTestCase {
-    private var app: URL {
+    var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
     }
 
     func testUpgradeHeaderFollowsRealCacheDiscardAndRefreshCompletion() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
-        guard menu.contains("refreshingAfterUpdate: cacheUpgrade.isRefreshing") else {
-            return XCTFail("The popover must show the real cache-upgrade state")
-        }
-        XCTAssertTrue(menu.contains("if let refreshLine"), "Idle freshness must not reserve a line")
-        XCTAssertTrue(menu.contains("dataAt: dataAt, now: clock, updating:"),
-                      "The age line must use the same live reading as the hero's staleness")
         let copy = try String(
             contentsOf: app.appendingPathComponent("UI/Components/SavedAgeCopy.swift"), encoding: .utf8
         )
         let theme = try String(
             contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"), encoding: .utf8
         )
-        let sync = try String(contentsOf: app.appendingPathComponent("Core/Sync/SyncEngine.swift"), encoding: .utf8)
-        XCTAssertTrue(sync.contains("defer { (upgradeState ?? .shared).finish() }"),
-                      "The refresh boundary must guarantee cleanup on every return")
         let output = try probe(theme + "\n" + copy + "\n" + upgradeProbe)
         XCTAssertTrue(output.contains(
             "PASS upgrade, ordinary, missing, corrupt and calendar caches; completion"
@@ -115,15 +105,16 @@ final class PopoverHeaderTests: XCTestCase {
                     }
                     if cost == nil {
                         precondition(caption == "today")
+                        if tokens == 999_900_000 {
+                            precondition(amount == "1.00B new tokens")
+                        }
                     } else {
                         precondition(caption == "on your plans today", "priced burn keeps its plan context")
                     }
                     print("MEASURE \(amount) \(caption): \(measured) <= \(available)")
                 }
             }
-            let long = BurnDay(day: now, valueUSD: nil, tokens: 999_900_000,
-                goal: BurnGoal(unit: .tokens, target: 100), progress: 0.5)
-            precondition(width(BurnCopy.todayAmount(long), BurnCopy.todayOnPlans) > available,
+            precondition(width("1000M new tokens", BurnCopy.todayOnPlans) > available,
                 "The old long caption must reproduce the clipped header")
             print("PASS measured no-cost and cost headers at 212pt")
         }
@@ -230,7 +221,7 @@ final class PopoverHeaderTests: XCTestCase {
     }
     """#
 
-    private func probe(_ program: String, arguments: [String] = []) throws -> String {
+    func probe(_ program: String, arguments: [String] = []) throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tokei-header-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

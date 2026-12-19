@@ -43,6 +43,15 @@ struct LiveQuotaSettingsSection: View {
                         if let key = ProviderMetadata.liveQuotaEnabledKey(for: id) {
                             LiveQuotaToggleRow(providerID: id, name: displayName(id), key: key, onChange: onChange)
                         }
+                        if id == .grok {
+                            Text("""
+                                To keep this current, Tokei runs `grok models` to renew the Grok CLI's \
+                                sign-in when it expires.
+                                """)
+                                .font(.sans(size: 11))
+                                .foregroundColor(PadzyTheme.ink5)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if let signIn = OfficialSignIn(providerID: id) {
                             OfficialSignInRow(signIn: signIn, lastProblem: signInProblem(signIn), onChange: onChange)
                         }
@@ -152,6 +161,39 @@ struct QuotaAlertsSection: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Morning delivery has its own opt-out and local whole-hour preference.
+struct MorningBriefingSection: View {
+    @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
+    @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
+    @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.m) {
+            SectionHeading("Morning briefing")
+            Toggle("Morning briefing", isOn: $briefingEnabled)
+                .font(.sans(size: 13))
+                .foregroundColor(PadzyTheme.ink2)
+                .toggleStyle(.padzy)
+                .disabled(!notificationsEnabled)
+            Picker("Hour", selection: $hour) {
+                ForEach(0..<24, id: \.self) { value in
+                    Text(String(format: "%02d:00", value)).tag(value)
+                }
+            }
+            .pickerStyle(.menu)
+            .font(.sans(size: 13))
+            .foregroundColor(PadzyTheme.ink2)
+            .disabled(!notificationsEnabled || !briefingEnabled)
+            Text(notificationsEnabled
+                ? "On the first refresh after this local hour, see which plan has capacity to use."
+                : "Alerts are off above, so the briefing is off too.")
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

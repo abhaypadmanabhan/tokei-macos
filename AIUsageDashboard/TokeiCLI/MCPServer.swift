@@ -15,22 +15,16 @@ import AIUsageDashboardCore
 /// Minimal stdio MCP server (issue #57). Speaks newline-delimited JSON-RPC 2.0 over
 /// stdin/stdout — the stdio transport every major client supports without caveats.
 ///
-/// Deliberately dependency-free: read-only and no network, so pulling in the MCP
-/// Swift SDK (and a build-time package fetch) buys nothing. Three tools, to keep
-/// an agent's context cost low:
-///   • `get_usage`                → full snapshot
-///   • `get_route_recommendation` → recommendation object only
-///   • `get_burn_opportunities`   → expiring flat-rate plan capacity
-///
+/// Four read-only tools. Input schemas and validation live in MCPServer+Instructions.
 /// Protocol messages are line-delimited JSON; logs/diagnostics go to stderr so they
 /// never corrupt the protocol stream on stdout.
 final class MCPServer {
     static let protocolVersion = "2025-06-18"
     static let supportedVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
     private(set) var negotiatedVersion = MCPServer.protocolVersion
+    static let workerRange = 1...64
     static let serverName = "tokei"
     static let oversizedFrameMessage = "Invalid Request: frame exceeds 1048576 bytes."
-    private static let maximumDiagnosticNameBytes = 128
 
     enum ToolName: String {
         case burnOpportunities = "get_burn_opportunities"
@@ -162,8 +156,9 @@ final class MCPServer {
             respond(id: request.id, result: ["tools": toolDefinitions()])
         case "tools/call":
             switch validateToolCall(params: request.object["params"]) {
-            case let .valid(name, provider, summary):
-                respond(id: request.id, result: toolCallResult(name: name, provider: provider, summary: summary))
+            case let .valid(name, provider, summary, workers):
+                let result = toolCallResult(name: name, provider: provider, summary: summary, workers: workers)
+                respond(id: request.id, result: result)
             case let .invalid(message):
                 if !request.isNotification {
                     send(errorResponse(id: request.id, code: -32602, message: message))
@@ -178,17 +173,6 @@ final class MCPServer {
                 ))
             }
         }
-    }
-
-    private static func boundedDiagnosticName(_ name: String) -> String {
-        var bytes = Array(name.utf8.prefix(maximumDiagnosticNameBytes))
-        while !bytes.isEmpty {
-            if let bounded = String(bytes: bytes, encoding: .utf8) {
-                return bounded
-            }
-            bytes.removeLast()
-        }
-        return ""
     }
 
     private static func isValidID(_ value: Any?) -> Bool {
@@ -213,7 +197,6 @@ final class MCPServer {
     }
 
     // MARK: - tools/list
-
     private func filtered(_ snapshot: AgentSnapshot, provider: String?) -> AgentSnapshot {
         guard let provider else { return snapshot }
         return AgentSnapshot(schemaVersion: snapshot.schemaVersion, generatedAt: snapshot.generatedAt,
@@ -222,58 +205,14 @@ final class MCPServer {
                              stale: snapshot.stale, ageSeconds: snapshot.ageSeconds,
                              burn: snapshot.burn.map { AgentBurn(expiring: $0.expiring.filter { $0.provider == provider }) },
                              route: snapshot.route.map { AgentRoute(generatedAt: $0.generatedAt,
-                                                                   rows: $0.rows.filter { $0.provider == provider },
-                                                                   unknown: $0.unknown.filter { $0.provider == provider }) })
+                                        rows: $0.rows.filter { $0.provider == provider },
+                                        unknown: $0.unknown.filter { $0.provider == provider },
+                                        goingToWaste: $0.goingToWaste?.filter { $0.provider == provider }) })
     }
 
     // MARK: - tools/call
 
-    private enum ToolCallValidation {
-        case valid(ToolName, provider: String?, summary: Bool)
-        case invalid(String)
-    }
-
-    private func validateToolCall(params: Any?) -> ToolCallValidation {
-        guard let params = params as? [String: Any] else {
-            return .invalid("Invalid tools/call params: expected an object.")
-        }
-        guard let name = params["name"] as? String else {
-            return .invalid("Missing tool name.")
-        }
-        guard let tool = ToolName(rawValue: name) else {
-            return .invalid("Unknown tool: \(Self.boundedDiagnosticName(name))")
-        }
-        let arguments: [String: Any]
-        if let value = params["arguments"] {
-            guard let object = value as? [String: Any] else { return .invalid("Arguments must be an object.") }
-            arguments = object
-        } else {
-            arguments = [:]
-        }
-        let allowed: Set<String> = tool == .usage ? ["provider", "detail"] : tool == .route ? ["for"] : []
-        guard Set(arguments.keys).isSubset(of: allowed) else {
-            return .invalid("Unknown tool argument.")
-        }
-        var provider: String?
-        if let value = arguments["provider"] {
-            guard let name = value as? String, SnapshotReader.providerIDs.contains(name) else {
-                return .invalid("Unknown provider.")
-            }
-            provider = name
-        }
-        if let value = arguments["for"] {
-            guard let name = value as? String, SnapshotReader.providerIDs.contains(name) else {
-                return .invalid("Unknown agent; use a provider ID.")
-            }
-            provider = name
-        }
-        if let detail = arguments["detail"], detail as? String != "summary" {
-            return .invalid("Unknown detail; use summary or omit detail for the full snapshot.")
-        }
-        return .valid(tool, provider: provider, summary: arguments["detail"] != nil)
-    }
-
-    private func toolCallResult(name: ToolName, provider: String?, summary: Bool) -> [String: Any] {
+    private func toolCallResult(name: ToolName, provider: String?, summary: Bool, workers: Int?) -> [String: Any] {
         do {
             let snapshot = try reader.read()
             switch name {
@@ -286,7 +225,9 @@ final class MCPServer {
             case .routeRecommendation:
                 return textContent(try recommendationText(snapshot), warning: staleWarning(snapshot))
             case .route:
-                return textContent(try encode(RouteFormatting.output(snapshot, now: reader.now(), provider: provider)))
+                var route = RouteFormatting.output(snapshot, now: reader.now(), provider: provider)
+                if let workers { route.planParallelWork(workers) }
+                return textContent(try encode(route))
             }
         } catch let error as SnapshotReadError {
             if name == .route {

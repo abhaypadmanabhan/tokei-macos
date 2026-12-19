@@ -56,12 +56,12 @@ you explicitly declare a shared, sequenced dependency in the Bible.
 
 ## Step 3 — Assign agents (choose per issue; do NOT use every agent)
 
-**Skill availability is the first constraint.** The internal skills — `padzy-os`,
+**Skill availability is the first constraint.** The internal skills — `product-design`,
 `superpowers`, `/security-review`, `/simplify`, `caveman` — exist ONLY inside Claude Code.
 External agents (Codex, Cursor, Antigravity, Kimi K2.7, GLM 5.2) CANNOT run them. So any
 package whose quality depends on a skill must be owned by a **Claude Code agent** (Sonnet
 default; Opus for display-tier UI or high-risk work), or have those rules INLINED as plain
-text in the prompt. UI/UX taste (`padzy-os`) → Claude Code. External agents get the theme
+text in the prompt. UI/UX taste (`product-design`) → Claude Code. External agents get the theme
 tokens + invariants written out verbatim, never "run the skill."
 
 Pick the minimum set that fits the work. Selection matrix for Tokei:
@@ -69,7 +69,7 @@ Pick the minimum set that fits the work. Selection matrix for Tokei:
 | Work type | Preferred agent | Why |
 |-----------|-----------------|-----|
 | Bounded Swift core: provider adapters, parsing, storage, contract-bound modules | **Codex** | Staff-eng/integration owner in this repo; strong at bounded, contract-respecting Swift |
-| Taste-critical SwiftUI / menu bar / widgets / visual polish | **Claude Code (Sonnet; Opus for hero/display-tier)** + `padzy-os` | `padzy-os` runs only in Claude Code; it carries Padzy taste + the "aitracker" theme |
+| Taste-critical SwiftUI / menu bar / widgets / visual polish | **Claude Code (Sonnet; Opus for hero/display-tier)** + `product-design` | `product-design` carries the house design rules; Tokei's tokens come from the "aitracker" theme |
 | File watchers, background sync, infra, docs scaffolding | **Kimi K2.7** | Owns storage/watcher/docs infra in this repo |
 | Broad multi-file refactor, endpoint/API research across the codebase | **Cursor** | Best at wide, cross-file edits |
 | High-risk, architecture-sensitive, judgment-heavy, or any skill-dependent work | **Claude Code (Opus)** | Reasoning + review depth; the ONLY agent that can run internal skills |
@@ -81,8 +81,8 @@ package genuinely needs it and no better fit exists (it cannot run internal skil
 Rules: prefer 1 agent per independent file-scope; never two agents on the same files.
 **UI ownership (LOCKED):** ALL SwiftUI/UI work goes to a **dedicated Claude Code UI agent**
 in its own worktree, scoped to `AIUsageDashboardApp/UI/` (+ `Resources/` assets), running
-`padzy-os`. Never bake UI into a core/logic package; never assign UI to a non-Claude agent.
-This keeps UI (taste + padzy-os) on its own branch, disjoint from the Codex core agent on
+`product-design`. Never bake UI into a core/logic package; never assign UI to a non-Claude agent.
+This keeps UI (taste + product-design) on its own branch, disjoint from the Codex core agent on
 `Core/`, so they parallelize without file collisions. If a core change needs a matching UI
 tweak, the UI agent owns the `UI/` file and the core agent stays out of `UI/`. Don't spin
 up an agent that adds coordination cost without parallelization value.
@@ -123,7 +123,7 @@ State which run per-commit (no-secret, no-large-artifact, format) vs at-merge (b
 Premium macOS quality, no generic SaaS look; clean information hierarchy; polished
 empty/loading/error states; strong visual consistency; accent `#FF3B70` = state/action only.
 
-UI is LOCKED to Claude Code (Step 3). The dedicated Claude Code UI agent runs the `padzy-os`
+UI is LOCKED to Claude Code (Step 3). The dedicated Claude Code UI agent runs the `product-design`
 skill with the Tokei **"aitracker"** theme (tokens below; also Bible §5), Functional tier
 (Dense for menu bar / tables), plus `frontend-design` where useful. **No non-Claude agent is
 ever assigned a UI package.** The tokens below still travel in the Bible as reference and as
@@ -155,10 +155,10 @@ Read the Patch Bible first: <repo>/tasks/patch-bibles/<date>.md  →  work packa
 Issue: <id + one line>
 Scope IN: <files/modules you may edit>
 Scope OUT: everything else, and NEVER change frozen contracts (Bible §4).
-Skills: internal skills (padzy-os/superpowers/security-review/simplify/caveman) run ONLY in
+Skills: internal skills (product-design/superpowers/security-review/simplify/caveman) run ONLY in
   Claude Code. If you are NOT Claude Code, do not reference them — follow inlined rules.
 Design (UI packages are Claude-Code-only — LOCKED):
-  - This UI package runs in Claude Code → run the padzy-os skill, Tokei "aitracker"
+  - This UI package runs in Claude Code → run the product-design skill, Tokei "aitracker"
     theme (Bible §5). No non-Claude agent is ever assigned a UI package.
 
 Acceptance criteria: <bulleted, testable>

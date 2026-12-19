@@ -22,16 +22,28 @@ public final class DashboardViewModel: ObservableObject {
     @Published public var settingsFocus: ProviderID?
     @Published public private(set) var settingsAccountID: String?
     @Published public var range: UsageRange = .sevenDay
-    /// True while `snapshots` are the ones an earlier run saved and no live sync has landed
-    /// yet. Surfaces say so ("Saved 8 days ago · updating…") instead of passing them off as
-    /// current; cleared the moment live numbers arrive.
+    /// True for an earlier run's snapshots or when a visible provider's live sync failed.
+    /// Surfaces show the saved age instead of passing carried or missing readings off as current.
     @Published public private(set) var showingSavedSnapshots = false
-    /// When the shown saved snapshots were last synced (the newest `lastSyncedAt` among
-    /// them); `nil` when not showing saved numbers or no provider stamped a time.
+    /// Saved launch previews use the newest visible sync time. After a failed live sync,
+    /// use the oldest visible time, or `nil` if any visible provider has never synced.
+    /// Also `nil` when not showing saved numbers.
     @Published public private(set) var savedSnapshotsDate: Date?
     /// The burn game's state for the current snapshots (contract 2026-11-14). WP-A's
     /// `BurnEngine` sets it after each refresh; surfaces only read it.
     @Published public internal(set) var burn: BurnSnapshot = .empty(now: Date())
+
+    @Published public private(set) var routingExcludedProviders: Set<ProviderID>
+
+    public func setSuggestInRouting(_ enabled: Bool, for provider: ProviderID) {
+        if enabled {
+            routingExcludedProviders.remove(provider)
+        } else {
+            routingExcludedProviders.insert(provider)
+        }
+        RoutingPreferences.save(routingExcludedProviders, in: burnDefaults)
+        Task { await syncEngine.publishRoutingPreferences() }
+    }
 
     let syncEngine: SyncEngine
     private let store: UsageStore
@@ -70,6 +82,7 @@ public final class DashboardViewModel: ObservableObject {
         self.burnStateStore = burnStateStore
         self.burnQuotaSeriesStore = quotaSeriesStore
         self.burnDefaults = burnDefaults
+        self.routingExcludedProviders = RoutingPreferences.excludedProviders(in: burnDefaults)
         self.burnPricing = burnPricing
         self.notifyBurn = notifyBurn
     }
@@ -130,7 +143,9 @@ public final class DashboardViewModel: ObservableObject {
         showingSavedSnapshots = live.filter { !hiddenProviders.contains($0.providerID) }.contains { snapshot in
             snapshot.authStatus == .error
         }
-        savedSnapshotsDate = showingSavedSnapshots ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
+        // An unknown age is older than a healthy provider's fresh reading.
+        savedSnapshotsDate = showingSavedSnapshots && !visibleSnapshots.contains { $0.lastSyncedAt == nil }
+            ? visibleSnapshots.compactMap(\.lastSyncedAt).min() : nil
         await recomputeBurn(saved: false)
     }
 
@@ -224,12 +239,6 @@ public final class DashboardViewModel: ObservableObject {
     private(set) var calendarGeneration = 0
 
     var analyticsTimeZone: TimeZone { calendar.timeZone }
-    public func rangedCacheReads(for providerID: ProviderID) -> Int {
-        let reference = now()
-        let days = snapshot(for: providerID)?.cacheReadDays(now: reference, calendar: calendar) ?? [:]
-        return UsageAnalytics.total(dailyTotals: days, range: range, calendar: calendar, now: reference)
-    }
-
     var analyticsCalendar: Calendar { calendar }
 
     func noteEffectiveTimezoneChange(_ calendar: Calendar) {
@@ -261,95 +270,11 @@ public final class DashboardViewModel: ObservableObject {
         aggregateUtilization?.usedPercent
     }
 
-    // MARK: - Visual redesign analytics surface
-
-    public var overviewTrend: [(date: Date, tokens: Int)] {
-        UsageAnalytics.trend(
-            dailyTotals: overviewDailyTotals,
-            range: range,
-            calendar: calendar,
-            now: now()
-        )
-    }
-
-    public var providerSplit: [(provider: ProviderID, tokens: Int)] {
-        UsageAnalytics.providerSplit(
-            snapshots: snapshots,
-            range: range,
-            calendar: calendar,
-            now: now(),
-            hiddenProviders: hiddenProviders
-        )
-    }
-
-    /// Tokens in the selected range. D12: `overviewDelta` belongs beside this, never beside today.
-    public var overviewRangedTotal: Int {
-        UsageAnalytics.total(
-            dailyTotals: overviewDailyTotals,
-            range: range,
-            calendar: calendar,
-            now: now()
-        )
-    }
-
-    /// Like for like: the last N complete days against the N before them. Today's part-day is
-    /// in neither side (a part-day set against a full day always reads as a drop); `nil` for
-    /// lifetime and custom ranges, or when any agent counted in those days is recorded only
-    /// from partway through the earlier period (`UsageAnalytics.historiesCover`).
-    public var overviewDelta: Double? {
-        guard let days = UsageAnalytics.dayCount(for: range),
-              let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now()))
-        else { return nil }
-        let totals = overviewDailyTotals
-        let histories = visibleSnapshots.map { snapshot in
-            Set(UsageAnalytics.normalizedDailyTotals(snapshot.dailyTotals ?? [:], calendar: calendar)
-                .filter { $0.value > 0 }.keys)
-        }
-        let previousBounds = UsageAnalytics.dayBounds(.previousDays(days), calendar: calendar, today: yesterday)
-        guard let previousStart = previousBounds.start,
-              UsageAnalytics.historiesCover(histories, from: previousStart, to: yesterday) else { return nil }
-        let previous = UsageAnalytics.filteredDailyTotals(
-            totals, range: .previousDays(days), calendar: calendar, now: yesterday
-        )
-        guard !previous.isEmpty else { return nil }
-        let current = UsageAnalytics.filteredDailyTotals(totals, range: .days(days), calendar: calendar, now: yesterday)
-        return UsageAnalytics.delta(current: current.values.reduce(0, +), previous: previous.values.reduce(0, +))
-    }
-
-    /// Overview › Cost for the visible providers, priced with the Value tab's table.
-    public var overviewCost: CostSummary {
-        UsageAnalytics.costSummary(
-            snapshots: visibleSnapshots, range: range,
-            pricing: PricingEngine(table: PricingService.cachedTable()), calendar: calendar, now: now()
-        )
-    }
-
     /// The tightest eligible reading among visible providers (see `isEligibleReading`): the
     /// one definition behind the Overview quota hero, the menu-bar "Tightest quota" and the
     /// status-item percentage, so no two surfaces name a different number (D13).
     public var tightestAccountPressure: AccountPressureReading? {
         tightestAccountPeak?.reading
-    }
-
-    public var streak: (current: Int, longest: Int) {
-        UsageAnalytics.streak(dailyTotals: rangedOverviewDailyTotals, calendar: calendar, now: now())
-    }
-
-    public var bestDay: (date: Date, tokens: Int)? {
-        UsageAnalytics.bestDay(dailyTotals: rangedOverviewDailyTotals)
-    }
-
-    public var leastActiveDay: (date: Date, tokens: Int)? {
-        UsageAnalytics.leastActiveDay(dailyTotals: rangedOverviewDailyTotals)
-    }
-
-    public var dailyAverage: Int? {
-        UsageAnalytics.dailyAverage(dailyTotals: rangedOverviewDailyTotals)
-    }
-
-    public func trend(for id: ProviderID) -> [(date: Date, tokens: Int)] {
-        guard let dailyTotals = snapshot(for: id)?.dailyTotals else { return [] }
-        return UsageAnalytics.trend(dailyTotals: dailyTotals, range: range, calendar: calendar, now: now())
     }
 
     public func thisWeek(
@@ -378,38 +303,6 @@ public final class DashboardViewModel: ObservableObject {
             peakDayTokens: peak.tokens,
             dailyAverage: average,
             delta: UsageAnalytics.delta(current: currentTotal, previous: previousTotal)
-        )
-    }
-
-    public func heatmap(for id: ProviderID) -> [[Int?]]? {
-        guard let hourlyTotals = snapshot(for: id)?.hourlyTotals else { return nil }
-        return UsageAnalytics.heatmapMatrix(
-            hourlyTotals: hourlyTotals,
-            range: range,
-            calendar: calendar,
-            now: now()
-        )
-    }
-
-    public func peakHour(for id: ProviderID) -> (hour: Int, tokens: Int)? {
-        guard let hourlyTotals = snapshot(for: id)?.hourlyTotals else { return nil }
-        return UsageAnalytics.peakHour(hourlyTotals: hourlyTotals, calendar: calendar)
-    }
-
-    private var overviewDailyTotals: [Date: Int] {
-        UsageAnalytics.aggregateDailyTotals(
-            snapshots: snapshots,
-            hiddenProviders: hiddenProviders,
-            calendar: calendar
-        )
-    }
-
-    private var rangedOverviewDailyTotals: [Date: Int] {
-        UsageAnalytics.filteredDailyTotals(
-            overviewDailyTotals,
-            range: UsageAnalytics.dailyRange(for: range),
-            calendar: calendar,
-            now: now()
         )
     }
 

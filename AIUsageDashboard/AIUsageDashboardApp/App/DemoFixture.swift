@@ -7,7 +7,11 @@ private let demoProofStartedAt = Date()
 private func demoReadingTime() -> Date {
     let now = Date()
     let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
-    return staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor ? now.addingTimeInterval(-720) : now
+    let initialAge = UserDefaults.standard.double(forKey: "TokeiProofInitialAge")
+    if staleFor > 0 && now.timeIntervalSince(demoProofStartedAt) < staleFor {
+        return initialAge > 0 ? demoProofStartedAt.addingTimeInterval(-initialAge) : now.addingTimeInterval(-720)
+    }
+    return now
 }
 
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
@@ -21,7 +25,6 @@ private func demoReadingTime() -> Date {
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-
     static var isActive: Bool {
         UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
     }
@@ -29,24 +32,26 @@ enum DemoFixture {
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
-    static let defaults: [String: Any] = {
-        var values: [String: Any] = [
+    static var defaults: [String: Any] {
+        var values: [String: Any] = [RoutingPreferences.excludedProvidersKey: [String](),
+            MorningBriefing.enabledKey: true,
+            MorningBriefing.hourKey: MorningBriefing.defaultHour,
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,
             "maxxer.planCost.cursor": 20.0,
+            "maxxer.planCost.gemini": 20.0,
             "codexLiveQuotaEnabled": true,
             "cursorNetworkUsageEnabled": true,
+            "grokNetworkUsageEnabled": true,
             "antigravityOnlineQuotaEnabled": false
         ]
         for id in ProviderID.allCases {
-            // Only the four demo agents: an unused agent adds an empty row to every screen.
+            // Only the selected demo agents: unused agents would add empty rows.
             values["provider_hidden_\(id.rawValue)"] = !ProviderOrder.demo.contains(id)
-            if !planCostProviders.contains(id) { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
+            if values["maxxer.planCost.\(id.rawValue)"] == nil { values["maxxer.planCost.\(id.rawValue)"] = 0.0 }
         }
         return values
-    }()
-
-    private static let planCostProviders: Set<ProviderID> = [.claudeCode, .codex, .cursor]
+    }
 
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
@@ -71,7 +76,9 @@ enum DemoFixture {
     /// shows the demo again; nothing reads the real logs and nothing writes the real files.
     @MainActor
     static func viewModel() -> DashboardViewModel {
-        let name = UserDefaults.standard.string(forKey: "TokeiDemoStore")
+        // This variant must never inherit a successful Cursor reading from an earlier run.
+        let newStore = UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "firstSyncFailed"
+        let name = newStore ? "tokei-demo-\(UUID().uuidString)" : UserDefaults.standard.string(forKey: "TokeiDemoStore")
             ?? "tokei-demo-\(ProcessInfo.processInfo.processIdentifier)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
             URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
@@ -86,6 +93,7 @@ enum DemoFixture {
             watcher: FileWatcher(paths: proofInterval > 0 ? [] : [folder],
                                  pathsProvider: { proofInterval > 0 ? [] : [folder] }),
             evaluateThresholds: { _ in
+                await showMorningProofIfRequested()
                 if proofInterval > 0 {
                     FileHandle.standardError.write(Data("REFRESH completed \(Date().timeIntervalSince1970)\n".utf8))
                 }
@@ -99,11 +107,8 @@ enum DemoFixture {
         )
     }
 
-    private enum ProviderOrder {
-        static let demo: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
-    }
-
-    /// One demo agent. The opt-in initial stale interval proves silent recovery in the real UI.
+    /// One demo agent. The initial stale interval proves silent recovery; `firstSyncFailed`
+    /// throws only for Cursor so the real sync path combines fresh and missing readings.
     private struct DemoProvider: UsageProvider {
         let id: ProviderID
         var displayName: String { id.rawValue }
@@ -114,7 +119,8 @@ enum DemoFixture {
             if UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval") > 0 {
                 try await Task.sleep(for: .seconds(1))
             }
-            if UserDefaults.standard.string(forKey: "TokeiDemoStatus") == "offline" {
+            let status = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
+            if status == "offline" || (status == "firstSyncFailed" && id == .cursor) {
                 throw URLError(.notConnectedToInternet)
             }
             let now = demoReadingTime()
@@ -129,7 +135,7 @@ enum DemoFixture {
 
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
-    /// Gemini's day is a little ahead; Cursor's month is nearly spent, so it is the one to avoid.
+    /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
@@ -154,7 +160,7 @@ enum DemoFixture {
             windows: [
                 window(.codex, .fiveHour, used: 23, resetIn: 41 * 60, duration: 5 * 3_600,
                        observed: observed, now: now, bucket: "codex_primary"),
-                window(.codex, .weekly, used: 36, resetIn: 4 * 86_400 + 2 * 3_600, duration: 7 * 86_400,
+                window(.codex, .weekly, used: 36, resetIn: 86_400, duration: 7 * 86_400,
                        observed: observed, now: now, bucket: "codex_secondary")
             ],
             warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
@@ -177,7 +183,10 @@ enum DemoFixture {
             ],
             warnings: []
         )
-        return statusVariant(routeVariant([claude, codex, cursor, gemini], now: now), now: now)
+        let snapshots = superPoolVariant(
+            quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar), now: now
+        )
+        return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
 
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
@@ -247,16 +256,6 @@ enum DemoFixture {
         )
     }
 
-    /// A believable day of work: quieter at weekends, busier mid-week, never two days alike.
-    /// The quiet days sit three and four days back, not on real weekends, so today always
-    /// reads as a working day.
-    private static func dayWeight(_ offset: Int, seed: Int) -> Double {
-        let wave = 0.72 + 0.28 * sin(Double(offset * 3 + seed) * 0.9)
-        let jitter = 0.85 + 0.3 * abs(sin(Double(offset * 7 + seed * 13) * 1.7))
-        let weekend = offset % 7 == 3 || offset % 7 == 4 ? 0.35 : 1.0
-        return wave * jitter * weekend
-    }
-
     private static func provider(
         _ id: ProviderID, _ name: String, now: Date, calendar: Calendar, dailyScale: Double, seed: Int,
         models: [(String, Double)], windows: [QuotaWindow], warnings: [ProviderWarning]
@@ -270,7 +269,7 @@ enum DemoFixture {
         for offset in 0..<120 {
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { continue }
             // History starts 90 days back for every agent but Gemini, added a month ago.
-            if offset >= (id == .gemini ? 34 : 96) { continue }
+            if offset >= (id == .gemini ? 34 : 96) || (id == .gemini && offset < 6) { continue }
             var total = dailyScale * dayWeight(offset, seed: seed)
             if offset == 0 { total *= dayFraction }
             var dayModels: [String: TokenUsage] = [:]
@@ -312,6 +311,90 @@ enum DemoFixture {
             costUsage: nil, warnings: warnings, lastSyncedAt: now, dailyTotals: daily, hourlyTotals: hourly,
             dailyModelUsage: byModel
         )
+    }
+}
+extension DemoFixture {
+    /// A believable day of work: quieter at weekends, busier mid-week, never two days alike.
+    /// The quiet days sit three and four days back, not on real weekends, so today always
+    /// reads as a working day.
+    private static func dayWeight(_ offset: Int, seed: Int) -> Double {
+        let wave = 0.72 + 0.28 * sin(Double(offset * 3 + seed) * 0.9)
+        let jitter = 0.85 + 0.3 * abs(sin(Double(offset * 7 + seed * 13) * 1.7))
+        let weekend = offset % 7 == 3 || offset % 7 == 4 ? 0.35 : 1.0
+        return wave * jitter * weekend
+    }
+
+    private enum ProviderOrder {
+        static var demo: [ProviderID] {
+            let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
+            if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
+                return base + [.copilot, .grok]
+            }
+            let pool = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool")
+            return UserDefaults.standard.string(forKey: "TokeiDemoQuotaRows") == "five" || pool != nil
+                ? base + [.grok] : base
+        }
+    }
+
+    /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
+    private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
+        return snapshots.map { snapshot in
+            switch snapshot.providerID {
+            case .cursor:
+                return ProviderSnapshot(
+                    providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
+                    warnings: [
+                        ProviderWarning(message: "Plan: Super (active)", level: .info),
+                        ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info),
+                        ProviderWarning(message: CursorProvider.encryptedSignInWarning
+                            + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it.",
+                                        level: .warning)
+                    ], lastSyncedAt: now
+                )
+            case .grok:
+                let windows = variant == "missing" ? [] : [window(
+                    .grok, .weekly, used: 33, resetIn: 86_400, duration: 7 * 86_400,
+                    observed: now, now: now, bucket: SharedQuotaPool.superGrokBucketKey,
+                    label: SharedQuotaPool.superGrokLabel
+                )]
+                return provider(
+                    .grok, "Grok", now: now, calendar: .current, dailyScale: 600_000, seed: 13,
+                    models: [("grok-code-fast-1", 1)], windows: windows, warnings: []
+                )
+            default: return snapshot
+            }
+        }
+    }
+
+    /// Opt-in fictional providers for quota disclosure or chart palette proof.
+    /// `-TokeiDemoChartProviders all` adds Copilot and Grok daily usage; defaults stay unchanged.
+    private static func quotaDisclosureVariant(
+        _ base: [ProviderSnapshot], now: Date, calendar: Calendar
+    ) -> [ProviderSnapshot] {
+        guard ProviderOrder.demo.contains(.grok) else { return base }
+        let grok = provider(
+            .grok, "Grok", now: now, calendar: calendar, dailyScale: 600_000, seed: 13,
+            models: [("grok-code-fast-1", 1)],
+            windows: [window(.grok, .monthly, used: 20, resetIn: 15 * 86_400, duration: 30 * 86_400,
+                             observed: now.addingTimeInterval(-40), now: now, bucket: "grok_monthly")], warnings: []
+        )
+        guard ProviderOrder.demo.contains(.copilot) else { return base + [grok] }
+        let copilot = provider(
+            .copilot, "GitHub Copilot", now: now, calendar: calendar, dailyScale: 900_000, seed: 17,
+            models: [("gpt-5.1", 1)], windows: [], warnings: []
+        )
+        return base + [copilot, grok]
+    }
+}
+
+extension DemoFixture {
+    /// `-TokeiProofCacheUpgrade YES` holds the upgrade header for a demo capture without
+    /// mutating the parser's real upgrade state. Ignored outside the demo fixture.
+    static func proofCacheUpgrade(in store: UserDefaults = .standard) -> Bool {
+        store.string(forKey: "TokeiProofFixture") == launchValue
+            && store.bool(forKey: "TokeiProofCacheUpgrade")
     }
 }
 #endif

@@ -16,7 +16,7 @@ final class LimitsProcessTests: XCTestCase {
         let writer = AgentSnapshotWriter(directory: directory)
         let url = await writer.location
         trackForCleanup(url)
-        let written = await writer.write(from: [provider], generatedAt: now)
+        let written = await writer.write(from: [provider], generatedAt: now, quotaSamples: [])
         XCTAssertTrue(written)
         XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains(credential))
 
@@ -138,7 +138,7 @@ final class LimitsProcessTests: XCTestCase {
                   quotaWindows: [antigravity], todayUsage: .unavailable, weekUsage: .unavailable)
         ]
         let directory = try CLITestSupport.temporaryDirectory()
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: providers, generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: providers, generatedAt: now, quotaSamples: [])
         let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
         trackForCleanup(url)
         let result = try run(["--json"], at: url)
@@ -168,7 +168,7 @@ final class LimitsProcessTests: XCTestCase {
             let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
                                             authStatus: .authenticated, quotaWindows: [reading],
                                             todayUsage: .unavailable, weekUsage: .unavailable)
-            let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+            let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
             _ = try CLITestSupport.writeSnapshot(snapshot, in: directory)
             let result = try run(["--json"], at: url)
             XCTAssertEqual(result.code, 0)

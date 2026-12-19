@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 extension MCPServer {
     /// MCP clients surface this to the model once at connect time, so the trigger and
@@ -51,30 +52,37 @@ extension MCPServer {
         """
 
     static let routeInstructions = """
-        Before delegating or starting a long task, call get_route for ranked flat-rate plans and one reason. \
-        Use for with a provider ID to check one agent. Follow the ranked list; prefer expiring capacity only \
-        within every other limit. Avoid unknown or stale readings and plans marked avoid. \
-        This never recommends credits or paid overage.
+        Before delegating or starting a long task, call get_route for ranked flat-rate plans. \
+        Set for to check one provider. For parallel tasks set workers, match parallel.rowIDs to rows, \
+        verify each account and queue unassigned work. Recheck before validUntil expires. \
+        Avoid unknown, stale or avoid rows. Never use credits or paid overage.
         """
 
     static let instructions = legacyInstructions + "\n\n" + routeInstructions
 }
 
 extension MCPServer {
+    private static var emptyInput: [String: Any] {
+        ["type": "object", "properties": [String: Any](), "additionalProperties": false]
+    }
+
+    private static var routeInput: [String: Any] {
+        var routeInput = emptyInput
+        routeInput["properties"] = [
+            "for": ["type": "string", "enum": SnapshotReader.providerIDs.sorted()],
+            "workers": ["type": "integer", "minimum": workerRange.lowerBound, "maximum": workerRange.upperBound]
+        ] as [String: Any]
+        return routeInput
+    }
+
     func toolDefinitions() -> [[String: Any]] {
-        let emptyInput: [String: Any] = [
-            "type": "object",
-            "properties": [String: Any](),
-            "additionalProperties": false
-        ]
+        let emptyInput = Self.emptyInput
         var usageInput = emptyInput
         usageInput["properties"] = [
             "provider": ["type": "string", "enum": SnapshotReader.providerIDs.sorted()],
             "detail": ["type": "string", "enum": ["summary"]]
         ]
-        var routeInput = emptyInput
-        routeInput["properties"] = ["for": ["type": "string", "enum": SnapshotReader.providerIDs.sorted()]]
-        var definitions: [[String: Any]] = [
+        let definitions: [[String: Any]] = [
             [
                 "name": ToolName.usage.rawValue,
                 // Trigger first, payload second: an agent decides whether to call from the
@@ -108,22 +116,38 @@ extension MCPServer {
             ],
             [
                 "name": ToolName.route.rawValue,
-                "description": "Which plan should the next task go to. Returns ranked flat-rate plans and one advice line. "
+                "description": "Which plan should the next task go to. Returns ranked flat-rate plans, one advice line "
+                    + "and going_to_waste windows from the morning briefing. "
                     + "Use for with a provider ID to check one agent. Unknown readings are withheld and nearly exhausted plans say avoid. "
+                    + "Set workers to get parallel.rowIDs referencing ready rows in this response, one per provider. "
+                    + "Queue parallel.unassigned tasks. No reservation. Verify the account before launch. "
                     + "Only short plain labels are returned; no account paths or selectors.",
-                "inputSchema": routeInput
+                "inputSchema": Self.routeInput
             ]
         ]
+        return annotated(definitions)
+    }
+
+    private func annotated(_ definitions: [[String: Any]]) -> [[String: Any]] {
+        var definitions = definitions
         for index in definitions.indices {
             let usage = index == 0
             definitions[index]["title"] = ["Usage and quota", "Route recommendation", "Use it or lose it", "Which plan next"][index]
             definitions[index]["annotations"] = ["readOnlyHint": true, "idempotentHint": true, "openWorldHint": false]
             if negotiatedVersion == Self.protocolVersion {
                 if index == 3 {
-                    definitions[index]["outputSchema"] = ["type": "object", "required": ["generatedAt", "stale", "status", "rows", "unknown", "advice"],
+                    definitions[index]["outputSchema"] = [
+                        "type": "object",
+                        "required": ["generatedAt", "stale", "status", "rows", "unknown", "advice", "going_to_waste"],
                         "properties": ["generatedAt": ["type": "string", "format": "date-time"], "stale": ["type": "boolean"],
                                        "status": ["type": "string"], "rows": ["type": "array", "items": ["type": "object"]],
-                                       "unknown": ["type": "array", "items": ["type": "object"]], "advice": ["type": "string"]]]
+                                       "unknown": ["type": "array", "items": ["type": "object"]],
+                                       "parallel": ["type": "object", "required": ["rowIDs", "unassigned"],
+                                                    "properties": [
+                                                        "rowIDs": ["type": "array", "items": ["type": "string"]],
+                                                        "unassigned": ["type": "integer", "minimum": 0]]],
+                                       "advice": ["type": "string"],
+                                       "going_to_waste": ["type": "array", "items": ["type": "object"]]]]
                 } else {
                     definitions[index]["outputSchema"] = index == 2
                     ? ["type": "object", "required": ["generatedAt", "stale", "expiring"],
@@ -156,5 +180,76 @@ extension MCPServer {
                 "properties": ["generatedAt": ["type": "string", "format": "date-time"],
                                "stale": ["type": "boolean"], "reason": ["type": "string"],
                                "avoid": ["type": "array", "items": ["type": "string"]]]]
+    }
+}
+
+// Validate calls alongside their advertised input schema.
+extension MCPServer {
+    enum ToolCallValidation {
+        case valid(ToolName, provider: String?, summary: Bool, workers: Int?)
+        case invalid(String)
+    }
+
+    func validateToolCall(params: Any?) -> ToolCallValidation {
+        guard let params = params as? [String: Any] else {
+            return .invalid("Invalid tools/call params: expected an object.")
+        }
+        guard let name = params["name"] as? String else {
+            return .invalid("Missing tool name.")
+        }
+        guard let tool = ToolName(rawValue: name) else {
+            return .invalid("Unknown tool: \(Self.boundedDiagnosticName(name))")
+        }
+        let arguments: [String: Any]
+        if let value = params["arguments"] {
+            guard let object = value as? [String: Any] else { return .invalid("Arguments must be an object.") }
+            arguments = object
+        } else {
+            arguments = [:]
+        }
+        let allowed: Set<String> = tool == .usage ? ["provider", "detail"] : tool == .route ? ["for", "workers"] : []
+        guard Set(arguments.keys).isSubset(of: allowed) else {
+            return .invalid("Unknown tool argument.")
+        }
+        return validateArguments(arguments, for: tool)
+    }
+
+    private func validateArguments(_ arguments: [String: Any], for tool: ToolName) -> ToolCallValidation {
+        var provider: String?
+        if let value = arguments["provider"] {
+            guard let name = value as? String, SnapshotReader.providerIDs.contains(name) else {
+                return .invalid("Unknown provider.")
+            }
+            provider = name
+        }
+        if let value = arguments["for"] {
+            guard let name = value as? String, SnapshotReader.providerIDs.contains(name) else {
+                return .invalid("Unknown agent; use a provider ID.")
+            }
+            provider = name
+        }
+        if let detail = arguments["detail"], detail as? String != "summary" {
+            return .invalid("Unknown detail; use summary or omit detail for the full snapshot.")
+        }
+        var workers: Int?
+        if let value = arguments["workers"] {
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  let count = value as? Int, Self.workerRange.contains(count) else {
+                return .invalid("workers must be an integer from 1 to \(Self.workerRange.upperBound).")
+            }
+            workers = count
+        }
+        return .valid(tool, provider: provider, summary: arguments["detail"] != nil, workers: workers)
+    }
+
+    static func boundedDiagnosticName(_ name: String) -> String {
+        var bytes = Array(name.utf8.prefix(128))
+        while !bytes.isEmpty {
+            if let bounded = String(bytes: bytes, encoding: .utf8) {
+                return bounded
+            }
+            bytes.removeLast()
+        }
+        return ""
     }
 }

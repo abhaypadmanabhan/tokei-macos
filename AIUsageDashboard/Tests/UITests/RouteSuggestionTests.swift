@@ -28,6 +28,47 @@ final class RouteSuggestionTests: XCTestCase {
         return (RouteSuggestion.make(plan, snapshots: snapshots, now: now), plan)
     }
 
+    func testCLICommandsMatchEachSupportedProvider() {
+        let expected: [ProviderID: String] = [
+            .codex: "codex", .claudeCode: "claude", .cursor: "cursor-agent",
+            .gemini: "gemini", .grok: "grok", .opencode: "opencode"
+        ]
+        for provider in ProviderID.allCases {
+            XCTAssertEqual(ProviderMetadata.cliCommand(for: provider), expected[provider], provider.rawValue)
+        }
+    }
+
+    func testCopyCommandIsOnlyAvailableForARecommendedCLI() {
+        let cases: [[ProviderSnapshot]] = [
+            [],
+            [snapshot(.codex, used: 20)],
+            [snapshot(.codex, used: 20, observedAgo: 7_200), snapshot(.claudeCode, used: 30, observedAgo: 7_200)],
+            [snapshot(.codex, used: 96), snapshot(.claudeCode, used: 95)]
+        ]
+        for snapshots in cases {
+            XCTAssertNil(suggestion(snapshots).0.copyCommand)
+        }
+        let route = suggestion([snapshot(.codex, used: 10), snapshot(.claudeCode, used: 60)]).0
+        XCTAssertEqual(route.target, .codex)
+        XCTAssertEqual(route.copyCommand, "codex")
+        for provider: ProviderID in [.copilot, .antigravity, .cline] {
+            let unsupported = RouteSuggestion(
+                state: .recommend, title: provider.rawValue, window: nil, detail: "",
+                target: provider, others: []
+            )
+            XCTAssertNil(unsupported.copyCommand)
+        }
+    }
+
+    func testDisclosureCopyNamesMoreOnlyWhenARecommendationIsShown() {
+        XCTAssertEqual(RouteSuggestion.moreLabel(state: .recommend, count: 1), "Show 1 more")
+        XCTAssertEqual(RouteSuggestion.moreLabel(state: .recommend, count: 2), "Show 2 more")
+        for state: RouteSuggestion.State in [.onlyOne, .none, .waiting, .allNearlyUsedUp] {
+            XCTAssertEqual(RouteSuggestion.moreLabel(state: state, count: 1), "Show 1 plan")
+            XCTAssertEqual(RouteSuggestion.moreLabel(state: state, count: 3), "Show 3 plans")
+        }
+    }
+
     func testARecommendationNamesThePlanItsWindowAndReasonAndTheNextTwo() {
         let (route, plan) = suggestion([
             snapshot(.claudeCode, used: 40),

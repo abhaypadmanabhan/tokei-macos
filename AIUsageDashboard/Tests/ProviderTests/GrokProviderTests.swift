@@ -4,10 +4,10 @@ import XCTest
 /// SuperGrok pool via the Grok CLI's billing call. Fixtures are the shapes from
 /// xai-org/grok-build `extensions/billing.rs` tests; every key and id here is fake.
 final class GrokProviderTests: XCTestCase {
-    private var home: URL!
+    var home: URL!
     private var defaults: UserDefaults!
     private let suite = "com.AIUsageDashboard.GrokProviderTests"
-    private let now = Date(timeIntervalSince1970: 1_780_000_000) // 2026-05-28
+    let now = Date(timeIntervalSince1970: 1_780_000_000) // 2026-05-28
 
     override func setUp() {
         super.setUp()
@@ -242,7 +242,7 @@ final class GrokProviderTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func writeAuth(expiresAt: String) throws {
+    func writeAuth(expiresAt: String) throws {
         let store = """
         {"https://auth.x.ai::b1a00492-073a-47ea-816f-4c329264a828":
           {"key":"fake-key","user_id":"u-fake","auth_mode":"oidc","expires_at":"\(expiresAt)"}}
@@ -250,17 +250,20 @@ final class GrokProviderTests: XCTestCase {
         try Data(store.utf8).write(to: home.appendingPathComponent("auth.json"))
     }
 
-    private func makeClient() -> GrokBillingClientImpl {
+    func makeClient(
+        refresher: any GrokLoginRefresher = NoopGrokLoginRefresher(), referenceDate: Date? = nil
+    ) -> GrokBillingClientImpl {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GrokStubProtocol.self]
-        let fixedNow = now
+        let fixedNow = referenceDate ?? now
         return GrokBillingClientImpl(
             grokHome: home, urlSession: URLSession(configuration: configuration),
-            cooldownURL: home.appendingPathComponent("cooldown.json"), now: { fixedNow }, sleep: { _ in }
+            cooldownURL: home.appendingPathComponent("cooldown.json"), refresher: refresher,
+            now: { fixedNow }, sleep: { _ in }
         )
     }
 
-    private func makeProvider(client: any GrokBillingClient) -> GrokProvider {
+    func makeProvider(client: any GrokBillingClient) -> GrokProvider {
         let fixedNow = now
         return GrokProvider(grokHome: home, client: client, now: { fixedNow }, userDefaults: defaults)
     }
@@ -271,21 +274,39 @@ private struct FixedGrokClient: GrokBillingClient {
     func fetchBilling() async throws -> Data { try result.get() }
 }
 
-private final class GrokStubProtocol: URLProtocol {
-    nonisolated(unsafe) static var response: (Data, Int)?
-    nonisolated(unsafe) static var requests: [URLRequest] = []
+final class GrokStubProtocol: URLProtocol {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var storedResponse: (Data, Int)?
+    nonisolated(unsafe) private static var storedResponses: [(Data, Int)] = []
+    nonisolated(unsafe) private static var storedRequests: [URLRequest] = []
+
+    static var response: (Data, Int)? {
+        get { lock.withLock { storedResponse } }
+        set { lock.withLock { storedResponse = newValue } }
+    }
+    static var responses: [(Data, Int)] {
+        get { lock.withLock { storedResponses } }
+        set { lock.withLock { storedResponses = newValue } }
+    }
+    static var requests: [URLRequest] { lock.withLock { storedRequests } }
 
     static func reset() {
-        response = nil
-        requests = []
+        lock.withLock {
+            storedResponse = nil
+            storedResponses = []
+            storedRequests = []
+        }
     }
 
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        Self.requests.append(request)
-        guard let (data, status) = Self.response, let url = request.url,
+        let response = Self.lock.withLock {
+            Self.storedRequests.append(request)
+            return Self.storedResponses.isEmpty ? Self.storedResponse : Self.storedResponses.removeFirst()
+        }
+        guard let (data, status) = response, let url = request.url,
               let http = HTTPURLResponse(
                 url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil
               ) else {
@@ -298,4 +319,51 @@ private final class GrokStubProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+}
+
+extension GrokProviderTests {
+    func testLocalTurnsWithAndWithoutBilling() async throws {
+        let folder = home.appendingPathComponent("sessions/work/session")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("updates.jsonl")
+        let line = """
+        {"timestamp":1780000000,"method":"_x.ai/session/update","params":{"update":{"sessionUpdate":"turn_completed",\
+        "usage":{"inputTokens":120,"outputTokens":30,"cachedReadTokens":100,"reasoningTokens":12,"totalTokens":150}}}}
+        """
+        let junk = line.replacingOccurrences(of: "turn_completed", with: "in_progress")
+        try Data("\(junk)\ninvalid\n\(line)\n".utf8).write(to: file)
+        let provider = makeProvider(client: FixedGrokClient(result: .success(Data(Self.creditsBody.utf8))))
+        let availability = await provider.detectAvailability()
+        XCTAssertEqual(availability, .installed)
+        let local = try await provider.fetchSnapshot()
+        XCTAssertEqual(local.todayUsage.totalTokens, 50)
+        XCTAssertEqual(local.weekUsage.cacheReadTokens, 100)
+        XCTAssertEqual(local.todayUsage.reasoningTokens, 12)
+        XCTAssertEqual(local.todayUsage.confidence, .localParsed)
+        XCTAssertTrue(local.quotaWindows.isEmpty)
+        try writeAuth(expiresAt: "2026-06-20T00:00:00Z")
+        defaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
+        let live = try await provider.fetchSnapshot()
+        XCTAssertEqual(live.accounts?.first?.todayUsage.totalTokens, 50)
+        XCTAssertEqual(live.quotaWindows.first?.used, 7.25)
+        try Data("\(line)\n\(line)\n".utf8).write(to: file)
+        let changed = try await provider.fetchSnapshot()
+        XCTAssertEqual(changed.lifetimeUsage?.totalTokens, 100)
+        try FileManager.default.removeItem(at: file)
+        let cleared = try await provider.fetchSnapshot()
+        XCTAssertNil(cleared.todayUsage.totalTokens)
+    }
+
+    func testLiveLocalTurns() async throws {
+        try requireRealLogsOptIn()
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".grok")
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("sessions").path) else {
+            throw XCTSkip("No Grok sessions installed")
+        }
+        let provider = GrokProvider(grokHome: root, client: FixedGrokClient(result: .failure(.notSignedIn)),
+                                    userDefaults: defaults)
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertGreaterThan(snapshot.lifetimeUsage?.totalTokens ?? 0, 0)
+        XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+    }
 }

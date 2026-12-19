@@ -66,6 +66,7 @@ struct ConnectionRow: View {
 
     private var hasLiveData: Bool {
         viewModel.gaugeUtilizations.contains { $0.providerID == providerID }
+            || viewModel.sharedPoolReading(for: providerID) != nil
             // Copilot's billing meters are counts, never a gauge; a provider-reported one is live.
             || (providerID == .copilot && snapshot?.quotaWindows.contains {
                 $0.type == .credits && $0.confidence == .providerReported && $0.observedAt != nil
@@ -93,6 +94,17 @@ struct ConnectionRow: View {
             identityRow
             HairlineDivider()
             controlRow
+            Toggle("Suggest in routing", isOn: Binding(
+                get: { !viewModel.routingExcludedProviders.contains(providerID) },
+                set: { viewModel.setSuggestInRouting($0, for: providerID) }
+            ))
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .font(.sans(size: 12))
+            .foregroundColor(PadzyTheme.ink3)
+            .accessibilityLabel("Suggest \(displayName) in routing")
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
         }
         .background(PadzyTheme.window)
         .overlay(
@@ -108,7 +120,8 @@ struct ConnectionRow: View {
 
     private var identityRow: some View {
         HStack(alignment: .center, spacing: 12) {
-            ProviderBrandMark.tinted(providerID, size: 28)
+            ProviderIcon(provider: providerID, size: 20)
+                .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
@@ -142,12 +155,13 @@ struct ConnectionRow: View {
     }
 
     private var capabilityChip: some View {
-        Text(capability.label)
+        let label = capability.label(for: snapshot, liveEnabled: connectable ? liveEnabled : nil)
+        return Text(label)
             .font(.sans(size: 12))
             .foregroundColor(PadzyTheme.ink3)
             .lineLimit(1)
             .fixedSize()
-            .accessibilityLabel("Capability: \(capability.label)")
+            .accessibilityLabel("Capability: \(label)")
     }
 
     // MARK: Control row

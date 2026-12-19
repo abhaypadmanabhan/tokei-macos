@@ -23,6 +23,8 @@ enum StatusFormatting {
         } else {
             lines.append("Aggregate utilization: n/a (no provider reported quota)")
         }
+        let paid = snapshot.paidCapacityUsed?.usedPercent.map { "\(percent($0))%" } ?? "unknown"
+        lines.append("Paid plans used this week: \(paid)")
         lines.append("")
         lines.append(contentsOf: providerRows(for: snapshot))
         if let recommendation = snapshot.recommendation {

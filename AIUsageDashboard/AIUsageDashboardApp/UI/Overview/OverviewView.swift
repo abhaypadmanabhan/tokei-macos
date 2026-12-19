@@ -1,10 +1,7 @@
 import SwiftUI
 import AIUsageDashboardCore
 
-/// The consolidated Overview home, rebuilt to the WP-5 mockup: a Usage/Quota metric
-/// selector, a big hero number + one-line context, a full-width trend (or
-/// per-agent quota bars), and the usage-lens agent grid. Sections are ruled off by
-/// hairlines and named with mono kickers — no card stack, no numbered `NN /` labels.
+/// Show the selected measure beside the routing recommendation, then the trend or provider limits.
 ///
 /// All analytics come from the frozen `DashboardViewModel` §4 surface
 /// (`overviewTrend / providerSplit / overviewDelta / streak / dailyAverage /
@@ -18,6 +15,10 @@ struct OverviewView: View {
     @EnvironmentObject var viewModel: DashboardViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var addProviderFocused: Bool
+
+    /// A nonzero request reveals the routing section after a notification click.
+    var routeRequest = 0
+    var onRouteRequestHandled: (Int) -> Void = { _ in }
 
     /// Open a provider's drill-in (wired by `DashboardView` to `openProvider`).
     var onSelectProvider: (ProviderID) -> Void = { _ in }
@@ -60,7 +61,7 @@ struct OverviewView: View {
 
     private var content: some View {
         GeometryReader { viewport in
-            scrollingContent(viewportHeight: viewport.size.height)
+            scrollingContent(viewport: viewport.size)
         }
     }
 
@@ -70,43 +71,60 @@ struct OverviewView: View {
         min(380, max(200, viewportHeight * 0.34))
     }
 
-    private func scrollingContent(viewportHeight: CGFloat) -> some View {
+    private func scrollingContent(viewport: CGSize) -> some View {
         let cost = metric == .cost ? viewModel.overviewCost : nil
-        return ScrollView {
-            VStack(alignment: .leading, spacing: PadzySpace.xl) {
-                OverviewMetricSelector(metric: $metric)
+        let summary = viewport.width >= 760
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: PadzySpace.xl))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: PadzySpace.l))
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: PadzySpace.xl) {
+                    OverviewMetricSelector(metric: $metric)
 
-                // With no quota source anywhere the empty state is the whole lens: no route
-                // card and its own empty message under it.
-                if metric == .quota && quotaLensIsEmpty {
-                    quotaEmptyState
-                } else {
-                    VStack(alignment: .leading, spacing: PadzySpace.l) {
-                        hero(cost: cost)
-                        mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                    // With no quota source anywhere the empty state is the whole lens: no route
+                    // card and its own empty message under it.
+                    if metric == .quota && quotaLensIsEmpty {
+                        quotaEmptyState
+                    } else {
+                        summary {
+                            hero(cost: cost)
+                            routeSection
+                                .padding(PadzySpace.l)
+                                .background(PadzyTheme.accent.opacity(0.065), in: RoundedRectangle(cornerRadius: 16))
+                                .id("notification-route")
+                        }
+                        .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                        mainChart(trendHeight: trendHeight(viewport.height), cost: cost)
                     }
-                    .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
-                    routeSection
-                }
 
-                switch metric {
-                case .usage: agentsSection(agentModels)
-                case .cost:
-                    if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
-                case .quota: EmptyView()
+                    switch metric {
+                    case .usage: agentsSection(agentModels)
+                    case .cost:
+                        if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
+                    case .quota: EmptyView()
+                    }
                 }
+                .padding(PadzySpace.xl)
             }
-            .padding(PadzySpace.xl)
+            .task(id: routeRequest) {
+                guard routeRequest > 0 else { return }
+                metric = .usage
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                proxy.scrollTo("notification-route", anchor: .top)
+                onRouteRequestHandled(routeRequest)
+            }
         }
     }
 
     // MARK: Hero
 
     private func hero(cost: CostSummary?) -> some View {
-        let number = heroNumber(cost: cost)
+        let hasPressure = metric == .quota && viewModel.tightestAccountPressure != nil
+        let number = heroNumber(cost: cost) + (hasPressure ? " used" : "")
         return VStack(alignment: .leading, spacing: PadzySpace.s) {
             Text(number)
-                .font(.mono(size: 62, weight: .semibold))
+                .font(.sans(size: 56, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(PadzyTheme.ink)
                 .lineLimit(1)
@@ -120,7 +138,7 @@ struct OverviewView: View {
                 .font(.sans(size: 15))
                 .foregroundColor(PadzyTheme.ink4)
                 .fixedSize(horizontal: false, vertical: true)
-                .rollingNumber(Double(activeAgentCount), reduceMotion: reduceMotion)
+                .rollingNumber(Double(activeInRange.count), reduceMotion: reduceMotion)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -151,7 +169,8 @@ struct OverviewView: View {
     private func mainChart(trendHeight: CGFloat, cost: CostSummary?) -> some View {
         switch metric {
         case .usage:
-            rangedComparison
+            // D12: the delta belongs directly under the selected range's hero.
+            if let delta = viewModel.overviewDelta { deltaLine(delta) }
             ProviderUsageChart(days: viewModel.overviewProviderTrend, providerName: displayName)
                 .frame(height: trendHeight)
                 .transition(.opacity)
@@ -196,9 +215,20 @@ struct OverviewView: View {
     /// "Send work here next": the same answer `get_route` gives an agent, on every lens.
     private var routeSection: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
-            HairlineDivider()
             SectionHeading(RouteSuggestion.heading)
             RouteNextView(suggestion: viewModel.routeSuggestion)
+            ForEach(viewModel.overviewIdlePaidPlans) { plan in
+                HStack(spacing: PadzySpace.s) {
+                    ProviderIcon(provider: plan.providerID, size: 16)
+                        .accessibilityHidden(true)
+                    Text(plan.text)
+                        .font(.sans(size: 15))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(plan.text)
+            }
         }
     }
 
@@ -232,25 +262,6 @@ struct OverviewView: View {
                     .help("Open Value (⌘2)")
             }
         }
-    }
-
-    /// D12: the ranged delta sits beside the ranged total it was computed from.
-    @ViewBuilder
-    private var rangedComparison: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(TokenFormatter.format(viewModel.overviewRangedTotal))
-                .font(.mono(size: 15, weight: .semibold))
-                .monospacedDigit()
-                .foregroundColor(PadzyTheme.ink)
-                .rollingNumber(Double(viewModel.overviewRangedTotal), reduceMotion: reduceMotion)
-            Text("tokens \(AnalyticsFormat.rangePhrase(viewModel.range))")
-                .font(.sans(size: 15))
-                .foregroundColor(PadzyTheme.ink4)
-            if let delta = viewModel.overviewDelta {
-                deltaLine(delta)
-            }
-        }
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: Blank canvas

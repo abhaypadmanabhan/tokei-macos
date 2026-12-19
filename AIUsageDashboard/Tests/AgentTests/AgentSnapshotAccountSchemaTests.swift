@@ -215,7 +215,7 @@ final class AgentSnapshotAccountSchemaTests: XCTestCase {
 
         let snapshot = AgentSnapshotWriter.buildSnapshot(
             from: [expiredClaude, codex, cursor],
-            generatedAt: generatedAt
+            generatedAt: generatedAt, quotaSamples: []
         )
         let account = try XCTUnwrap(snapshot.providers[0].accounts?.first)
 
@@ -302,7 +302,7 @@ final class AgentSnapshotAccountSchemaTests: XCTestCase {
         )
         return AgentSnapshotWriter.buildSnapshot(
             from: [claude, codex],
-            generatedAt: generatedAt
+            generatedAt: generatedAt, quotaSamples: []
         )
     }
 

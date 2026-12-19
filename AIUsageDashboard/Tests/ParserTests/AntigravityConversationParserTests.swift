@@ -287,6 +287,29 @@ private final class CopyCalls: @unchecked Sendable {
 }
 
 extension AntigravityConversationParserTests {
+    func testAdditionalProfileIsReadOnceAndCanBeRemovedDuringRefresh() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let parser = AntigravityConversationParser(roots: [], preferences: defaults)
+        let folder = directory.appendingPathComponent("antigravity-cli/conversations").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try database("antigravity-cli/conversations/one.db",
+                     generations: [generation(usage(input: 100, response: "profile"))], steps: [])
+        XCTAssertNil(AntigravityConversationParser.historyFolder(directory.path))
+        defaults.set([folder.path, folder.path], forKey: AntigravityConversationParser.historyFoldersKey)
+        let added = await parser.parse()
+        XCTAssertEqual(added.lifetime.inputTokens, 100)
+        let overlapping = AntigravityConversationParser(
+            roots: [folder.deletingLastPathComponent()], preferences: defaults
+        )
+        let combined = await overlapping.parse()
+        XCTAssertEqual(combined.lifetime.inputTokens, 100)
+        defaults.removeObject(forKey: AntigravityConversationParser.historyFoldersKey)
+        let removed = await parser.parse()
+        XCTAssertTrue(removed.dailyTotals.isEmpty)
+    }
+
     func testVirtualStepsTableIsReportedAsUnreadable() async throws {
         try await assertVirtualStepsAreUnreadable(rewriteSchema: false)
     }

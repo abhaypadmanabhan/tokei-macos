@@ -34,8 +34,11 @@ public actor ProviderRegistry {
                         await aware.prepareForUserRefresh()
                     }
                     PerformanceProbe.emit("provider_refresh", fields: ["provider": provider.id.rawValue])
+                    let availability = await provider.detectAvailability()
                     do {
-                        return try await provider.fetchSnapshot()
+                        var snapshot = try await provider.fetchSnapshot()
+                        snapshot.availability = availability
+                        return snapshot
                     } catch {
                         return ProviderSnapshot(
                             providerID: provider.id,
@@ -46,7 +49,8 @@ public actor ProviderRegistry {
                             warnings: [ProviderWarning(
                                 message: "Could not refresh \(provider.displayName).",
                                 level: .error
-                            )]
+                            )],
+                            availability: availability
                         )
                     }
                 }

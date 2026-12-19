@@ -24,7 +24,7 @@ public actor AntigravityProvider: UsageProvider {
         fileManager: FileManager = .default,
         stateDatabaseURL: URL? = nil,
         parser: AntigravityStateDBParser = .init(),
-        conversationParser: AntigravityConversationParser = .init(),
+        conversationParser: AntigravityConversationParser? = nil,
         quotaClient: AntigravityQuotaClient? = nil,
         userDefaults: UserDefaults = .standard,
         calendar: Calendar = .current,
@@ -36,7 +36,9 @@ public actor AntigravityProvider: UsageProvider {
         self.stateDatabaseURL = stateDatabaseURL ?? fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Antigravity/User/globalStorage/state.vscdb")
         self.parser = parser
-        self.conversationParser = conversationParser
+        self.conversationParser = conversationParser ?? AntigravityConversationParser(
+            preferences: userDefaults, calendar: calendar, now: now
+        )
         self.quotaClient = quotaClient ?? AntigravityQuotaClientImpl()
         self.userDefaultsReader = ProviderUserDefaultsReader(userDefaults)
     }

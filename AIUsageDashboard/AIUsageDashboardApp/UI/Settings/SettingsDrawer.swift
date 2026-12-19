@@ -112,14 +112,13 @@ struct SettingsDrawer: View {
         ProviderID.allCases.filter { AddAgentModel.isAdded($0) }
     }
 
-    // Bundle version can't change at runtime — compute once.
     private static let appVersion = AppVersion.display(in: Bundle.main.infoDictionary)
 
     var body: some View {
-        DrawerScaffold(
-            title: "Settings", onClose: onClose,
+        DrawerScaffold(title: "Settings", onClose: onClose,
             scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
         ) {
+            AccountSetupSection()
             AgentConnectSection()
             planCostSection
             LiveQuotaSettingsSection(
@@ -137,6 +136,7 @@ struct SettingsDrawer: View {
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },
                 displayName: displayName
             )
+            MorningBriefingSection()
             BurnNudgesSection()
             appearanceSection
             LaunchAtLoginSection()

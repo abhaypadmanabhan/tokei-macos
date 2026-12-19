@@ -213,15 +213,18 @@ extension ParseCacheSchemaTests {
         let decoded = try XCTUnwrap(ParseCacheStore.decompress(payload, rawSize: rawSize))
         let after = try footprintInfo()
         let growth = Int64(after.ri_interval_max_phys_footprint) - Int64(before)
-        print("large-decode peak growth bytes: \(growth); before: \(before); after: \(after.ri_phys_footprint)")
+        let bound = Int64(rawSize + 1_835_008)
+        let reading = "large-decode peak growth bytes: \(growth); bound bytes: \(bound); "
+            + "headroom bytes: \(bound - growth); before: \(before); after: \(after.ri_phys_footprint)"
+        print(reading)
         XCTAssertEqual(decoded.count, rawSize)
         XCTAssertTrue(decoded.allSatisfy { $0 == 0 })
         // M1 Max calibration, 2026-12-08: correct max is raw + 966,704 B
         // (98,328 B spread over 10 full runs); append is raw + 2,736,152 B.
         // The raw + 1,835,008 B midpoint leaves 868,304 B headroom and
         // 901,144 B append overshoot, each about 9x the observed spread.
-        XCTAssertLessThan(growth, Int64(rawSize + 1_835_008),
-                          "Growing and copying the raw plist must not retain multiple output allocations.")
+        XCTAssertLessThan(growth, bound,
+                          "Growing and copying the raw plist must not retain multiple output allocations. \(reading)")
     }
 
     func testForgedLargeStreamCannotGrowPeakFootprint() throws {
@@ -233,10 +236,14 @@ extension ParseCacheSchemaTests {
         let decoded = ParseCacheStore.decompress(payload, rawSize: 4096)
         let after = try footprintInfo()
         let growth = Int64(after.ri_interval_max_phys_footprint) - Int64(before)
-        print("forged-stream peak growth bytes: \(growth); compressed bytes: \(payload.count)")
+        let bound: Int64 = 32 * 1024 * 1024
+        let reading = "forged-stream peak growth bytes: \(growth); bound bytes: \(bound); "
+            + "headroom bytes: \(bound - growth); compressed bytes: \(payload.count)"
+        print(reading)
         XCTAssertNil(decoded)
-        XCTAssertLessThan(growth, 32 * 1024 * 1024,
-                          "Reject excess output before allocating it, even when the final size check rejects it.")
+        XCTAssertLessThan(growth, bound,
+                          "Reject excess output before allocating it, even when the final size check rejects it. "
+                              + reading)
     }
 
     func testRejectsASecondStreamAfterTheEndMarker() throws {

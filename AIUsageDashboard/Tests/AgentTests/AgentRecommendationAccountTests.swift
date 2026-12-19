@@ -195,7 +195,7 @@ final class AgentRecommendationAccountTests: XCTestCase {
             todayUsage: .unavailable,
             weekUsage: .unavailable
         )
-        return AgentSnapshotWriter.buildSnapshot(from: [claude, codex], generatedAt: now)
+        return AgentSnapshotWriter.buildSnapshot(from: [claude, codex], generatedAt: now, quotaSamples: [])
     }
 
     func testA1_estimatedTenOfficialFiftyCodexSeventyAllIdentifyB() throws {
@@ -286,7 +286,7 @@ final class AgentRecommendationAccountTests: XCTestCase {
             weekUsage: .unavailable
         )
 
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [claude, codex], generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [claude, codex], generatedAt: now, quotaSamples: [])
         let reason = snapshot.recommendation?.reason ?? ""
         XCTAssertEqual(snapshot.recommendation?.routeTo, "claude_code")
         XCTAssertTrue(reason.contains("account account-1"), reason)

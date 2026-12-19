@@ -1,6 +1,5 @@
 import AppKit
 import XCTest
-
 final class DesignRefinementTests: XCTestCase {
     private var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -60,6 +59,19 @@ final class DesignRefinementTests: XCTestCase {
     }
 
     func testPrimaryButtonDoesNotInheritTheContainersFocusRing() throws {
+        let sessionOutput = Pipe()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = ["managername"]
+        process.standardOutput = sessionOutput
+        try process.run()
+        let data = sessionOutput.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            return XCTFail("launchctl managername failed; cannot determine GUI session")
+        }
+        guard let managerName = String(bytes: data, encoding: .utf8) else { return XCTFail("Invalid session UTF-8") }
+        try requireFocusRingAquaSession(managerName: managerName)
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
         let overview = try source("UI/Overview/OverviewView.swift")
@@ -73,6 +85,21 @@ final class DesignRefinementTests: XCTestCase {
         XCTAssertEqual(values[1], 1, "The container must really have focus")
         XCTAssertGreaterThan(values[2], 100, "The actual accent-filled button must be rendered")
         XCTAssertEqual(values[3], 0, "Container focus must not draw accent pixels outside the button fill")
+    }
+
+    func testFocusRingSessionRequirementRejectsBackgroundAndAllowsAqua() throws {
+        // SSH can reach the window server, so a non-nil CGSession dictionary
+        // does not imply that the focus-rendering assertions can run (#180).
+        XCTAssertThrowsError(try requireFocusRingAquaSession(managerName: "Background\n")) { error in
+            XCTAssertTrue(error is XCTSkip, "Background must skip the GUI-only pixel test")
+        }
+        try requireFocusRingAquaSession(managerName: "Aqua\n")
+    }
+
+    private func requireFocusRingAquaSession(managerName: String) throws {
+        guard managerName.trimmingCharacters(in: .whitespacesAndNewlines) == "Aqua" else {
+            throw XCTSkip("needs an Aqua launchd session for focus rendering (#180)")
+        }
     }
 
     func testRealPrimaryButtonReceivesClicksInItsPaddingAndKeepsTextContrast() throws {
@@ -228,5 +255,145 @@ final class DesignRefinementTests: XCTestCase {
         let output = try String(contentsOf: log, encoding: .utf8)
         XCTAssertEqual(process.terminationStatus, 0, output)
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+extension DesignRefinementTests {
+    func testPlanUsesTheProviderOnlineOfferLine() throws {
+        let plan = try source("UI/ProviderDetail/ProviderDetailView+Plan.swift")
+        // The hosted OnlineOfferLine test covers observation; this pins the caller to it.
+        XCTAssertTrue(plan.contains("OnlineOfferLine(providerID: snapshot.providerID, quota: quota"))
+        XCTAssertTrue(plan.contains("ProviderMetadata.liveQuotaEnabledKey(for: providerID)"),
+                      "The line must observe the provider's own live-usage setting")
+        XCTAssertFalse(plan.contains("showsEnableOnline"), "The offer must not bypass the live-usage setting")
+    }
+
+    func testExpandedShortProviderWarningStartsAtLeadingEdge() throws {
+        let measurements = try warningMeasurements()
+        XCTAssertEqual(measurements.count, 8)
+        for measurement in measurements {
+            XCTAssertGreaterThan(measurement.pixels, 0, "The warning must contribute visible ink")
+            for leading in measurement.leadingEdges {
+                XCTAssertLessThan(leading, 40, "Centred warning line (wrapped: \(measurement.wrapped))")
+            }
+            if measurement.tallLabel {
+                XCTAssertGreaterThan(measurement.top, 90, "A tall label must move the warning past the old band")
+            }
+            if measurement.wrapped {
+                XCTAssertGreaterThan(measurement.leadingEdges.count, 1, "The fixture must wrap onto multiple lines")
+            }
+        }
+    }
+
+    private struct WarningMeasurement {
+        let leadingEdges: [Double]
+        let top: Double
+        let pixels: Int
+        let tallLabel: Bool
+        let wrapped: Bool
+    }
+
+    private func warningMeasurements() throws -> [WarningMeasurement] {
+        let detail = try source("UI/ProviderDetail/ProviderDetailView.swift")
+        let start = try XCTUnwrap(detail.range(of: "    private var nonInfoWarnings:"))
+        let end = try XCTUnwrap(detail.range(of: "    private var statsFlow:"))
+        // Opacity preserves layout; subtracting the hidden render isolates only the
+        // warning's ink, wherever it moves. The count and Hide label cannot satisfy it.
+        let disclosure = String(detail[start.lowerBound..<end.lowerBound])
+            .replacingOccurrences(of: "Text(Self.boundedWarningMessage(warning.message))",
+                                  with: "Text(Self.boundedWarningMessage(warning.message))"
+                                    + ".opacity(hidesMessage ? 0 : 1)")
+            .replacingOccurrences(of: "Text(warningsExpanded ? \"Hide\" : \"Show\")",
+                                  with: "Text(warningsExpanded ? \"Hide\" : \"Show\")"
+                                    + ".padding(.vertical, tallLabel ? 50 : 0)")
+        let code = try source("UI/Components/PadzyTheme.swift")
+            + warningRenderScript.replacingOccurrences(of: "$DISCLOSURE", with: disclosure)
+        return try runSwift(code).split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: " ")
+            guard parts.count == 5, let top = Double(parts[1]), let pixels = Int(parts[2]) else { return nil }
+            let leadingEdges = parts[0].split(separator: ",").compactMap { Double($0) }
+            guard !leadingEdges.isEmpty else { return nil }
+            return WarningMeasurement(leadingEdges: leadingEdges, top: top, pixels: pixels,
+                                      tallLabel: parts[3] == "true", wrapped: parts[4] == "true")
+        }
+    }
+
+    private var warningRenderScript: String {
+        """
+        struct ProviderWarning {
+            enum Level { case info, warning }
+            let level: Level = .warning
+            let message: String
+        }
+        struct Snapshot { let warnings: [ProviderWarning] }
+        struct WarningProbe: View {
+            let snapshot: Snapshot
+            let hidesMessage: Bool
+            let tallLabel: Bool
+            let reduceMotion = true
+            @State private var warningsExpanded = true
+            var body: some View { warningDisclosure }
+        $DISCLOSURE
+        }
+        let application = NSApplication.shared
+        application.setActivationPolicy(.accessory)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            for tallLabel in [false, true] {
+                for wrapped in [false, true] {
+                    let message = wrapped
+                        ? "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again. "
+                            + "Open Cursor and sign in to see usage."
+                        : "Short warning."
+                    func render(hidden: Bool) -> NSBitmapImageRep {
+                        let host = NSHostingView(rootView: WarningProbe(
+                            snapshot: Snapshot(warnings: [ProviderWarning(message: message)]),
+                            hidesMessage: hidden, tallLabel: tallLabel)
+                            .frame(width: 600, height: 300, alignment: .topLeading)
+                            .background(PadzyTheme.ground))
+                        host.appearance = NSAppearance(named: appearance)
+                        let panel = NSPanel(contentRect: NSRect(x: -3000, y: -3000, width: 600, height: 300),
+                                            styleMask: [.borderless, .nonactivatingPanel],
+                                            backing: .buffered, defer: false)
+                        panel.contentView = host
+                        panel.orderBack(nil)
+                        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                        host.layoutSubtreeIfNeeded()
+                        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+                        host.cacheDisplay(in: host.bounds, to: bitmap)
+                        panel.orderOut(nil)
+                        return bitmap
+                    }
+                    let visible = render(hidden: false)
+                    let hidden = render(hidden: true)
+                    let scale = Double(visible.pixelsWide) / 600
+                    var leadingEdges: [Int] = []
+                    var top = visible.pixelsHigh
+                    var pixels = 0
+                    var previousRowHadInk = false
+                    for y in 0..<visible.pixelsHigh {
+                        var rowHasInk = false
+                        for x in 0..<visible.pixelsWide {
+                            let lhs = visible.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                            let rhs = hidden.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                            let difference = max(abs(lhs.redComponent - rhs.redComponent),
+                                                 abs(lhs.greenComponent - rhs.greenComponent),
+                                                 abs(lhs.blueComponent - rhs.blueComponent))
+                            if difference > 0.2 {
+                                if !rowHasInk && !previousRowHadInk { leadingEdges.append(x) }
+                                let band = leadingEdges.count - 1
+                                leadingEdges[band] = min(leadingEdges[band], x)
+                                top = min(top, y)
+                                pixels += 1
+                                rowHasInk = true
+                            }
+                        }
+                        previousRowHadInk = rowHasInk
+                    }
+                    let leading = leadingEdges.map { String(Double($0) / scale) }.joined(separator: ",")
+                    print(leading, Double(top) / scale, pixels, tallLabel, wrapped)
+                }
+            }
+        }
+        """
     }
 }

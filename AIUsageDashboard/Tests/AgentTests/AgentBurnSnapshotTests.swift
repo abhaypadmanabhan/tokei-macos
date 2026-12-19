@@ -22,7 +22,7 @@ final class AgentBurnSnapshotTests: XCTestCase {
         ]
         let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
             quotaWindows: [window(reset: 3_000)], todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
-        let result = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let result = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         let burn = try XCTUnwrap(result.burn)
         XCTAssertEqual(burn.expiring.map(\.accountID), ["codex:b", "codex:a"])
         XCTAssertEqual(burn.expiring.map(\.unusedPercent), [62, 62])
@@ -37,7 +37,7 @@ final class AgentBurnSnapshotTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let writer = AgentSnapshotWriter(directory: directory)
         let game = BurnSnapshot.sample(now: now)
-        let success = await writer.write(from: [], generatedAt: now, burn: game)
+        let success = await writer.write(from: [], generatedAt: now, burn: game, quotaSamples: [])
         XCTAssertTrue(success)
         let location = await writer.location
         let snapshot = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(contentsOf: location))

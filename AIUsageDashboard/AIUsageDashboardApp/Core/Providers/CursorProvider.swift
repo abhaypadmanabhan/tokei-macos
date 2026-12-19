@@ -1,6 +1,9 @@
 import Foundation
 
 public actor CursorProvider: UsageProvider {
+    public static let encryptedSignInWarning = "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
+        + "can't read Cursor usage online."
+
     public let id: ProviderID = .cursor
     public let displayName: String = "Cursor"
 
@@ -36,7 +39,7 @@ public actor CursorProvider: UsageProvider {
         self.stateDatabaseURL = stateDatabaseURL ?? fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/Cursor/User/globalStorage/state.vscdb")
         self.parser = parser
-        self.usageClient = usageClient
+        self.usageClient = usageClient ?? CursorUsageClientImpl()
         self.limitsClient = limitsClient
         self.calendar = calendar
         self.now = now
@@ -50,61 +53,37 @@ public actor CursorProvider: UsageProvider {
     }
 
     public func authenticate() async throws -> AuthStatus {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let state = await parser.parse(
+            stateDatabaseURL: stateDatabaseURL,
+            includeAccessToken: userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        )
         if state.isAuthenticated { return .authenticated }
         return await limitsClient.hasCredentials() ? .unknown : .unauthenticated
     }
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: usageClient != nil)
+        let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var warnings = state.warnings
 
-        // Offline baseline: the state DB carries only accepted code-line counts, never
-        // token counts. These stay as the fallback if the online path is off or fails.
+        // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
+        // The export may not span all history, so lifetime usage always remains unavailable.
         var quotaWindows: [QuotaWindow] = []
         var quotaState = QuotaFetchState(status: .disabled)
-        var todayUsage: TokenUsage = .unavailable
-        var weekUsage: TokenUsage = .unavailable
-        var monthUsage: TokenUsage?
-        var lifetimeUsage: TokenUsage?
-        var costUsage: CostUsage?
-        var dailyTotals: [Date: Int]?
-        var dailyCacheReads: [Date: Int]?
-        var hourlyTotals: [Date: Int]?
+        var onlineUsage: OnlineUsage?
 
-        if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled"), let usageClient {
+        if networkUsageEnabled, let usageClient {
             switch await fetchOnlineUsage(accessToken: state.accessToken, usageClient: usageClient) {
             case .success(let online):
                 quotaState = QuotaFetchState(status: .eligible)
-                // Real token usage supersedes the offline code-line stats.
-                todayUsage = online.today
-                weekUsage = online.week
-                monthUsage = online.month
-                lifetimeUsage = nil // the export may not span all history — don't claim lifetime.
-                costUsage = online.cost
-                dailyTotals = online.dailyTotals.isEmpty ? nil : online.dailyTotals
-                dailyCacheReads = online.dailyCacheReads
-                hourlyTotals = online.hourlyTotals
-                if let summary = online.summary {
-                    quotaWindows = summary.quotaWindows(
-                        observedAt: online.summaryObservedAt,
-                        fallbackLabel: state.planLabel,
-                        planMembership: state.membershipType
-                    )
-                }
+                onlineUsage = online
+                quotaWindows = online.quotaWindows(planLabel: state.planLabel, membershipType: state.membershipType)
             case .encryptedSession:
-                let pool = CursorUsageSummary.isSuperGrokPlan(state.membershipType)
-                    ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
-                    : ""
-                warnings.append(ProviderWarning(
-                    message: "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-                        + "can't read Cursor usage online." + pool,
-                    level: .warning
-                ))
+                warnings += encryptedSessionWarnings(membershipType: state.membershipType)
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
-                    message: "Cursor online usage is enabled but no Cursor session could be read.",
+                    message: "Open Cursor and sign in to see usage.",
                     level: .warning
                 ))
             case .failure(let failure):
@@ -116,49 +95,63 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        let cliLimits = await fetchCLILimits()
-        if let cliLimits {
-            quotaWindows = cliLimits.windows
-            quotaState = cliLimits.state
-            warnings += cliLimits.warnings
-        }
+        await mergeCLILimits(
+            networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
+        )
+        let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
             providerID: id,
             displayName: displayName,
             authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
-            todayUsage: todayUsage,
-            weekUsage: weekUsage,
-            monthUsage: monthUsage,
-            lifetimeUsage: lifetimeUsage,
-            costUsage: costUsage,
+            todayUsage: today,
+            weekUsage: onlineUsage?.week ?? .unavailable,
+            monthUsage: onlineUsage?.month,
+            costUsage: onlineUsage?.cost,
             warnings: warnings,
             lastSyncedAt: Date(),
-            dailyTotals: dailyTotals,
-            hourlyTotals: hourlyTotals,
-            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: todayUsage)],
-            dailyCacheReadTotals: dailyCacheReads
+            dailyTotals: onlineUsage.flatMap { $0.dailyTotals.isEmpty ? nil : $0.dailyTotals },
+            hourlyTotals: onlineUsage?.hourlyTotals,
+            accounts: [quotaState.account(provider: id, windows: quotaWindows, today: today)],
+            dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
     }
 
-    private struct CLILimitsFetch {
-        let windows: [QuotaWindow]
-        let warnings: [ProviderWarning]
-        let state: QuotaFetchState
+    private func encryptedSessionWarnings(membershipType: String?) -> [ProviderWarning] {
+        var warnings: [ProviderWarning] = []
+        if CursorUsageSummary.isSuperGrokPlan(membershipType) {
+            warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
+        }
+        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType)
+            ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+            : ""
+        warnings.append(ProviderWarning(
+            message: Self.encryptedSignInWarning + pool,
+            level: .warning
+        ))
+        return warnings
     }
 
-    private func fetchCLILimits() async -> CLILimitsFetch? {
-        guard usageClient == nil, userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") else { return nil }
+    /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
+    private func mergeCLILimits(
+        networkUsageEnabled: Bool,
+        windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
+    ) async {
+        guard networkUsageEnabled,
+              await limitsClient.hasCredentials() else { return }
         let message: String
         let status: AccountQuotaStatus
         switch await limitsClient.fetch() {
-        case .available(let windows):
-            return CLILimitsFetch(windows: windows, warnings: [], state: QuotaFetchState(status: .eligible))
+        case .available(let cliWindows):
+            if windows.isEmpty {
+                windows = cliWindows
+                state = QuotaFetchState(status: .eligible)
+            }
+            return
         case .signInRequired:
             status = .expiredCredentials
-            message = "Sign in with the Cursor CLI to see plan limits. "
-                + "Start Tokei’s executable from a terminal with CURSOR_AUTH_TOKEN or CURSOR_API_KEY set."
+            message = "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again."
         case .unsupported:
             status = .noQuotaSource
             message = "This Cursor account does not report plan limits."
@@ -166,8 +159,8 @@ public actor CursorProvider: UsageProvider {
             status = .requestFailed
             message = "Cursor could not read plan limits."
         }
-        return CLILimitsFetch(windows: [], warnings: [.init(message: message, level: .warning)],
-                              state: QuotaFetchState(status: status))
+        warnings.append(ProviderWarning(message: message, level: .warning))
+        if state.status == .disabled { state = QuotaFetchState(status: status) }
     }
 
     // MARK: - Online usage
@@ -190,6 +183,14 @@ public actor CursorProvider: UsageProvider {
         let hourlyTotals: [Date: Int]?
         let summary: CursorUsageSummary?
         let summaryObservedAt: Date?
+
+        func quotaWindows(planLabel: String?, membershipType: String?) -> [QuotaWindow] {
+            summary?.quotaWindows(
+                observedAt: summaryObservedAt,
+                fallbackLabel: planLabel,
+                planMembership: membershipType
+            ) ?? []
+        }
     }
 
     private func fetchOnlineUsage(accessToken: String?, usageClient: CursorUsageClient) async -> OnlineFetch {

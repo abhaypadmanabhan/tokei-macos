@@ -54,7 +54,18 @@ struct RouteSuggestion: Equatable {
         }
     }
 
+    /// A command is actionable only while this row recommends a fresh plan.
+    var copyCommand: String? {
+        guard state == .recommend, let target else { return nil }
+        return ProviderMetadata.cliCommand(for: target)
+    }
+
     static let heading = "Send work here next"
+
+    static func moreLabel(state: State, count: Int) -> String {
+        if state != .recommend { return count == 1 ? "Show 1 plan" : "Show \(count) plans" }
+        return "Show \(count) more"
+    }
 
     /// The plan the Overview tile and drill-in chips mark, or nil for no chip. The row always
     /// shows its recommendation; a chip keeps the shipped quieting rule

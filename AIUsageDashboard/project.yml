@@ -13,8 +13,8 @@ packages:
     majorVersion: 2.6.0
 settings:
   base:
-    MARKETING_VERSION: "0.15.0"
-    CURRENT_PROJECT_VERSION: "15"
+    MARKETING_VERSION: "0.16.0"
+    CURRENT_PROJECT_VERSION: "16"
     DEVELOPMENT_TEAM: ""
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     SWIFT_VERSION: "5.9"
@@ -103,6 +103,9 @@ targets:
         excludes:
           - Fixtures/*.py
           - Fixtures/Zstd/generate.py
+      # Render the production catalog in ProviderIconTests (SVG source alone cannot
+      # catch asset-compiler changes or padded artwork at compact sizes).
+      - path: AIUsageDashboardApp/Resources/Assets.xcassets
       # Pure UI-layer math (pace notch + tightest-window selection) lives under
       # UI/ per the WP-3 scope, but is a dependency-free function over the frozen
       # Core shapes. Compile that single file into this bundle so the pace/tightest
@@ -111,12 +114,16 @@ targets:
       - path: AIUsageDashboardApp/UI/MenuBar/MaxxerMath.swift
       # Pure provider settings facts are tested without launching the app.
       - path: AIUsageDashboardApp/UI/Components/ProviderMetadata.swift
+      - path: AIUsageDashboardApp/UI/Connections/ConnectionsList.swift
+      - path: AIUsageDashboardApp/UI/AddAgent/AddAgentModel.swift
+      - path: AIUsageDashboardApp/UI/Components/QuotaGap.swift
       - path: AIUsageDashboardApp/UI/ProviderDetail/ProviderDetailQuota.swift
       # Pace and forecast words ("Runs out ~3:40 PM, 6 h before reset") are pure
       # Foundation; tested here with a fixed clock and 12/24-hour locales.
       - path: AIUsageDashboardApp/UI/Components/PaceCopy.swift
       # Same for the "Saved 8 days ago · updating…" words shown before the first live sync.
       - path: AIUsageDashboardApp/UI/Components/SavedAgeCopy.swift
+      - path: AIUsageDashboardApp/UI/MenuBar/PopoverFreshness.swift
       # Alert thresholds: the editor must write the exact §4 key and value.
       - path: AIUsageDashboardApp/UI/Settings/AlertSettings.swift
       # Claude extra-usage words ("$21.52 of $50.00 · off, out of credits").
@@ -133,6 +140,7 @@ targets:
       - path: AIUsageDashboardApp/UI/Burn/BurnBoard.swift
       # Debug-only demo data for publishable captures; tested for no home path and no `@`.
       - path: AIUsageDashboardApp/App/DemoFixture.swift
+      - path: AIUsageDashboardApp/App/DemoMorningProof.swift
       # "Send work here next" words and states, read off RoutePlan (WP-C 2026-11-15).
       - path: AIUsageDashboardApp/UI/Components/RouteCopy.swift
       # Burn ink roles, measured for contrast by BurnContrastTests.
@@ -148,6 +156,10 @@ targets:
       # `PadzyTheme.swift` comes along because the palette names its neutral ink; both are
       # token/logic files with no app-target dependencies.
       - path: AIUsageDashboardApp/UI/Charts/AccountSeriesStyle.swift
+      # Measure the exact palette used by the chart, legend and selected-day readout.
+      - path: AIUsageDashboardApp/UI/Charts/ProviderUsageChart.swift
+      - path: AIUsageDashboardApp/UI/Charts/ChartDayLabel.swift
+      - path: AIUsageDashboardApp/UI/Components/AgentTint.swift
       - path: AIUsageDashboardApp/UI/Components/PadzyTheme.swift
       # F6 tick gate lives with the status strip, not the theme. Compiled here so
       # CoreTests can prove it without a public view-model counter.
@@ -186,6 +198,7 @@ targets:
     sources:
       - path: TokeiCLI
       - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot.swift
+      - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot+Support.swift
       - path: AIUsageDashboardApp/Core/Agent/AgentRoute.swift
       - path: AIUsageDashboardApp/Core/Connect
     settings:

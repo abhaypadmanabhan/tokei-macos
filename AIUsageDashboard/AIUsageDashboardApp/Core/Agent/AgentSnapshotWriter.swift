@@ -41,15 +41,21 @@ public actor AgentSnapshotWriter {
     /// atomically. Returns whether the write succeeded; a failure is logged, never
     /// thrown, so it can't take down a refresh cycle.
     @discardableResult
-    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(), burn: BurnSnapshot? = nil) -> Bool {
-        persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn))
+    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(),
+                      burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample],
+                      excludedProviders: Set<ProviderID> = RoutingPreferences.excludedProviders()) -> Bool {
+        persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn,
+                                   quotaSamples: quotaSamples, excludedProviders: excludedProviders))
     }
 
     // MARK: - Pure mapping (internal stores → public schema)
 
     /// Map `[ProviderSnapshot]` to the public `AgentSnapshot`. Pure — no I/O, no clock
     /// beyond the injected `generatedAt` — so schema encoding is directly testable.
-    public static func buildSnapshot(from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil) -> AgentSnapshot {
+    public static func buildSnapshot(
+        from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil,
+        quotaSamples: [QuotaSample], excludedProviders: Set<ProviderID> = []
+    ) -> AgentSnapshot {
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in
                 guard let accounts = snapshot.accounts,
@@ -78,10 +84,11 @@ public actor AgentSnapshotWriter {
             snapshots.map { ($0.providerID, $0.displayName) },
             uniquingKeysWith: { first, _ in first }
         )
+        let routingSnapshots = snapshots.filter { !excludedProviders.contains($0.providerID) }
         let recommendation = AgentRecommendationEngine.recommend(
-            from: utilizations,
+            from: utilizations.filter { !excludedProviders.contains($0.providerID) },
             displayNames: displayNames,
-            providers: providers,
+            providers: providers.filter { !excludedProviders.map(\.rawValue).contains($0.id) },
             now: generatedAt
         )
         return AgentSnapshot(
@@ -89,22 +96,50 @@ public actor AgentSnapshotWriter {
             providers: providers,
             aggregateUtilizationPercent: aggregate,
             recommendation: recommendation,
-            burn: AgentBurn(
-                expiring: ExpiringHeadroomFinder.find(in: snapshots, now: generatedAt).map {
-                    AgentBurnWindow(provider: $0.providerID.rawValue, providerName: $0.providerName,
-                                    accountID: $0.accountID, type: $0.windowType.rawValue,
-                                    label: AgentSnapshot.publicQuotaText($0.windowLabel), usedPercent: $0.usedPercent,
-                                    unusedPercent: $0.unusedPercent, resetAt: $0.resetAt, observedAt: $0.observedAt)
-                },
-                streak: burn.map { AgentBurnStreak(current: $0.streak.current, todayHit: $0.streak.todayHit) },
-                today: burn.map {
-                    AgentBurnToday(valueUSD: $0.today.valueUSD,
-                                   goal: $0.today.goal.map { AgentBurnGoal(unit: $0.unit.rawValue, target: $0.target) },
-                                   progress: $0.today.progress)
-                }
-            ),
-            route: RoutePlan.make(snapshots: snapshots, now: generatedAt).agentRoute
+            burn: agentBurn(from: routingSnapshots, generatedAt: generatedAt, burn: burn),
+            route: agentRoute(from: snapshots, now: generatedAt, excludedProviders: excludedProviders),
+            paidCapacityUsed: PaidCapacityUsed.calculate(snapshots: snapshots, samples: quotaSamples, now: generatedAt)
         )
+    }
+
+    private static func agentBurn(
+        from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot?
+    ) -> AgentBurn {
+        AgentBurn(
+            expiring: ExpiringHeadroomFinder.find(in: snapshots, now: generatedAt).map {
+                AgentBurnWindow(provider: $0.providerID.rawValue, providerName: $0.providerName,
+                                accountID: $0.accountID, type: $0.windowType.rawValue,
+                                label: AgentSnapshot.publicQuotaText($0.windowLabel), usedPercent: $0.usedPercent,
+                                unusedPercent: $0.unusedPercent, resetAt: $0.resetAt, observedAt: $0.observedAt)
+            },
+            streak: burn.map { AgentBurnStreak(current: $0.streak.current, todayHit: $0.streak.todayHit) },
+            today: burn.map {
+                AgentBurnToday(valueUSD: $0.today.valueUSD,
+                               goal: $0.today.goal.map { AgentBurnGoal(unit: $0.unit.rawValue, target: $0.target) },
+                               progress: $0.today.progress)
+            }
+        )
+    }
+
+    private static func agentRoute(
+        from snapshots: [ProviderSnapshot], now: Date, excludedProviders: Set<ProviderID>
+    ) -> AgentRoute {
+        let route = RoutePlan.make(snapshots: snapshots, now: now, excludedProviders: excludedProviders).agentRoute
+        let candidates = MorningBriefing.candidates(snapshots: snapshots, now: now,
+                                                   excludedProviders: excludedProviders)
+        let goingToWaste = candidates.compactMap { window -> AgentWasteWindow? in
+            guard let observedAt = window.observedAt else { return nil }
+            return AgentWasteWindow(provider: window.providerID.rawValue,
+                                    accountLabel: window.accountLabel.map {
+                                        AgentBurnWindow.isPlainLabel($0) && !$0.contains("/") ? $0 : "account"
+                                    },
+                                    windowType: window.windowType.rawValue,
+                                    windowLabel: AgentSnapshot.publicQuotaText(window.windowLabel),
+                                    unusedPercent: window.unusedPercent, resetAt: window.resetAt,
+                                    observedAt: observedAt)
+        }
+        return AgentRoute(generatedAt: route.generatedAt, rows: route.rows, unknown: route.unknown,
+                          goingToWaste: goingToWaste)
     }
 
     private static func agentProvider(

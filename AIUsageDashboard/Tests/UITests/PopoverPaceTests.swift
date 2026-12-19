@@ -41,6 +41,9 @@ final class PopoverPaceTests: XCTestCase {
             precondition(marks.count == 1, "real quota row must contain exactly one PaceMark")
             let pace = marks[0].pace!
             precondition(pace.state == .ahead && abs(pace.delta - 18) < 0.001)
+            precondition(marks[0].style?.symbol == "arrow.up.right")
+            precondition(marks[0].style?.font == .system(size: 12, weight: .semibold))
+            precondition(marks[0].style?.ink == PadzyTheme.ink3)
             let image = ImageRenderer(content: row.frame(width: 252, height: 24)
                 .padding(8).background(PadzyTheme.menuPanel).preferredColorScheme(.dark))
             image.scale = 2
@@ -51,14 +54,13 @@ final class PopoverPaceTests: XCTestCase {
                 try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("cursor-quota-row.png"))
             }
             print("PASS real Cursor quota row renders with arrow.up.right, delta 18")
-            func pixels(_ pace: QuotaPace?) -> Data {
-                let image = ImageRenderer(content: PaceMark(pace: pace).frame(height: 18)
-                    .background(PadzyTheme.menuPanel).preferredColorScheme(.dark))
-                return NSBitmapImageRep(cgImage: image.cgImage!).representation(using: .png, properties: [:])!
-            }
-            for (used, expected) in [
-                (64.99, QuotaPace.State.behind), (65.0, .onPace), (70.0, .onPace),
-                (75.0, .onPace), (75.01, .ahead), (88.0, .ahead)
+            // Compare the production view's drawing inputs, not independently rasterized PNGs.
+            // SwiftUI/SF Symbols may rasterize identical marks differently offscreen.
+            for (used, expected, symbol) in [
+                (64.99, QuotaPace.State.behind, "arrow.down.right"),
+                (65.0, .onPace, "equal"), (70.0, .onPace, "equal"),
+                (75.0, .onPace, "equal"), (75.01, .ahead, "arrow.up.right"),
+                (88.0, .ahead, "arrow.up.right")
             ] {
                 func window(_ provider: ProviderID, duration: TimeInterval? = 30 * 86400) -> QuotaWindow {
                     QuotaWindow(providerID: provider, type: .monthly, used: used, limit: 100,
@@ -68,11 +70,15 @@ final class PopoverPaceTests: XCTestCase {
                 let cursorPace = QuotaPace(window: window(.cursor), now: now)!
                 let codexPace = QuotaPace(window: window(.codex), now: now)!
                 precondition(cursorPace.state == expected && codexPace.state == expected)
-                precondition(PaceCopy.symbol(cursorPace.state) == PaceCopy.symbol(codexPace.state))
-                precondition(pixels(cursorPace) == pixels(codexPace), "same direction, threshold and rendered ink")
+                let cursorStyle = PaceMark(pace: cursorPace).style!
+                let codexStyle = PaceMark(pace: codexPace).style!
+                precondition(cursorStyle == codexStyle, "same direction, threshold, font and ink")
+                precondition(cursorStyle.symbol == symbol)
+                precondition(cursorStyle.font == .system(size: 12, weight: .semibold))
+                precondition(cursorStyle.ink == PadzyTheme.ink3)
                 precondition(QuotaPace(window: window(.cursor, duration: nil), now: now) == nil)
             }
-            precondition(pixels(nil) != pixels(pace), "unknown pace draws no arrow")
+            precondition(PaceMark(pace: nil).style == nil, "unknown pace draws no arrow")
             let store = UserDefaults.standard
             let previous = store.volatileDomain(forName: UserDefaults.argumentDomain)
             var arguments = previous
@@ -81,6 +87,7 @@ final class PopoverPaceTests: XCTestCase {
             model.snapshots = DemoFixture.snapshots(now: now)
             let missing = ActualQuotaRow(viewModel: model, snapshot: model.snapshot(for: .cursor)!)
             precondition(missing.marks().count == 1 && missing.marks()[0].pace == nil)
+            precondition(missing.marks()[0].style == nil)
             if let folder = ProcessInfo.processInfo.environment["TOKEI_OFFSCREEN_PROOF_DIR"] {
                 let image = ImageRenderer(content: missing.frame(width: 252, height: 24)
                     .padding(8).background(PadzyTheme.menuPanel).preferredColorScheme(.dark))
@@ -107,7 +114,8 @@ final class PopoverPaceTests: XCTestCase {
             "UI/Components/PadzyTheme.swift", "UI/Components/AgentTint.swift",
             "UI/Components/ProviderMetadata.swift", "UI/Components/ProviderIcon.swift",
             "UI/Components/SavedAgeCopy.swift", "UI/Components/PaceCopy.swift",
-            "UI/Components/PaceViews.swift", "App/DemoFixture.swift"
+            "UI/Components/PaceViews.swift", "UI/Components/ProviderVisibility.swift",
+            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift", "App/DemoMorningProof.swift"
         ]
         let production = try files.map(source).joined(separator: "\n")
         let bar = try declaration("private struct MenuQuotaBar", in: menu)
@@ -117,7 +125,8 @@ final class PopoverPaceTests: XCTestCase {
             let viewModel: DashboardViewModel
             let snapshot: ProviderSnapshot
             let reduceMotion = true
-            let isStale = false
+            var freshness: PopoverFreshness { PopoverFreshness(viewModel: viewModel, now: Date(),
+                lowPower: false, refreshingAfterUpdate: false, completedAt: nil) }
             let paceBaselines = DemoFixture.paceBaselines
             var body: some View { quotaRow(snapshot) }
             func marks() -> [PaceMark] { findMarks(quotaRow(snapshot)) }

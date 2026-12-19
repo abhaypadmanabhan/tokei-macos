@@ -79,6 +79,7 @@ struct MenuBarView: View {
     /// user can glance at either today's tokens or each agent's tightest quota.
     private enum AgentMetric: String, CaseIterable { case tokens = "Tokens", quota = "Quota" }
     @State private var agentMetric: AgentMetric = .tokens
+    @State private var quotaExpanded = false
 
     private enum ProviderRowLayout {
         static let tokenIconSize: CGFloat = 16
@@ -100,59 +101,57 @@ struct MenuBarView: View {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.map(\.usedPercent).max()
     }
 
-    /// Three agents for the mini-list, ranked by whichever metric is showing:
-    /// today's tokens, or how full their tightest quota is.
-    private var displayedAgents: [ProviderSnapshot] {
-        let ranked: [ProviderSnapshot]
+    /// Rank once by the selected metric; Quota includes unreadable providers after gauges.
+    private var rankedAgents: [ProviderSnapshot] {
         switch agentMetric {
         case .tokens:
-            ranked = rowSnapshots
+            return rowSnapshots
                 .sorted { ($0.todayUsage.totalTokens ?? 0) > ($1.todayUsage.totalTokens ?? 0) }
         case .quota:
-            // A provider that cannot be read stays listed by its status line, after the gauges.
-            ranked = rowSnapshots
+            return rowSnapshots
                 .filter { tightestPercent($0.providerID) != nil || statusLine(for: $0) != nil }
                 .sorted { (tightestPercent($0.providerID) ?? -1) > (tightestPercent($1.providerID) ?? -1) }
         }
-        // Quota keeps its top three, plus every warning or failed reading below them.
+    }
+
+    /// The cap never conceals a warning or failed reading, even after collapsing.
+    private var collapsedQuotaAgents: [ProviderSnapshot] {
+        rankedAgents.enumerated().filter { index, snapshot in
+            index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
+        }.map(\.element)
+    }
+
+    private var quotaHiddenCount: Int { rankedAgents.count - collapsedQuotaAgents.count }
+
+    private var displayedAgents: [ProviderSnapshot] {
         if agentMetric == .quota {
-            return ranked.enumerated().filter { index, snapshot in
-                index < 3 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
-            }.map(\.element)
+            return quotaExpanded ? rankedAgents : collapsedQuotaAgents
         }
         // Failures follow the top three healthy rows, keeping every status line reachable.
-        return StatusRows.keepingFailures(ranked, limit: 3) { statusLine(for: $0) != nil }
+        return StatusRows.keepingFailures(rankedAgents, limit: 3) { statusLine(for: $0) != nil }
     }
 
     // MARK: Freshness and provider status (issue #96)
 
-    /// When the numbers on screen were read: the saved snapshot's time before the first live
-    /// sync, else the last sync.
-    private var dataAt: Date? {
-        viewModel.showingSavedSnapshots
-            ? viewModel.savedSnapshotsDate
-            : SavedAgeCopy.dataAt(
-                lastSyncedAt: viewModel.lastSyncedAt,
-                snapshots: viewModel.snapshots.filter { !ProviderVisibility.isHidden($0.providerID) }
-            )
+    private var freshness: PopoverFreshness {
+        PopoverFreshness(viewModel: viewModel, now: clock, lowPower: lowPowerMode,
+            refreshingAfterUpdate: popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing),
+            completedAt: refreshFeedback.completedAt)
     }
 
-    private var refreshWindow: TimeInterval {
-        SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-    }
-
-    /// Older than the refresh window, or an earlier run's saved numbers: the numbers stay,
-    /// dimmed, under an "Updated …" line. Re-read on `clock`'s tick, not only on a redraw.
-    private var isStale: Bool {
-        SavedAgeCopy.isStale(
-            dataAt: dataAt, showingSaved: viewModel.showingSavedSnapshots, now: clock, refreshWindow: refreshWindow
-        )
+    private var lowPowerMode: Bool {
+        #if DEBUG
+        if DemoFixture.isActive, let value = UserDefaults.standard.string(forKey: "TokeiProofLowPower") {
+            return value == "YES"
+        }
+        #endif
+        return ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     /// Ticks every 15 s while the panel is open, so staleness and "Updated …" age on screen.
     @State private var clock = Date()
 
-    private var numberInk: Color { isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
+    private var numberInk: Color { freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
 
     private func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
         ProviderStatusLine.line(for: snapshot, now: clock)
@@ -236,13 +235,13 @@ struct MenuBarView: View {
             #endif
         }
         .onDisappear { onScreen = false }
-        .onChange(of: viewModel.isLoading || cacheUpgrade.isRefreshing) {
+        .onChange(of: viewModel.isLoading || popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing)) {
             observeRefreshProgress()
         }
         .task {
             while !Task.isCancelled {
                 clock = Date()
-                try? await Task.sleep(for: .seconds(15))
+                try? await Task.sleep(for: .seconds(PopoverFreshness.clockInterval))
             }
         }
         // Expire the brief completion line on time, without a continuously fast clock.
@@ -267,7 +266,7 @@ struct MenuBarView: View {
         guard onScreen else { return }
         clock = Date()
         refreshFeedback.observe(updating: viewModel.isLoading,
-            refreshingAfterUpdate: cacheUpgrade.isRefreshing, now: clock)
+            refreshingAfterUpdate: popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing), now: clock)
     }
 
     private var hero: some View {
@@ -278,14 +277,12 @@ struct MenuBarView: View {
                 .foregroundColor(numberInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
             Text("tokens today · \(viewModel.todayCacheReadPhrase)")
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink3)
-            if let refreshLine = SavedAgeCopy.refreshLine(
-                dataAt: dataAt, now: clock, updating: viewModel.isLoading,
-                refreshingAfterUpdate: cacheUpgrade.isRefreshing, completedAt: refreshFeedback.completedAt
-            ) {
+            if let refreshLine = freshness.line {
                 Text(refreshLine)
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink3)
@@ -404,8 +401,34 @@ struct MenuBarView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
             }
+            if agentMetric == .quota && quotaHiddenCount > 0 {
+                quotaDisclosure
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 7)
+            }
         }
         .padding(8)
+    }
+
+    /// Same native disclosure as “Show 2 more” above: Tab focus and Space activation.
+    private var quotaDisclosure: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : PadzyMotion.quick) { quotaExpanded.toggle() }
+        } label: {
+            HStack(spacing: 5) {
+                Text(quotaExpanded ? "Hide the rest" : "Show \(quotaHiddenCount) more")
+                    .font(.sans(size: 12, weight: .medium))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .rotationEffect(.degrees(quotaExpanded ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            .foregroundColor(PadzyTheme.ink2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(quotaExpanded ? "Hide the rest" : "Show \(quotaHiddenCount) more")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -501,7 +524,7 @@ struct MenuBarView: View {
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))
                 .monospacedDigit()
-                .foregroundColor(isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
+                .foregroundColor(freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
                 .frame(width: 66, alignment: .trailing)
         }
         // Retain the old 18pt row when its artwork shrinks to 12pt, so changing
@@ -859,7 +882,7 @@ private func popoverVM() -> DashboardViewModel {
 
 extension DashboardViewModel {
     /// The words after a today headline: cache reads named as their own number, never
-    /// folded into it (issue #80). Shared by the menu bar and Overview. After midnight the
+    /// folded into it (issue #80). Used by the menu bar. After midnight the
     /// saved counts are yesterday's, so no number is shown while the headline is hidden.
     var todayCacheReadPhrase: String {
         let reads = todayIsUnknown ? 0 : menuBarTodayCacheReads
