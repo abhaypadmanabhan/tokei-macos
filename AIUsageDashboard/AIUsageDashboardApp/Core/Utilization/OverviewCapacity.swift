@@ -1,0 +1,31 @@
+import Foundation
+
+/// Presentation of the shared seven-day metric; no new quota calculation or provider reads.
+public struct OverviewCapacity: Equatable, Sendable {
+    public struct Row: Identifiable, Equatable, Sendable {
+        public let id: String
+        public let text: String
+    }
+    public let rows: [Row]
+    public let total: String
+
+    public init(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date) {
+        let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
+        let grouped = Dictionary(grouping: metric.windows, by: \.plan)
+        rows = grouped.keys.sorted().map { plan in
+            let provider = grouped[plan]?.first?.provider
+            let name = snapshots.first { $0.providerID.rawValue == provider }?.displayName ?? plan
+            let count = grouped.keys.filter { $0.hasPrefix("\(provider ?? ""):") }.count
+            let label = count > 1 ? "\(name) plan \(plan.split(separator: ":").last ?? "")" : name
+            let percent = PaidCapacityUsed.usedPercent(forPlan: plan, in: metric)
+            return Row(id: plan, text: "\(label): \(Self.description(percent))")
+        }
+        total = "Total: \(Self.description(metric.usedPercent))"
+    }
+
+    private static func description(_ percent: Double?) -> String {
+        guard let percent else { return "not enough readings" }
+        let used = Int(percent.rounded())
+        return "\(used)% of last 7 days used, \(100 - used)% went unused"
+    }
+}

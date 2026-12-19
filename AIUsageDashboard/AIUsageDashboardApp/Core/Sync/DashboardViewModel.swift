@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor
 public final class DashboardViewModel: ObservableObject {
+    @Published public internal(set) var overviewCapacity: OverviewCapacity?
     @Published public var snapshots: [ProviderSnapshot] = []
     @Published public var isLoading = false
     @Published public var errorMessage: String?

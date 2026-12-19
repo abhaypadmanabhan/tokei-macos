@@ -57,6 +57,11 @@ public enum PaidCapacityUsed {
                                      excluded: excluded)
     }
 
+    /// The same window weighting used by the overall metric, for one account plan.
+    public static func usedPercent(forPlan plan: String, in metric: AgentPaidCapacityUsed) -> Double? {
+        mean(metric.windows.filter { $0.plan == plan }.compactMap(\.usedPercent))
+    }
+
     private static func mean(_ values: [Double]) -> Double? {
         values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
     }

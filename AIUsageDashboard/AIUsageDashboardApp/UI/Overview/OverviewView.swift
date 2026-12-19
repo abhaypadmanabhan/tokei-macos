@@ -91,6 +91,7 @@ struct OverviewView: View {
                             mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
                         }
                         .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                        capacitySection
                         routeSection
                         .id("notification-route")
                     }

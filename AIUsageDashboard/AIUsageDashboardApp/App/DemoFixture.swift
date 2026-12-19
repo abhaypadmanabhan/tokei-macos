@@ -84,6 +84,7 @@ enum DemoFixture {
             URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
         )
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Overview paid capacity uses this fictional series, shared with sync and burn.
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
         let proofInterval = UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval")
