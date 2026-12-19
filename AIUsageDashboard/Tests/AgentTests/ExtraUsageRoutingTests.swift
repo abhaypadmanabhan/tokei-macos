@@ -23,7 +23,7 @@ final class ExtraUsageRoutingTests: XCTestCase {
                                         authStatus: .authenticated, quotaWindows: windows,
                                         todayUsage: .unavailable, weekUsage: .unavailable,
                                         accounts: [account])
-        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let snapshot = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         XCTAssertFalse(snapshot.recommendation?.avoid.contains("claude_code") ?? false)
         XCTAssertTrue(snapshot.recommendation?.avoidAccounts?.isEmpty ?? true)
     }

@@ -101,7 +101,7 @@ final class ClaudeStatusLineTests: XCTestCase {
 
         let provider = ClaudeCodeProvider(accounts: [], discoveryHome: home, environment: [:])
         let snapshot = try await provider.fetchSnapshot()
-        let agent = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: Date())
+        let agent = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: Date(), quotaSamples: [])
         let exported = try XCTUnwrap(String(data: JSONEncoder().encode(agent), encoding: .utf8))
         XCTAssertEqual(snapshot.quotaWindows.map(\.used), [0, 41.5])
         XCTAssertFalse(exported.contains("private-fixture-marker"))

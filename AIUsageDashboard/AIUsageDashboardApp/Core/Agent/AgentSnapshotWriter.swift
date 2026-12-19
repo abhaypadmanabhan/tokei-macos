@@ -41,9 +41,11 @@ public actor AgentSnapshotWriter {
     /// atomically. Returns whether the write succeeded; a failure is logged, never
     /// thrown, so it can't take down a refresh cycle.
     @discardableResult
-    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(), burn: BurnSnapshot? = nil) -> Bool {
+    public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(),
+                      burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample],
+                      excludedProviders: Set<ProviderID> = RoutingPreferences.excludedProviders()) -> Bool {
         persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn,
-                                   excludedProviders: RoutingPreferences.excludedProviders()))
+                                   quotaSamples: quotaSamples, excludedProviders: excludedProviders))
     }
 
     // MARK: - Pure mapping (internal stores → public schema)
@@ -52,7 +54,7 @@ public actor AgentSnapshotWriter {
     /// beyond the injected `generatedAt` — so schema encoding is directly testable.
     public static func buildSnapshot(
         from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil,
-        excludedProviders: Set<ProviderID> = []
+        quotaSamples: [QuotaSample], excludedProviders: Set<ProviderID> = []
     ) -> AgentSnapshot {
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in
@@ -95,7 +97,8 @@ public actor AgentSnapshotWriter {
             aggregateUtilizationPercent: aggregate,
             recommendation: recommendation,
             burn: agentBurn(from: routingSnapshots, generatedAt: generatedAt, burn: burn),
-            route: agentRoute(from: snapshots, now: generatedAt, excludedProviders: excludedProviders)
+            route: agentRoute(from: snapshots, now: generatedAt, excludedProviders: excludedProviders),
+            paidCapacityUsed: PaidCapacityUsed.calculate(snapshots: snapshots, samples: quotaSamples, now: generatedAt)
         )
     }
 

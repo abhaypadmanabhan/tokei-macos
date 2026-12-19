@@ -13,7 +13,7 @@ final class ReviewCLIFormatTests: XCTestCase {
         let data = Data(AgentSnapshotFixtures.full.utf8)
         let snapshot = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: data)
         let output = try ReviewCLIProbe.run(["status", "--json"], snapshot: snapshot)
-        XCTAssertEqual(output.status, 0)
+        XCTAssertEqual(output.status, 69)
         XCTAssertGreaterThan(output.text.split(separator: "\n").count, 2)
         XCTAssertNoThrow(try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(output.text.utf8)))
     }

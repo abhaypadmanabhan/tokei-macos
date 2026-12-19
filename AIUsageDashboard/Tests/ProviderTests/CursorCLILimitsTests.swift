@@ -24,7 +24,7 @@ final class CursorCLILimitsTests: XCTestCase {
         XCTAssertEqual(snapshot.quotaWindows.map(\.resetAt),
                        Array(repeating: Date(timeIntervalSince1970: 1_802_592_000), count: 3))
         XCTAssertEqual(snapshot.quotaWindows.map(\.observedAt), Array(repeating: now, count: 3))
-        let export = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: now)
+        let export = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: now, quotaSamples: [])
         XCTAssertEqual(export.providers.first?.windows.map(\.usedPercent), [12.5, 43, 100])
     }
 
