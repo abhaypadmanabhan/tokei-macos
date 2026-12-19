@@ -23,7 +23,7 @@ Quota is the allowance used before a plan resets. Local readings need readable h
 | Antigravity | Local tokens/estimated cost where available; model limits from the running app when enabled. | Yes in Antigravity for limits. |
 | OpenCode / OpenCode Go | Local tokens/recorded cost; optional Go quota. | No for logs; Go API key for quota. |
 | GitHub Copilot | Local session tokens/estimated cost; optional personal billing counts/dollars, no allowance percentage. Organization-paid billing unsupported. | No for logs; GitHub token for billing. |
-| Grok / SuperGrok | Optional live credit pool; no local tokens/cost. Shared Cursor Super pool counted once. | Yes in Grok CLI. |
+| Grok / SuperGrok | Local tokens from completed Grok Build turns. Optional SuperGrok quota shared with Cursor Super is counted once. | Only for online quota. |
 | Gemini | Detection only; no tokens/cost. Subscription limits unsupported. | No; sign-in cannot enable limits. |
 
 ## Get your first reading
@@ -35,6 +35,12 @@ Quota is the allowance used before a plan resets. Local readings need readable h
 
 Blank quota is not zero usage. Follow the provider’s setup or sign-in message.
 
+## Additional accounts
+
+Open **Settings → Add account**. Choose Claude Code or Codex, enter the profile name and follow the instructions to scan an existing local profile. Claude Code shows live plan limits for the default profile. Additional Codex profiles use the limits saved in their session logs.
+
+For Antigravity, select the profile’s **conversations** folder. Tokei combines local history without adding another online quota. Removing a folder from the list leaves the files on disk.
+
 ## Privacy
 
 Tokei reads local logs, databases and usage counters. It saves usage totals, models, quota readings and parse caches on this Mac. No conversation text is stored.
@@ -45,6 +51,10 @@ Enabled online readers send credentials to their provider’s usage/billing serv
 
 Install the bundled helper with `/Applications/Tokei.app/Contents/Helpers/tokei install` and follow its PATH instructions.
 Run `tokei limits --json` for quota windows and freshness; it exits with code 69 when no current reading is available.
+
+## Route parallel work
+
+Connect an MCP client in Settings or start the bundled helper with `tokei mcp`. Call `get_route` with `{"workers":3}` to request three suggestions. Match `parallel.rowIDs` to the returned rows and queue `parallel.unassigned` tasks. Check the active account before starting a job. Tokei suggests one ready plan per provider and never reserves capacity or launches workers.
 
 ## Report a bug
 
