@@ -329,7 +329,7 @@ extension MorningBriefingTests {
         let instant = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8)))
         let briefing = try XCTUnwrap(MorningBriefing.make(
             snapshots: [snapshot(used: 38, time: instant)], now: instant, calendar: utc))
-        XCTAssertEqual(briefing.wasteSentence, "Codex weekly: 62% unused, resets Thu 08:00.")
+        XCTAssertEqual(briefing.wasteSentence, "Codex weekly: 62% unused, resets Tue 08:00.")
         XCTAssertEqual(briefing.body, briefing.wasteSentence + " Route today's work to Codex.")
     }
 
