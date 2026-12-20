@@ -108,6 +108,25 @@ final class PaidCapacityUsedTests: XCTestCase {
         XCTAssertNil(metric.windows.last?.usedPercent)
     }
 
+    func testUnusedPlanDollarsAndIncompleteCoverage() {
+        let snapshots = [plan(.codex), plan(.claudeCode)]
+        let samples = [reading(.codex, 30, age: 100), reading(.claudeCode, 90, age: 100)]
+        XCTAssertEqual(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: samples, monthlyUSD: [.codex: 20, .claudeCode: 100], now: now),
+            "Last week: $6 of your paid plans went unused")
+        XCTAssertEqual(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: samples, monthlyUSD: [.codex: 20], now: now),
+            "Last week: $3 of priced plans went unused")
+        XCTAssertEqual(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: [samples[0]], monthlyUSD: [.codex: 20, .claudeCode: 100], now: now),
+            "Last week: $3 of priced plans went unused")
+        XCTAssertNil(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: samples, monthlyUSD: [:], now: now))
+        XCTAssertNil(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: [plan(.codex)], samples: [reading(.codex, 90, age: 100)],
+            monthlyUSD: [.codex: 20], now: now))
+    }
+
     private func reading(_ provider: ProviderID, _ used: Double, age: TimeInterval,
                          resetIn: TimeInterval = 86_400) -> QuotaSample {
         QuotaSample(providerID: provider, windowType: .weekly,
