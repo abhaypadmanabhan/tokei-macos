@@ -255,6 +255,9 @@ final class RoutePlanTests: XCTestCase {
             AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:b")
     }
 
+}
+
+extension RoutePlanTests {
     func testReportedMonthlyDurationRanksByActualPaceOnBothPaths() {
         let snapshots: [ProviderSnapshot] = [(.codex, 50.0, 10.0), (.claudeCode, 10.0, 29.0)].map { id, used, days in
             ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
