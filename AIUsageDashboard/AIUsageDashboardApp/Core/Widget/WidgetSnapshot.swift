@@ -33,6 +33,14 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Used to discard cached totals when a provider's visibility changes.
     var hiddenProviders: Set<String> = []
 
+    var wasteSentence: String? = nil
+    var wasteExpiresAt: Date? = nil
+
+    func wasteSentence(at date: Date) -> String? {
+        guard !showingSavedUsage, let expires = wasteExpiresAt, date < expires else { return nil }
+        return wasteSentence
+    }
+
     func staleDate(lowPower: Bool) -> Date? {
         usage?.observedAt.addingTimeInterval(lowPower ? 1800 : 300)
     }
@@ -50,7 +58,9 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// remain on disk for the next timeline refresh.
     public func needsImmediateReload(after previous: Self?) -> Bool {
         guard let previous else { return true }
-        return issue != previous.issue
+        return wasteSentence != previous.wasteSentence
+            || wasteExpiresAt != previous.wasteExpiresAt
+            || issue != previous.issue
             || showingSavedUsage != previous.showingSavedUsage
             || (usage == nil) != (previous.usage == nil)
             || hiddenProviders != previous.hiddenProviders

@@ -28,11 +28,12 @@ final class WidgetPublisher {
         guard showingSaved || viewModel.lastSyncedAt != nil else { return }
         let snapshots = viewModel.snapshots
         let hidden = Set(ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
+        let excluded = RoutingPreferences.excludedProviders(in: .standard)
         let appIsActive = NSApplication.shared.isActive
         pendingWrite?.cancel()
         pendingWrite = Task { [writer] in
             await writer.publish(
-                snapshots, hidden: hidden, showingSaved: showingSaved, appIsActive: appIsActive, to: url
+                snapshots, hidden: hidden, excluded: excluded, showingSaved: showingSaved, appIsActive: appIsActive, to: url
             )
         }
     }
@@ -42,13 +43,14 @@ final class WidgetPublisher {
         private var previous: WidgetSnapshot?
 
         func publish(
-            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, showingSaved: Bool,
+            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, excluded: Set<ProviderID>, showingSaved: Bool,
             appIsActive: Bool, to url: URL
         ) {
             guard !Task.isCancelled else { return }
             let last = previous ?? WidgetSnapshot.read(from: url)
             let reading = WidgetSnapshot.make(
-                from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: Date()
+                from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: Date(),
+                excludedProviders: excluded, planCosts: MaxxerPlanCostStore()
             )
             guard !Task.isCancelled, reading != last else { return }
             do {

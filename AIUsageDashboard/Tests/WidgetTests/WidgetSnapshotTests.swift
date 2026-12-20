@@ -157,6 +157,35 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertTrue(fullyOffline.isStale(at: later, lowPower: true))
     }
 
+    func testWasteSentenceFreshnessExclusionsAndLegacyJSON() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        func snapshot(age: TimeInterval = 0, used: Double = 45) -> ProviderSnapshot {
+            let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+                                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                                     source: "fixture", observedAt: now.addingTimeInterval(-age))
+            return ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                    quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+        func project(_ input: [ProviderSnapshot], saved: Bool = false,
+                     excluded: Set<ProviderID> = []) -> WidgetSnapshot {
+            WidgetSnapshot.make(from: input, hidden: [], previous: nil, showingSaved: saved,
+                                now: now, excludedProviders: excluded)
+        }
+        let fresh = project([snapshot()])
+        XCTAssertEqual(fresh.wasteSentence, MorningBriefing.make(snapshots: [snapshot()], now: now)?.wasteSentence)
+        XCTAssertNotNil(fresh.wasteSentence(at: now))
+        XCTAssertNil(fresh.wasteSentence(at: now.addingTimeInterval(1800)))
+        XCTAssertNil(project([snapshot(age: 1800)]).wasteSentence)
+        XCTAssertNil(project([snapshot(used: 61)]).wasteSentence)
+        XCTAssertNil(project([snapshot()], saved: true).wasteSentence)
+        XCTAssertNil(project([snapshot()], excluded: [.codex]).wasteSentence)
+        XCTAssertTrue(project([snapshot()], excluded: [.codex]).needsImmediateReload(after: fresh))
+        let data = try JSONEncoder().encode(fresh)
+        XCTAssertEqual(try JSONDecoder().decode(WidgetSnapshot.self, from: data), fresh)
+        let legacy = Data(#"{"showingSavedUsage":false,"hiddenProviders":[]}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(WidgetSnapshot.self, from: legacy).wasteSentence)
+    }
+
     private func provider(_ id: ProviderID, name: String, tokens: Int, at date: Date, day: Date) -> ProviderSnapshot {
         let usage = TokenUsage(inputTokens: tokens, confidence: .localParsed)
         return ProviderSnapshot(
