@@ -31,6 +31,35 @@ final class IdlePaidPlanTests: XCTestCase {
         return model
     }
 
+    func testMissingPricesOnlyForVisiblePlansAndDisappearAfterSave() {
+        let plan = ProviderSnapshot(providerID: .gemini, displayName: "Gemini",
+            authStatus: .authenticated,
+            quotaWindows: [QuotaWindow(type: .daily, used: 10, limit: 100, confidence: .exact)],
+            todayUsage: .unavailable, weekUsage: .unavailable)
+        let model = model([plan, snapshot(.codex, days: [0])], costs: [:])
+        XCTAssertEqual(model.overviewUnpricedPlans.map(\.providerID), [.gemini])
+        XCTAssertEqual(model.overviewUnpricedPlans.first?.text,
+                       "Add what you pay for Gemini to see when it goes to waste")
+        model.burnDefaults.set(true, forKey: "provider_hidden_gemini")
+        XCTAssertTrue(model.overviewUnpricedPlans.isEmpty)
+        model.burnDefaults.set(false, forKey: "provider_hidden_gemini")
+        MaxxerPlanCostStore(defaults: model.burnDefaults).setMonthlyUSD(20, for: "gemini")
+        XCTAssertTrue(model.overviewUnpricedPlans.isEmpty)
+    }
+
+    func testMissingPricePromptsCapAtTwoHighestUsagePlans() {
+        let plans = [ProviderID.gemini, .codex, .cursor].enumerated().map { index, id in
+            ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
+                quotaWindows: [QuotaWindow(type: .daily, used: 10, limit: 100, confidence: .exact)],
+                todayUsage: .unavailable, weekUsage: .unavailable,
+                dailyTotals: [day(0): (index + 1) * 100])
+        }
+        let model = model(plans, costs: [:])
+        XCTAssertEqual(model.overviewUnpricedPlans.map(\.providerID), [.cursor, .codex])
+        model.snapshots.reverse()
+        XCTAssertEqual(model.overviewUnpricedPlans.map(\.providerID), [.cursor, .codex])
+    }
+
     func testSixIdleDaysShowsPaidPlanRegardlessOfChartRange() throws {
         let model = model([snapshot(.gemini, days: [-6])], costs: [.gemini: 20])
         for range in [UsageRange.today, .sevenDay, .thirtyDay, .ninetyDay] {
