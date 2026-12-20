@@ -81,7 +81,8 @@ public struct RoutePlan: Sendable, Equatable {
                                         todayUsage: .unavailable, weekUsage: .unavailable)
         let expiring = 100 - used >= ExpiringHeadroomFinder.Policy.standard.minimumUnusedPercent
             ? ExpiringHeadroomFinder.find(in: [snapshot], now: now).first?.resetAt : nil
-        let waste = used < RouteTargetPolicy.agent.avoidThreshold
+        // A roomy window cannot spend more than the tightest pool leaves.
+        let waste = 100 - used >= ExpiringHeadroomFinder.Policy.standard.minimumUnusedPercent
             ? MorningBriefing.candidates(snapshots: [snapshot], now: now).first : nil
         return Priority(avoid: used >= RouteTargetPolicy.agent.avoidThreshold, waste: waste, expiringAt: expiring,
                         roomRelativeToPace: (projectedPace?.elapsedPercent ?? 0) - used,
