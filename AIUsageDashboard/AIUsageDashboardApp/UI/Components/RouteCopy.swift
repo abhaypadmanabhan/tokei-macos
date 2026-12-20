@@ -115,6 +115,7 @@ struct RouteSuggestion: Equatable {
                 target: nil, others: []
             )
         }
+        // The waste reason reports its own unused window; keep the binding quota here.
         // Expiry and pace reasons omit capacity. Add the one quota reading here, in
         // remaining direction, and name its window because the next reset can be a different one.
         let window = windowName(pick)

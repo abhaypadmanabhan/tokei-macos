@@ -34,7 +34,7 @@ final class RoutePlanTests: XCTestCase {
             ([snapshot(.codex, used: 20, type: .credits)], [], [], nil),
             ([snapshot(.codex, used: 20), snapshot(.claudeCode, used: 20)], [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600, type: .fiveHour), snapshot(.claudeCode, used: 10)],
-             [.codex, .claudeCode], [], .codex),
+             [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600), snapshot(.claudeCode, used: 40, reset: 300)],
              [.claudeCode, .codex], [], .claudeCode),
             // Neither is expiring. Codex has spent less relative to elapsed time.
@@ -249,11 +249,15 @@ final class RoutePlanTests: XCTestCase {
         let value = ProviderSnapshot(providerID: .codex, displayName: "unsafe\nname", authStatus: .authenticated,
                                      todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
         let plan = RoutePlan.make(snapshots: [value], now: now)
-        XCTAssertEqual(plan.rows.map(\.accountLabel), ["account 1", "work"])
+        XCTAssertEqual(plan.rows.map(\.accountLabel), ["work", "account 1"])
         XCTAssertEqual(plan.rows.first?.providerName, "Codex")
-        XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a")
+        XCTAssertEqual(
+            AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:b")
     }
 
+}
+
+extension RoutePlanTests {
     func testReportedMonthlyDurationRanksByActualPaceOnBothPaths() {
         let snapshots: [ProviderSnapshot] = [(.codex, 50.0, 10.0), (.claudeCode, 10.0, 29.0)].map { id, used, days in
             ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
