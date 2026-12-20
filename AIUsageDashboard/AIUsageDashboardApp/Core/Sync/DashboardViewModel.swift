@@ -93,13 +93,6 @@ public final class DashboardViewModel: ObservableObject {
         burnTask?.cancel()
     }
 
-    public func openPlanCost(for providerID: ProviderID) {
-        settingsFocus = nil
-        settingsAccountID = nil
-        settingsCostFocus = providerID
-        showingSettings = true
-    }
-
     /// Opens Settings at one provider's live-quota and sign-in rows.
     public func openSetup(for providerID: ProviderID) {
         settingsCostFocus = nil
@@ -357,4 +350,14 @@ public struct AccountPressureReading: Equatable, Sendable {
 
     /// True when the provider has several accounts, so a surface should name this one.
     public var namesAccount: Bool { accountLabel != providerName }
+}
+
+extension DashboardViewModel {
+    public func openPlanCost(for providerID: ProviderID) {
+        settingsFocus = nil
+        settingsAccountID = nil
+        settingsCostFocus = providerID
+        showingSettings = true
+    }
+
 }

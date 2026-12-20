@@ -180,6 +180,7 @@ struct SettingsDrawer: View {
                         detected: detectedPlan(for: id),
                         focusOnOpen: viewModel.settingsCostFocus == id
                     )
+                    .id("plan-cost-\(id.rawValue)")
                 }
             }
         }
