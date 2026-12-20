@@ -376,7 +376,14 @@ private struct PlanCostDrawerRow: View {
         }
         .onAppear {
             text = Self.fieldText(store.monthlyUSD(for: providerID.rawValue) ?? suggestion?.monthlyUSD)
-            if focusOnOpen { isFocused = true }
+        }
+        .task(id: focusOnOpen) {
+            guard focusOnOpen else { return }
+            // The drawer mounts and scrolls to this row in the same update. Focus
+            // after that presentation has settled; onAppear runs before attachment.
+            do { try await Task.sleep(for: .milliseconds(200)) }
+            catch { return }
+            isFocused = true
         }
         .onChange(of: isFocused) { _, focused in
             if focused {

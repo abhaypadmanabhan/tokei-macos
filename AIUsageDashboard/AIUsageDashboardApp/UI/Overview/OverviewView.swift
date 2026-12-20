@@ -230,7 +230,6 @@ struct OverviewView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(plan.text)
                 .accessibilityHint("Opens this plan's monthly price in Settings")
             }
