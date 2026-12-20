@@ -60,7 +60,7 @@ public enum PaidCapacityUsed {
     /// Uses the same observed seven-day utilization as the capacity metric. Prices
     /// are provider-level settings, applied once to each observed account plan.
     public static func unusedDollarsSentence(snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                                              monthlyUSD: [ProviderID: Double], now: Date) -> String? {
+                                             monthlyUSD: [ProviderID: Double], now: Date) -> String? {
         let metric = calculate(snapshots: snapshots, samples: samples, now: now)
         let plans = Dictionary(grouping: metric.windows, by: \.plan)
         var excluded = !metric.excluded.isEmpty
