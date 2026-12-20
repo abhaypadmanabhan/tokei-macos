@@ -15,10 +15,11 @@ public final class DashboardViewModel: ObservableObject {
     /// When true the dashboard's right pane shows the in-app Settings surface instead
     /// of the selected provider's usage. Shared so the menu-bar entry can drive it too.
     @Published public var showingSettings = false {
-        didSet { if !showingSettings { settingsFocus = nil } }
+        didSet { if !showingSettings { settingsFocus = nil; settingsCostFocus = nil } }
     }
     /// The provider whose setup rows Settings scrolls to when it opens ("Sign in again" ›
     /// Open setup); cleared once shown.
+    @Published public var settingsCostFocus: ProviderID?
     @Published public var settingsFocus: ProviderID?
     @Published public private(set) var settingsAccountID: String?
     @Published public var range: UsageRange = .sevenDay
@@ -92,8 +93,16 @@ public final class DashboardViewModel: ObservableObject {
         burnTask?.cancel()
     }
 
+    public func openPlanCost(for providerID: ProviderID) {
+        settingsFocus = nil
+        settingsAccountID = nil
+        settingsCostFocus = providerID
+        showingSettings = true
+    }
+
     /// Opens Settings at one provider's live-quota and sign-in rows.
     public func openSetup(for providerID: ProviderID) {
+        settingsCostFocus = nil
         settingsFocus = providerID
         settingsAccountID = snapshot(for: providerID)?.accounts?.first {
             $0.quotaStatus == .expiredCredentials

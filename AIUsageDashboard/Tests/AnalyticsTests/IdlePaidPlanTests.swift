@@ -34,7 +34,8 @@ final class IdlePaidPlanTests: XCTestCase {
     func testMissingPricesOnlyForVisiblePlansAndDisappearAfterSave() {
         let plan = ProviderSnapshot(providerID: .gemini, displayName: "Gemini",
             authStatus: .authenticated,
-            quotaWindows: [QuotaWindow(type: .daily, used: 10, limit: 100, confidence: .exact)],
+            quotaWindows: [QuotaWindow(providerID: .gemini, type: .daily, used: 10, limit: 100,
+                source: "test plan", confidence: .exact)],
             todayUsage: .unavailable, weekUsage: .unavailable)
         let model = model([plan, snapshot(.codex, days: [0])], costs: [:])
         XCTAssertEqual(model.overviewUnpricedPlans.map(\.providerID), [.gemini])
@@ -50,7 +51,8 @@ final class IdlePaidPlanTests: XCTestCase {
     func testMissingPricePromptsCapAtTwoHighestUsagePlans() {
         let plans = [ProviderID.gemini, .codex, .cursor].enumerated().map { index, id in
             ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
-                quotaWindows: [QuotaWindow(type: .daily, used: 10, limit: 100, confidence: .exact)],
+                quotaWindows: [QuotaWindow(providerID: id, type: .daily, used: 10, limit: 100,
+                    source: "test plan", confidence: .exact)],
                 todayUsage: .unavailable, weekUsage: .unavailable,
                 dailyTotals: [day(0): (index + 1) * 100])
         }

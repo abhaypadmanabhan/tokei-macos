@@ -22,6 +22,23 @@ public struct ProviderUsageDay: Identifiable, Equatable, Sendable {
 }
 
 extension DashboardViewModel {
+    /// The same visible subscription pools used by paid-capacity reporting, ordered by
+    /// usage in the selected range. API spend and providers without a plan stay out.
+    public var overviewUnpricedPlans: [UnpricedPlan] {
+        let costs = MaxxerPlanCostStore(defaults: burnDefaults)
+        let usage = Dictionary(providerSplit.map { ($0.provider, $0.tokens) }, uniquingKeysWith: +)
+        return snapshots.filter {
+            !hiddenProviders.contains($0.providerID)
+                && costs.monthlyUSD(for: $0.providerID.rawValue) == nil
+                && $0.quotaWindows.contains(where: RoutePlan.isPlanWindow)
+        }.map { UnpricedPlan(providerID: $0.providerID, name: $0.displayName) }
+        .sorted {
+            let lhs = usage[$0.providerID] ?? 0
+            let rhs = usage[$1.providerID] ?? 0
+            return lhs == rhs ? $0.providerID.rawValue < $1.providerID.rawValue : lhs > rhs
+        }.prefix(2).map { $0 }
+    }
+
     /// Independent of the chart range: an idle subscription must not disappear on 7D.
     public var overviewIdlePaidPlans: [IdlePaidPlan] {
         let costs = MaxxerPlanCostStore(defaults: burnDefaults)
@@ -95,4 +112,11 @@ extension UsageAnalytics {
             })
         }
     }
+}
+
+public struct UnpricedPlan: Identifiable, Equatable, Sendable {
+    public let providerID: ProviderID
+    public let name: String
+    public var id: ProviderID { providerID }
+    public var text: String { "Add what you pay for \(name) to see when it goes to waste" }
 }

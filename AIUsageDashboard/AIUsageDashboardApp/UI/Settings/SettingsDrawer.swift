@@ -117,7 +117,8 @@ struct SettingsDrawer: View {
 
     var body: some View {
         DrawerScaffold(title: "Settings", onClose: onClose,
-            scrollTarget: viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
+            scrollTarget: viewModel.settingsCostFocus.map { "plan-cost-\($0.rawValue)" }
+                ?? viewModel.settingsFocus.map(LiveQuotaSettingsSection.rowID)
         ) {
             AgentConnectSection()
             planCostSection
@@ -176,7 +177,8 @@ struct SettingsDrawer: View {
                         providerID: id,
                         displayName: displayName(id),
                         store: planCosts,
-                        detected: detectedPlan(for: id)
+                        detected: detectedPlan(for: id),
+                        focusOnOpen: viewModel.settingsCostFocus == id
                     )
                 }
             }
@@ -333,6 +335,7 @@ private struct PlanCostDrawerRow: View {
     let displayName: String
     let store: MaxxerPlanCostStore
     let detected: DetectedPlan?
+    var focusOnOpen = false
 
     @State private var text: String = ""
     @State private var hasInteracted = false
@@ -372,6 +375,7 @@ private struct PlanCostDrawerRow: View {
         }
         .onAppear {
             text = Self.fieldText(store.monthlyUSD(for: providerID.rawValue) ?? suggestion?.monthlyUSD)
+            if focusOnOpen { isFocused = true }
         }
         .onChange(of: isFocused) { _, focused in
             if focused {
