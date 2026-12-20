@@ -129,3 +129,5 @@ and `UI/Overview/OverviewView.swift`.
 
 | Proof exports (Debug only) | Demo proof routes | `-TokeiProofSnapshotOut /path.png` renders the visible window content to PNG; `-TokeiProofClipOut /path.mov -TokeiProofClipSeconds 5` records the same content at 10 fps (1–60 seconds). Use `-TokeiProofFixture demo -TokeiProofVisible YES -TokeiProofRoute popover` or `overview.quota`. Output parent must exist; MOV destination must be new. Wait three seconds for layout, then export. Errors print to stderr. No Screen Recording grant; Release excludes the exporter. | `App/ProofCapture.swift`, `App/ProofRoute.swift` | `ProofCaptureTests`; pending Verifier: exported demo PNG and five-second Overview clip, then PR #218 |
 
+
+The popover shows last week’s unused paid-plan dollars from observed seven-day capacity, prorating monthly prices by 7/30. Missing prices or readings qualify the total as “of priced plans”; totals below $1 are hidden.
