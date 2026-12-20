@@ -217,6 +217,12 @@ struct MenuBarView: View {
                                 .accessibilityLabel(sentence)
                         }
                     }
+                    if let sentence = viewModel.unusedPaidPlansSentence {
+                        Text(sentence)
+                            .font(.sans(size: 12.5))
+                            .foregroundColor(PadzyTheme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     RouteNextView(suggestion: viewModel.routeSuggestion, compact: true, showsHeading: true)
                 }
                 .padding(.horizontal, 16)
