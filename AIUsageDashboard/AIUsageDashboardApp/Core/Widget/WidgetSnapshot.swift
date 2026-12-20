@@ -33,8 +33,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Used to discard cached totals when a provider's visibility changes.
     var hiddenProviders: Set<String> = []
 
-    var wasteSentence: String? = nil
-    var wasteExpiresAt: Date? = nil
+    var wasteSentence: String?
+    var wasteExpiresAt: Date?
 
     func wasteSentence(at date: Date) -> String? {
         guard !showingSavedUsage, let expires = wasteExpiresAt, date < expires else { return nil }

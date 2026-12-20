@@ -33,7 +33,8 @@ final class WidgetPublisher {
         pendingWrite?.cancel()
         pendingWrite = Task { [writer] in
             await writer.publish(
-                snapshots, hidden: hidden, excluded: excluded, showingSaved: showingSaved, appIsActive: appIsActive, to: url
+                snapshots, visibility: (hidden, excluded), showingSaved: showingSaved,
+                appIsActive: appIsActive, to: url
             )
         }
     }
@@ -43,14 +44,15 @@ final class WidgetPublisher {
         private var previous: WidgetSnapshot?
 
         func publish(
-            _ snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, excluded: Set<ProviderID>, showingSaved: Bool,
+            _ snapshots: [ProviderSnapshot], visibility: (hidden: Set<ProviderID>, excluded: Set<ProviderID>),
+            showingSaved: Bool,
             appIsActive: Bool, to url: URL
         ) {
             guard !Task.isCancelled else { return }
             let last = previous ?? WidgetSnapshot.read(from: url)
             let reading = WidgetSnapshot.make(
-                from: snapshots, hidden: hidden, previous: last, showingSaved: showingSaved, now: Date(),
-                excludedProviders: excluded, planCosts: MaxxerPlanCostStore()
+                from: snapshots, hidden: visibility.hidden, previous: last, showingSaved: showingSaved, now: Date(),
+                excludedProviders: visibility.excluded, planCosts: MaxxerPlanCostStore()
             )
             guard !Task.isCancelled, reading != last else { return }
             do {
