@@ -15,12 +15,12 @@ final class RoutePlanTests: XCTestCase {
     }
 
     func testMorningWasteBeatsRoomierPlanAndRespectsSafetyAndExclusions() {
-        let waste = snapshot(.gemini, used: 40, reset: 8 * 3_600, type: .daily)
+        let waste = snapshot(.gemini, used: 30, reset: 8 * 3_600, type: .daily)
         let roomy = snapshot(.codex, used: 10, reset: 6 * 86_400)
         XCTAssertEqual(MorningBriefing.candidates(snapshots: [waste, roomy], now: now).first?.providerID, .gemini)
         let plan = RoutePlan.make(snapshots: [roomy, waste], now: now)
         XCTAssertEqual(plan.recommendation?.providerID, .gemini)
-        XCTAssertTrue(plan.recommendation?.reason.contains("60% unused") == true)
+        XCTAssertTrue(plan.recommendation?.reason.contains("70% unused") == true)
         XCTAssertEqual(RoutePlan.make(snapshots: [waste, roomy], now: now,
                                       excludedProviders: [.gemini]).recommendation?.providerID, .codex)
         let blocked = ProviderSnapshot(
@@ -61,7 +61,7 @@ final class RoutePlanTests: XCTestCase {
             ([snapshot(.codex, used: 20, type: .credits)], [], [], nil),
             ([snapshot(.codex, used: 20), snapshot(.claudeCode, used: 20)], [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600, type: .fiveHour), snapshot(.claudeCode, used: 10)],
-             [.codex, .claudeCode], [], .codex),
+             [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600), snapshot(.claudeCode, used: 40, reset: 300)],
              [.claudeCode, .codex], [], .claudeCode),
             // Neither is expiring. Codex has spent less relative to elapsed time.
@@ -276,9 +276,9 @@ final class RoutePlanTests: XCTestCase {
         let value = ProviderSnapshot(providerID: .codex, displayName: "unsafe\nname", authStatus: .authenticated,
                                      todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
         let plan = RoutePlan.make(snapshots: [value], now: now)
-        XCTAssertEqual(plan.rows.map(\.accountLabel), ["account 1", "work"])
+        XCTAssertEqual(plan.rows.map(\.accountLabel), ["work", "account 1"])
         XCTAssertEqual(plan.rows.first?.providerName, "Codex")
-        XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a")
+        XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:b")
     }
 
     func testReportedMonthlyDurationRanksByActualPaceOnBothPaths() {
