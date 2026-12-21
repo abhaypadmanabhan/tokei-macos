@@ -22,11 +22,6 @@ private func demoReadingTime() -> Date {
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-    static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture")
-            .map { [launchValue, "empty"].contains($0) } ?? false
-    }
-
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -244,7 +239,7 @@ enum DemoFixture {
         }
     }
 
-    static func window(
+    private static func window(
         _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval?,
         observed: Date, now: Date, bucket: String, label: String? = nil
     ) -> QuotaWindow {
