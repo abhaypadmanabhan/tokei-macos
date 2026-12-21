@@ -26,7 +26,12 @@ private func demoReadingTime() -> Date {
 enum DemoFixture {
     static let launchValue = "demo"
     static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
+        UserDefaults.standard.string(forKey: "TokeiProofFixture")
+            .map { [launchValue, "empty"].contains($0) } ?? false
+    }
+
+    private static var isEmpty: Bool {
+        UserDefaults.standard.string(forKey: "TokeiProofFixture") == "empty"
     }
 
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
@@ -137,6 +142,7 @@ enum DemoFixture {
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        if isEmpty { return emptySnapshots(now: now, calendar: calendar) }
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
             UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
@@ -187,6 +193,32 @@ enum DemoFixture {
             quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar), now: now
         )
         return statusVariant(routeVariant(snapshots, now: now), now: now)
+    }
+
+    /// Zero activity with live quota readings and a fictional Antigravity failure.
+    private static func emptySnapshots(now: Date, calendar: Calendar) -> [ProviderSnapshot] {
+        let zero = TokenUsage(inputTokens: 0, outputTokens: 0)
+        let providers: [(ProviderID, String)] = [
+            (.claudeCode, "Claude Code"), (.codex, "Codex"), (.cursor, "Cursor"), (.gemini, "Gemini"),
+            (.antigravity, "Antigravity")
+        ]
+        return providers.map { id, name in
+            let failed = id == .antigravity
+            let windows = failed ? [] : [window(
+                id, .weekly, used: 0, resetIn: 6 * 86_400, duration: 7 * 86_400,
+                observed: now, now: now, bucket: "empty_weekly"
+            )]
+            return ProviderSnapshot(
+                providerID: id, displayName: name, authStatus: .authenticated,
+                quotaWindows: windows, todayUsage: zero, weekUsage: zero,
+                warnings: failed ? [ProviderWarning(message: "Couldn't reach Antigravity.", level: .warning)] : [],
+                lastSyncedAt: now, dailyTotals: [calendar.startOfDay(for: now): 0],
+                accounts: [ProviderAccountUsage(
+                    id: "demo", label: "default", quotaWindows: windows, todayUsage: zero,
+                    quotaStatus: failed ? .requestFailed : .eligible
+                )]
+            )
+        }
     }
 
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
@@ -326,6 +358,7 @@ extension DemoFixture {
 
     private enum ProviderOrder {
         static var demo: [ProviderID] {
+            if isEmpty { return [.claudeCode, .codex, .cursor, .gemini, .antigravity] }
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
             if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
                 return base + [.copilot, .grok]

@@ -239,3 +239,32 @@ final class DemoFixtureTests: XCTestCase {
         XCTAssertEqual(store.persistentDomain(forName: suite)?["maxxer.planCost.claude_code"] as? Double, 42)
     }
 }
+
+extension DemoFixtureTests {
+    @MainActor
+    func testEmptyFixtureHasZeroActivityLiveQuotasAndFailureAfterRefresh() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiProofFixture"] = "empty"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        XCTAssertTrue(DemoFixture.isActive)
+        testTheFixtureHoldsNoHomePathNoAtSignAndNoUserName()
+        let model = DemoFixture.viewModel()
+        await model.refresh()
+        XCTAssertEqual(model.snapshots.map(\.providerID).sorted { $0.rawValue < $1.rawValue },
+                       [ProviderID.claudeCode, .codex, .cursor, .gemini, .antigravity]
+                        .sorted { $0.rawValue < $1.rawValue })
+        for snapshot in model.snapshots {
+            XCTAssertEqual(snapshot.todayUsage.totalTokens, 0)
+            XCTAssertTrue(snapshot.dailyTotals?.values.allSatisfy { $0 == 0 } ?? false)
+            if snapshot.providerID == .antigravity {
+                XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .requestFailed)
+            } else {
+                XCTAssertFalse(snapshot.quotaWindows.isEmpty)
+            }
+            XCTAssertEqual(DemoFixture.defaults["provider_hidden_\(snapshot.providerID.rawValue)"] as? Bool, false)
+        }
+    }
+}
