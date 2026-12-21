@@ -121,6 +121,7 @@ final class DemoFixtureTests: XCTestCase {
         let now = self.now
         let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
         model.snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(model.snapshots.first { $0.providerID == .gemini }?.quotaWindows.first?.used, 0)
         XCTAssertEqual(model.overviewIdlePaidPlans.map(\.text),
                        ["Gemini: paid $20/month, not used in 6 days"])
     }
@@ -129,7 +130,7 @@ final class DemoFixtureTests: XCTestCase {
     /// plan to avoid, with no stale reading.
     func testTheRouteShowsARecommendationARunnerUpAndAPlanToAvoid() {
         let plan = RoutePlan.make(snapshots: DemoFixture.snapshots(now: now, calendar: calendar), now: now)
-        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .claudeCode, .gemini, .cursor])
+        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .gemini, .claudeCode, .cursor])
         XCTAssertEqual(plan.recommendation?.providerID, .codex)
         XCTAssertNotNil(plan.recommendation?.expiringAt)
         XCTAssertEqual(plan.rows.last?.disposition, .avoid)
