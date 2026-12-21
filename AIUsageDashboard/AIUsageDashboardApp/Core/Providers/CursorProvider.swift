@@ -1,11 +1,11 @@
 import Foundation
 
 public actor CursorProvider: UsageProvider {
-    public static let encryptedSignInWarning = "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-        + "can't read Cursor usage online."
+    public static let encryptedSignInWarning = "Grok Build keeps its sign-in encrypted in the macOS keychain, so Tokei "
+        + "can't read Grok Build usage online."
 
     public let id: ProviderID = .cursor
-    public let displayName: String = "Cursor"
+    public let displayName: String = "Grok Build"
 
     public nonisolated var capabilities: ProviderCapabilities {
         if userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled") {
@@ -83,13 +83,13 @@ public actor CursorProvider: UsageProvider {
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
-                    message: "Open Cursor and sign in to see usage.",
+                    message: "Open Grok Build and sign in to see usage.",
                     level: .warning
                 ))
             case .failure(let failure):
                 quotaState = failure
                 warnings.append(ProviderWarning(
-                    message: "Could not read Cursor online usage. Falling back to offline data.",
+                    message: "Could not read Grok Build online usage. Falling back to offline data.",
                     level: .warning
                 ))
             }
@@ -151,13 +151,13 @@ public actor CursorProvider: UsageProvider {
             return
         case .signInRequired:
             status = .expiredCredentials
-            message = "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again."
+            message = "Grok Build CLI credentials were rejected. Sign in to the Grok Build CLI again."
         case .unsupported:
             status = .noQuotaSource
-            message = "This Cursor account does not report plan limits."
+            message = "This Grok Build account does not report plan limits."
         case .unavailable:
             status = .requestFailed
-            message = "Cursor could not read plan limits."
+            message = "Grok Build could not read plan limits."
         }
         warnings.append(ProviderWarning(message: message, level: .warning))
         if state.status == .disabled { state = QuotaFetchState(status: status) }

@@ -63,14 +63,14 @@ final class PlanPresetTests: XCTestCase {
     // MARK: Detection never overwrites a user-entered value
 
     func testSuggestedPlanIsNilWhenUserAlreadyHasAStoredValue() {
-        let detected = DetectedPlan(presetID: "cursor_pro", monthlyUSD: 20, source: "Cursor's reported plan")
+        let detected = DetectedPlan(presetID: "cursor_pro", monthlyUSD: 20, source: "Grok Build's reported plan")
         XCTAssertNil(PlanDetector.suggestedPlan(existingValue: 100, detected: detected))
         // Even when the stored value happens to equal the detected one.
         XCTAssertNil(PlanDetector.suggestedPlan(existingValue: 20, detected: detected))
     }
 
     func testSuggestedPlanSurfacesDetectionOnlyWhenUnset() {
-        let detected = DetectedPlan(presetID: "cursor_pro", monthlyUSD: 20, source: "Cursor's reported plan")
+        let detected = DetectedPlan(presetID: "cursor_pro", monthlyUSD: 20, source: "Grok Build's reported plan")
         XCTAssertEqual(PlanDetector.suggestedPlan(existingValue: nil, detected: detected), detected)
         XCTAssertNil(PlanDetector.suggestedPlan(existingValue: nil, detected: nil))
     }

@@ -341,8 +341,8 @@ extension DesignRefinementTests {
             for tallLabel in [false, true] {
                 for wrapped in [false, true] {
                     let message = wrapped
-                        ? "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again. "
-                            + "Open Cursor and sign in to see usage."
+                        ? "Grok Build CLI credentials were rejected. Sign in to the Grok Build CLI again. "
+                            + "Open Grok Build and sign in to see usage."
                         : "Short warning."
                     func render(hidden: Bool) -> NSBitmapImageRep {
                         let host = NSHostingView(rootView: WarningProbe(

@@ -5,7 +5,7 @@ extension MCPServer {
     /// trust rules persist for the session instead of depending on per-tool descriptions.
     private static let legacyInstructions = """
         Tokei reports how much quota is left across the AI coding tools on this Mac \
-        (Claude Code, Codex, Cursor, Cline, Gemini, Antigravity, Copilot, opencode).
+        (Claude Code, Codex, Grok Build, Cline, Gemini, Antigravity, Copilot, opencode).
 
         When to call, without being asked:
         • BEFORE spawning, delegating to, or orchestrating another coding agent or \

@@ -81,7 +81,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                              folder: folder, timeZone: "UTC")
         XCTAssertTrue(tokens.contains("PASS Tokens has no run-out warning"), tokens)
         let output = try run([executable.path, "-AppleLocale", "en_GB"], folder: folder, timeZone: "UTC")
-        XCTAssertTrue(output.contains("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset"), output)
+        XCTAssertTrue(output.contains("PASS Grok Build: Runs out ~Sat 05:45, 6 days before reset"), output)
         XCTAssertTrue(output.contains("missing-duration fixture hide the warning"), output)
         XCTAssertTrue(output.contains("all four Quota run-outs retain one warning each"), output)
         print(output)
@@ -130,7 +130,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                 let probe = WarningProbe(viewModel: model, clock: now)
                 func snapshot(used: Double, duration: TimeInterval? = 30 * 86400,
                               resetIn: TimeInterval = 9 * 86400) -> ProviderSnapshot {
-                    ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                         quotaWindows: [QuotaWindow(providerID: .cursor, type: .monthly, used: used, limit: 100,
                             resetAt: now.addingTimeInterval(resetIn), confidence: .providerReported,
                             source: "test", observedAt: now, windowDuration: duration)],
@@ -224,7 +224,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                 print("PASS Quota caps quiet rows and retains lower-ranked warning and failure")
                 precondition(warning(ahead) == "Runs out ~Sat 05:45, 6 days before reset",
                              warning(ahead) ?? "missing warning")
-                print("PASS Cursor: Runs out ~Sat 05:45, 6 days before reset (shared five-minute rounding)")
+                print("PASS Grok Build: Runs out ~Sat 05:45, 6 days before reset (shared five-minute rounding)")
                 // On pace includes a slight overrun inside the five-point tolerance band.
                 for used in [70.0, 74.0, 50.0] {
                     precondition(warning(snapshot(used: used)) == nil, "on/under pace must stay quiet")

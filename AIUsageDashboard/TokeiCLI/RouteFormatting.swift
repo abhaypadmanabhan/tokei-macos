@@ -200,7 +200,7 @@ enum RouteFormatting {
         switch id {
         case "claude_code": return "Claude Code"
         case "codex": return "Codex"
-        case "cursor": return "Cursor"
+        case "cursor": return "Grok Build"
         case "antigravity": return "Antigravity"
         case "cline": return "Cline"
         case "opencode": return "opencode"

@@ -166,7 +166,7 @@ enum DemoFixture {
             warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
         )
         let cursor = provider(
-            .cursor, "Cursor", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
+            .cursor, "Grok Build", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
                 window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
@@ -343,7 +343,7 @@ extension DemoFixture {
             switch snapshot.providerID {
             case .cursor:
                 return ProviderSnapshot(
-                    providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                     quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
                     warnings: [
                         ProviderWarning(message: "Plan: Super (active)", level: .info),
