@@ -57,6 +57,14 @@ final class PopoverHeaderTests: XCTestCase {
             updating: false, refreshingAfterUpdate: false, completedAt: now), "Updated 12 min ago")
     }
 
+    func testZeroStateUsesCompactHeaderWithoutPlaceholderBurnProse() throws {
+        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        XCTAssertFalse(menu.contains("BurnStrip("), "Full burn strip exposes empty-state prose")
+        XCTAssertTrue(menu.contains("snapshot.today.goal != nil || snapshot.streak.current > 0"))
+        XCTAssertTrue(menu.contains("diameter: 10, lineWidth: 2"))
+        XCTAssertTrue(menu.contains("compactStatusHeader"))
+    }
+
     func testBurnHeaderFitsAtPopoverWidthWithAndWithoutCost() throws {
         let strip = try String(contentsOf: app.appendingPathComponent("UI/Burn/BurnStrip.swift"), encoding: .utf8)
         guard strip.contains("BurnCopy.stripCaption(snapshot.today)") else {
