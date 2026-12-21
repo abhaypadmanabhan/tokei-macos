@@ -8,7 +8,6 @@ extension DemoFixture {
             .map { [launchValue, "empty"].contains($0) } ?? false
     }
 
-
     static var isEmpty: Bool {
         UserDefaults.standard.string(forKey: "TokeiProofFixture") == "empty"
     }
