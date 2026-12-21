@@ -297,7 +297,8 @@ struct MenuBarView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(viewModel.todayIsUnknown ? "Today's tokens unknown" : "\(viewModel.menuBarTodayTotal) tokens today")
+        .accessibilityLabel(viewModel.todayIsUnknown
+            ? "Today's tokens unknown" : "\(viewModel.menuBarTodayTotal) tokens today")
     }
 
     // MARK: Summary (plan value)

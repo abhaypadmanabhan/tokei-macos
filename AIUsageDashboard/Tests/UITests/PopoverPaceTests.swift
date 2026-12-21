@@ -103,9 +103,15 @@ final class PopoverPaceTests: XCTestCase {
     }
     """
 
+    func testCompactHeaderKeepsPaceInProviderRows() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        XCTAssertFalse(menu.contains("BurnStrip("))
+        let header = try declaration("private var compactStatusHeader:", in: menu)
+        XCTAssertFalse(header.contains("PaceMark("))
+    }
+
     func testRealQuotaRowKeepsCursorAheadMarkAndSharedStyleOffscreen() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        XCTAssertFalse(menu.contains("BurnStrip("), "Compact header keeps provider pace in provider rows")
         let declarations = try [
             "private enum ProviderRowLayout", "private func quotaRow(",
             "private func tightestUtil(", "private func baseline(",

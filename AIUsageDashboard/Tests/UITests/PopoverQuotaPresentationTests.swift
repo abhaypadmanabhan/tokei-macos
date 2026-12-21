@@ -42,7 +42,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         XCTAssertEqual(menu.components(separatedBy: "RouteNextView(").count - 1, 1)
         XCTAssertFalse(menu.contains("PaceLine("),
                        "Removing the duplicate reading also removes its orphaned pace and owner block")
-        XCTAssertTrue(menu.contains("Text(\"Plan value\")"))
+        XCTAssertTrue(menu.contains("Text(\"plan value\")"))
     }
 
     func testPopoverSpokenQuotaAndBaselineUsePercentLeft() throws {
