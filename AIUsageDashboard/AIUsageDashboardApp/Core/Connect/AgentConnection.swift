@@ -180,60 +180,6 @@ public struct AgentConnection: Sendable {
 
     private var cursorURL: URL { home.appendingPathComponent(".cursor/mcp.json") }
 
-    private func cursorConfig(at url: URL) throws -> (values: [String: Any], data: Data?) {
-        guard FileManager.default.fileExists(atPath: url.path) else { return ([:], nil) }
-        guard let data = try? Data(contentsOf: url),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              object["mcpServers"] == nil || object["mcpServers"] is [String: Any] else {
-            throw AgentConnectionError.failed(
-                "Grok Build's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file."
-            )
-        }
-        return (object, data)
-    }
-
-    private func changeCursor(install: Bool) throws -> String {
-        // Keep a dotfiles-manager symlink in place. Stage and rename beside its target.
-        let target = cursorURL.resolvingSymlinksInPath()
-        if (try? FileManager.default.destinationOfSymbolicLink(atPath: cursorURL.path)) != nil,
-           !FileManager.default.fileExists(atPath: target.path) {
-            throw AgentConnectionError.failed(
-                "Grok Build's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing."
-            )
-        }
-        let document = try cursorConfig(at: target)
-        var config = document.values
-        var servers = config["mcpServers"] as? [String: Any] ?? [:]
-        let wanted: [String: Any] = ["command": helper.path, "args": ["mcp"]]
-        if install, let current = servers["tokei"] {
-            if let current = current as? [String: Any], NSDictionary(dictionary: current).isEqual(to: wanted) {
-                return "Grok Build: tokei is already connected; no change."
-            }
-            throw AgentConnectionError.failed(
-                "Grok Build already has a different tokei connection. Disconnect it first, then connect again."
-            )
-        }
-        if !install, servers["tokei"] == nil { return "Grok Build: tokei is already disconnected; no change." }
-        if install { servers["tokei"] = wanted } else { servers.removeValue(forKey: "tokei") }
-        config["mcpServers"] = servers
-        let fm = FileManager.default
-        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true,
-                               attributes: [.posixPermissions: 0o700])
-        let backup = URL(fileURLWithPath: cursorURL.path + ".bak")
-        if let original = document.data, (try? fm.attributesOfItem(atPath: backup.path)) == nil {
-            try writeNewFile(original, to: backup)
-        }
-        let data = try JSONSerialization.data(withJSONObject: config,
-                                               options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        let pending = target.deletingLastPathComponent().appendingPathComponent(".tokei-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: pending) }
-        try writeNewFile(data, to: pending)
-        guard Darwin.rename(pending.path, target.path) == 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
-        }
-        return "Grok Build: \(install ? "connected" : "disconnected") tokei in \(cursorURL.path)."
-    }
-
     /// Create with owner-only permissions, refusing any existing file or link. No chmod
     /// follows either the configuration link or a pre-existing backup link.
     private func writeNewFile(_ data: Data, to url: URL) throws {
@@ -323,5 +269,61 @@ public struct AgentConnection: Sendable {
         defer { try? readHandle.close() }
         let data = try readHandle.read(upToCount: 131_072) ?? Data()
         return CommandResult(status: process.terminationStatus, output: String(decoding: data, as: UTF8.self))
+    }
+}
+
+extension AgentConnection {
+    private func cursorConfig(at url: URL) throws -> (values: [String: Any], data: Data?) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return ([:], nil) }
+        guard let data = try? Data(contentsOf: url),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["mcpServers"] == nil || object["mcpServers"] is [String: Any] else {
+            throw AgentConnectionError.failed(
+                "Grok Build's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file."
+            )
+        }
+        return (object, data)
+    }
+
+    private func changeCursor(install: Bool) throws -> String {
+        // Keep a dotfiles-manager symlink in place. Stage and rename beside its target.
+        let target = cursorURL.resolvingSymlinksInPath()
+        if (try? FileManager.default.destinationOfSymbolicLink(atPath: cursorURL.path)) != nil,
+           !FileManager.default.fileExists(atPath: target.path) {
+            throw AgentConnectionError.failed(
+                "Grok Build's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing."
+            )
+        }
+        let document = try cursorConfig(at: target)
+        var config = document.values
+        var servers = config["mcpServers"] as? [String: Any] ?? [:]
+        let wanted: [String: Any] = ["command": helper.path, "args": ["mcp"]]
+        if install, let current = servers["tokei"] {
+            if let current = current as? [String: Any], NSDictionary(dictionary: current).isEqual(to: wanted) {
+                return "Grok Build: tokei is already connected; no change."
+            }
+            throw AgentConnectionError.failed(
+                "Grok Build already has a different tokei connection. Disconnect it first, then connect again."
+            )
+        }
+        if !install, servers["tokei"] == nil { return "Grok Build: tokei is already disconnected; no change." }
+        if install { servers["tokei"] = wanted } else { servers.removeValue(forKey: "tokei") }
+        config["mcpServers"] = servers
+        let fm = FileManager.default
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true,
+                               attributes: [.posixPermissions: 0o700])
+        let backup = URL(fileURLWithPath: cursorURL.path + ".bak")
+        if let original = document.data, (try? fm.attributesOfItem(atPath: backup.path)) == nil {
+            try writeNewFile(original, to: backup)
+        }
+        let data = try JSONSerialization.data(withJSONObject: config,
+                                               options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        let pending = target.deletingLastPathComponent().appendingPathComponent(".tokei-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: pending) }
+        try writeNewFile(data, to: pending)
+        guard Darwin.rename(pending.path, target.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        return "Grok Build: \(install ? "connected" : "disconnected") tokei in \(cursorURL.path)."
     }
 }

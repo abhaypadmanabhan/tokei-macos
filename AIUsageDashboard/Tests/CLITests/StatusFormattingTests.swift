@@ -37,7 +37,9 @@ final class StatusFormattingTests: XCTestCase {
     server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route_recommendation"}}"#)
     let result = try XCTUnwrap(try capture.onlyObject()["result"] as? [String: Any])
     XCTAssertEqual(try toolCallText(result).text,
-      #"{"ageSeconds":60,"avoid":["cursor"],"generatedAt":"2023-11-14T22:13:20Z","reason":"Grok Build weekly 90% used; route to Codex (tightest window 20%)","routeTo":"codex","stale":false}"#)
+      #"{"ageSeconds":60,"avoid":["cursor"],"generatedAt":"2023-11-14T22:13:20Z""# +
+      #","reason":"Grok Build weekly 90% used; route to Codex (tightest window 20%)""# +
+      #","routeTo":"codex","stale":false}"#)
   }
 
   func testEveryProviderGeneratedReasonStaysByteIdenticalAndTamperedClauseFallsBack() throws {
