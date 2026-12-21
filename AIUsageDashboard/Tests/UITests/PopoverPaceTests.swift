@@ -117,14 +117,14 @@ final class PopoverPaceTests: XCTestCase {
             "private func tightestUtil(", "private func baseline(",
             "private func quotaBarColor(", "private func resetText("
         ].map { try declaration($0, in: menu) }.joined(separator: "\n")
-        let files = [
+        let production = try [
             "UI/Components/PadzyTheme.swift", "UI/Components/AgentTint.swift",
             "UI/Components/ProviderMetadata.swift", "UI/Components/ProviderIcon.swift",
             "UI/Components/SavedAgeCopy.swift", "UI/Components/PaceCopy.swift",
             "UI/Components/PaceViews.swift", "UI/Components/ProviderVisibility.swift",
-            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift", "App/DemoMorningProof.swift"
-        ]
-        let production = try files.map(source).joined(separator: "\n")
+            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift",
+            "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
+        ].map(source).joined(separator: "\n")
         let bar = try declaration("private struct MenuQuotaBar", in: menu)
         let program = production + "\n" + bar + "\n" + """
         @MainActor

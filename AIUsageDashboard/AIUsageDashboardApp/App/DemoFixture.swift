@@ -18,17 +18,10 @@ private func demoReadingTime() -> Date {
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
 /// quota series or the burn history while it is on, and writes none of them.
-///
-///     Tokei -TokeiProofFixture demo -TokeiProofRoute overview.quota
-///
 /// Every value is relative to launch time, so countdowns and "today" read the same on any day.
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-    static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
-    }
-
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -137,6 +130,7 @@ enum DemoFixture {
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        if isEmpty { return emptySnapshots(now: now, calendar: calendar) }
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
             UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
@@ -326,6 +320,7 @@ extension DemoFixture {
 
     private enum ProviderOrder {
         static var demo: [ProviderID] {
+            if isEmpty { return [.claudeCode, .codex, .cursor, .gemini, .antigravity] }
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
             if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
                 return base + [.copilot, .grok]

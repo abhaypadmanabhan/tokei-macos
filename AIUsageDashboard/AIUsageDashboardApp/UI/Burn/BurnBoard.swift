@@ -117,7 +117,7 @@ struct BurnCelebration: Equatable, Identifiable {
 enum BurnDebug {
     static func fixedSnapshot(now: Date) -> BurnSnapshot? {
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "TokeiBurnEmpty") { return .empty(now: now) }
+        if DemoFixture.isEmpty || defaults.bool(forKey: "TokeiBurnEmpty") { return .empty(now: now) }
         // Explicit unpriced proof: no model-pricing or plan-cost fallback can turn it into dollars.
         let tokens = defaults.integer(forKey: "TokeiBurnNoCostTokens")
         if tokens > 0 {
