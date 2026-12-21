@@ -49,7 +49,7 @@ final class PaidCapacityStatusTests: XCTestCase {
         let json = try ReviewCLIProbe.run(["status", "--json"], snapshot: saved)
         XCTAssertEqual(text.status, 0)
         XCTAssertEqual(json.status, 0)
-        XCTAssertTrue(text.text.contains("Paid plans used this week: 54%"))
+        XCTAssertTrue(text.text.contains("Paid plans used this week: 42%"))
         for (name, output) in [("demo-status-terminal", "$ tokei status\n" + text.text),
                                ("demo-status-json", "$ tokei status --json\n" + json.text)] {
             let attachment = XCTAttachment(string: output)

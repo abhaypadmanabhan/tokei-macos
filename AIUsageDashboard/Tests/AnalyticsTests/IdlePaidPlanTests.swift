@@ -56,6 +56,21 @@ final class IdlePaidPlanTests: XCTestCase {
         XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
     }
 
+    func testWindowOpenedAtNoonOnLastUseDayKeepsIdlePlan() {
+        let start = day(-6)
+        let live = window(reset: start.addingTimeInterval(7 * 86_400), duration: 7 * 86_400)
+        let model = model([snapshot(.gemini, days: [-6], windows: [live])], costs: [.gemini: 20])
+        XCTAssertEqual(model.overviewIdlePaidPlans.map(\.idleDays), [6])
+    }
+
+    func testWindowOpenedAtNextLocalMidnightHidesIdlePlan() throws {
+        let start = try XCTUnwrap(calendar.date(byAdding: .day, value: 1,
+                                              to: calendar.startOfDay(for: day(-6))))
+        let live = window(reset: start.addingTimeInterval(7 * 86_400), duration: 7 * 86_400)
+        let model = model([snapshot(.gemini, days: [-6], windows: [live])], costs: [.gemini: 20])
+        XCTAssertTrue(model.overviewIdlePaidPlans.isEmpty)
+    }
+
     func testQuotaWithoutEvidenceOfNewUseKeepsIdlePlan() {
         let lastUseDay = calendar.startOfDay(for: day(-6))
         let cases: [[QuotaWindow]] = [

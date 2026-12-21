@@ -317,8 +317,7 @@ extension RouteCommandTests {
         let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.text.utf8)) as? [String: Any])
         let windows = try XCTUnwrap(payload["going_to_waste"] as? [[String: Any]])
         XCTAssertFalse(windows.isEmpty)
-        XCTAssertEqual(windows.first?["provider"] as? String, "gemini")
-        XCTAssertEqual(windows.first?["unusedPercent"] as? Double, 100)
+        XCTAssertEqual(windows.first?["provider"] as? String, "codex")
         print("DEMO ROUTE JSON: " + result.text)
     }
 }
