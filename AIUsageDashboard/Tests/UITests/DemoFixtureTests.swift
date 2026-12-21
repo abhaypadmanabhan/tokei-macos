@@ -256,6 +256,14 @@ extension DemoFixtureTests {
         XCTAssertEqual(model.snapshots.map(\.providerID).sorted { $0.rawValue < $1.rawValue },
                        [ProviderID.claudeCode, .codex, .cursor, .gemini, .antigravity]
                         .sorted { $0.rawValue < $1.rawValue })
+        let burn = BurnBoard(viewModel: model).snapshot
+        XCTAssertEqual(burn.today.tokens, 0)
+        XCTAssertEqual(burn.today.valueUSD ?? 0, 0)
+        XCTAssertFalse(burn.today.goalHit)
+        XCTAssertEqual(burn.streak.current, 0)
+        XCTAssertFalse(burn.streak.todayHit)
+        XCTAssertTrue(burn.expiring.isEmpty)
+        XCTAssertTrue(burn.moments.isEmpty)
         for snapshot in model.snapshots {
             XCTAssertEqual(snapshot.todayUsage.totalTokens, 0)
             XCTAssertTrue(snapshot.dailyTotals?.values.allSatisfy { $0 == 0 } ?? false)
