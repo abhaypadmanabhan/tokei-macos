@@ -18,9 +18,6 @@ private func demoReadingTime() -> Date {
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
 /// quota series or the burn history while it is on, and writes none of them.
-///
-///     Tokei -TokeiProofFixture demo -TokeiProofRoute overview.quota
-///
 /// Every value is relative to launch time, so countdowns and "today" read the same on any day.
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
@@ -28,10 +25,6 @@ enum DemoFixture {
     static var isActive: Bool {
         UserDefaults.standard.string(forKey: "TokeiProofFixture")
             .map { [launchValue, "empty"].contains($0) } ?? false
-    }
-
-    private static var isEmpty: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == "empty"
     }
 
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
@@ -195,32 +188,6 @@ enum DemoFixture {
         return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
 
-    /// Zero activity with live quota readings and a fictional Antigravity failure.
-    private static func emptySnapshots(now: Date, calendar: Calendar) -> [ProviderSnapshot] {
-        let zero = TokenUsage(inputTokens: 0, outputTokens: 0)
-        let providers: [(ProviderID, String)] = [
-            (.claudeCode, "Claude Code"), (.codex, "Codex"), (.cursor, "Cursor"), (.gemini, "Gemini"),
-            (.antigravity, "Antigravity")
-        ]
-        return providers.map { id, name in
-            let failed = id == .antigravity
-            let windows = failed ? [] : [window(
-                id, .weekly, used: 0, resetIn: 6 * 86_400, duration: 7 * 86_400,
-                observed: now, now: now, bucket: "empty_weekly"
-            )]
-            return ProviderSnapshot(
-                providerID: id, displayName: name, authStatus: .authenticated,
-                quotaWindows: windows, todayUsage: zero, weekUsage: zero,
-                warnings: failed ? [ProviderWarning(message: "Couldn't reach Antigravity.", level: .warning)] : [],
-                lastSyncedAt: now, dailyTotals: [calendar.startOfDay(for: now): 0],
-                accounts: [ProviderAccountUsage(
-                    id: "demo", label: "default", quotaWindows: windows, todayUsage: zero,
-                    quotaStatus: failed ? .requestFailed : .eligible
-                )]
-            )
-        }
-    }
-
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
     private static func statusVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         let variant = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
@@ -277,7 +244,7 @@ enum DemoFixture {
         }
     }
 
-    private static func window(
+    static func window(
         _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval?,
         observed: Date, now: Date, bucket: String, label: String? = nil
     ) -> QuotaWindow {
