@@ -85,6 +85,11 @@ final class DemoFixtureTests: XCTestCase {
         }
     }
 
+    func testDemoStillHasMorningWasteCandidate() {
+        XCTAssertFalse(MorningBriefing.candidates(
+            snapshots: DemoFixture.snapshots(now: now, calendar: calendar), now: now).isEmpty)
+    }
+
     func testEveryScreenHasDataToShow() {
         let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
         XCTAssertEqual(snapshots.map(\.providerID), [.claudeCode, .codex, .cursor, .gemini])

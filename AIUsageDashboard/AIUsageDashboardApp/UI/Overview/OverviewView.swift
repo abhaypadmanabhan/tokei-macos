@@ -19,6 +19,10 @@ struct OverviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var addProviderFocused: Bool
 
+    /// A nonzero request reveals the routing section after a notification click.
+    var routeRequest = 0
+    var onRouteRequestHandled: (Int) -> Void = { _ in }
+
     /// Open a provider's drill-in (wired by `DashboardView` to `openProvider`).
     var onSelectProvider: (ProviderID) -> Void = { _ in }
     /// Open the `+` add-agent sheet (blank-canvas + AGENTS-row primary action).
@@ -72,31 +76,42 @@ struct OverviewView: View {
 
     private func scrollingContent(viewportHeight: CGFloat) -> some View {
         let cost = metric == .cost ? viewModel.overviewCost : nil
-        return ScrollView {
-            VStack(alignment: .leading, spacing: PadzySpace.xl) {
-                OverviewMetricSelector(metric: $metric)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: PadzySpace.xl) {
+                    OverviewMetricSelector(metric: $metric)
 
-                // With no quota source anywhere the empty state is the whole lens: no route
-                // card and its own empty message under it.
-                if metric == .quota && quotaLensIsEmpty {
-                    quotaEmptyState
-                } else {
-                    VStack(alignment: .leading, spacing: PadzySpace.l) {
-                        hero(cost: cost)
-                        mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                    // With no quota source anywhere the empty state is the whole lens: no route
+                    // card and its own empty message under it.
+                    if metric == .quota && quotaLensIsEmpty {
+                        quotaEmptyState
+                    } else {
+                        VStack(alignment: .leading, spacing: PadzySpace.l) {
+                            hero(cost: cost)
+                            mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                        }
+                        .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
+                        routeSection
+                        .id("notification-route")
                     }
-                    .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
-                    routeSection
-                }
 
-                switch metric {
-                case .usage: agentsSection(agentModels)
-                case .cost:
-                    if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
-                case .quota: EmptyView()
+                    switch metric {
+                    case .usage: agentsSection(agentModels)
+                    case .cost:
+                        if let cost { agentsSection(costAgentModels(cost), linksToValue: true) }
+                    case .quota: EmptyView()
+                    }
                 }
+                .padding(PadzySpace.xl)
             }
-            .padding(PadzySpace.xl)
+            .task(id: routeRequest) {
+                guard routeRequest > 0 else { return }
+                metric = .usage
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                proxy.scrollTo("notification-route", anchor: .top)
+                onRouteRequestHandled(routeRequest)
+            }
         }
     }
 

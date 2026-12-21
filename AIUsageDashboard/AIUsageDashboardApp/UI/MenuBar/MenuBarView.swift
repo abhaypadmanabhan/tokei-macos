@@ -203,9 +203,30 @@ struct MenuBarView: View {
                 HairlineDivider()
                 hero
                 HairlineDivider()
-                RouteNextView(suggestion: viewModel.routeSuggestion, compact: true, showsHeading: true)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                VStack(alignment: .leading, spacing: PadzySpace.s) {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        if let sentence = MorningBriefing.make(
+                            snapshots: activeSnapshots, now: context.date, planCosts: MaxxerPlanCostStore(),
+                            excludedProviders: RoutingPreferences.excludedProviders(in: .standard)
+                        )?.wasteSentence {
+                            Text(sentence)
+                                .font(.sans(size: 12.5))
+                                .foregroundColor(PadzyTheme.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(sentence)
+                        }
+                    }
+                    if let sentence = viewModel.unusedPaidPlansSentence {
+                        Text(sentence)
+                            .font(.sans(size: 12.5))
+                            .foregroundColor(PadzyTheme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    RouteNextView(suggestion: viewModel.routeSuggestion, compact: true, showsHeading: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 HairlineDivider()
                 summary
                 HairlineDivider()

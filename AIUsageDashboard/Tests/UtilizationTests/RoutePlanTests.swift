@@ -34,7 +34,7 @@ final class RoutePlanTests: XCTestCase {
             ([snapshot(.codex, used: 20, type: .credits)], [], [], nil),
             ([snapshot(.codex, used: 20), snapshot(.claudeCode, used: 20)], [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600, type: .fiveHour), snapshot(.claudeCode, used: 10)],
-             [.codex, .claudeCode], [], .codex),
+             [.claudeCode, .codex], [], .claudeCode),
             ([snapshot(.codex, used: 40, reset: 600), snapshot(.claudeCode, used: 40, reset: 300)],
              [.claudeCode, .codex], [], .claudeCode),
             // Neither is expiring. Codex has spent less relative to elapsed time.
@@ -72,7 +72,7 @@ final class RoutePlanTests: XCTestCase {
     func testS1LegacyRecommendationStillSelectsTheEmptyPlanWhenMonthlyPaceIsUnknown() {
         let values = [snapshot(.cursor, used: 80, reset: 20 * 86_400, type: .monthly),
                       snapshot(.claudeCode, used: 0, reset: 7 * 86_400 - 3_600)]
-        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: values, generatedAt: now)
+        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: values, generatedAt: now, quotaSamples: [])
         XCTAssertEqual(publicSnapshot.recommendation?.routeTo, "claude_code")
         XCTAssertEqual(publicSnapshot.route?.rows.first?.provider, "claude_code")
     }
@@ -115,7 +115,7 @@ final class RoutePlanTests: XCTestCase {
                                      todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
         XCTAssertEqual(RoutePlan.make(snapshots: [value], now: now).recommendation?.accountLabel, "A")
         XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a")
-        XCTAssertEqual(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now).providers.first?.headlineAccountID, "codex:a")
+        XCTAssertEqual(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: []).providers.first?.headlineAccountID, "codex:a")
     }
 
     func testCodexIndividualLimitBindsAccountRoutePolicyAndCLIWithoutRoutingToPaidCredits() throws {
@@ -140,7 +140,7 @@ final class RoutePlanTests: XCTestCase {
             let policy = RouteTargetPolicy.agent.evaluate(UtilizationEngine.utilizations(from: input), now: now)
             XCTAssertEqual(policy.routeTo?.providerID, plan.recommendation?.providerID)
             XCTAssertEqual(policy.avoid.map(\.providerID), plan.rows.filter { $0.disposition == .avoid }.map(\.providerID))
-            let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now)
+            let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
             XCTAssertEqual(exported.recommendation?.routeTo, plan.recommendation?.providerID.rawValue)
             XCTAssertEqual(exported.recommendation?.avoid, plan.rows.filter { $0.disposition == .avoid }.map { $0.providerID.rawValue })
             let output = RouteFormatting.output(exported, now: now)
@@ -163,7 +163,7 @@ final class RoutePlanTests: XCTestCase {
             XCTAssertTrue(plan.rows.isEmpty)
             XCTAssertNil(plan.recommendation)
             XCTAssertNil(AccountQuotaDecision.headline(among: accounts ?? [], providerID: .codex, now: now))
-            XCTAssertNil(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now).recommendation)
+            XCTAssertNil(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: []).recommendation)
             let utilizations = UtilizationEngine.utilizations(from: [value, peer])
             XCTAssertFalse(UtilizationEngine.aggregate(from: [value, peer])?.coveredProviders.contains(.codex) ?? true)
             XCTAssertNil(RouteTargetPolicy.agent.evaluate(utilizations, now: now).routeTo,
@@ -199,7 +199,7 @@ final class RoutePlanTests: XCTestCase {
             let input = [codex, snapshot(.claudeCode, used: 30, reset: 5 * 86_400)]
             let plan = RoutePlan.make(snapshots: input, now: now)
             let utilizations = UtilizationEngine.utilizations(from: input)
-            let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now)
+            let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: now, quotaSamples: [])
             XCTAssertEqual(plan.recommendation?.providerID, .claudeCode)
             XCTAssertTrue(plan.rows.allSatisfy { $0.expiringAt == nil })
             XCTAssertEqual(RouteTargetPolicy.agent.routeTarget(in: utilizations, now: now)?.providerID, .claudeCode)
@@ -249,11 +249,15 @@ final class RoutePlanTests: XCTestCase {
         let value = ProviderSnapshot(providerID: .codex, displayName: "unsafe\nname", authStatus: .authenticated,
                                      todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
         let plan = RoutePlan.make(snapshots: [value], now: now)
-        XCTAssertEqual(plan.rows.map(\.accountLabel), ["account 1", "work"])
+        XCTAssertEqual(plan.rows.map(\.accountLabel), ["work", "account 1"])
         XCTAssertEqual(plan.rows.first?.providerName, "Codex")
-        XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a")
+        XCTAssertEqual(
+            AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:b")
     }
 
+}
+
+extension RoutePlanTests {
     func testReportedMonthlyDurationRanksByActualPaceOnBothPaths() {
         let snapshots: [ProviderSnapshot] = [(.codex, 50.0, 10.0), (.claudeCode, 10.0, 29.0)].map { id, used, days in
             ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,

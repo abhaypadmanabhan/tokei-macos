@@ -4,6 +4,38 @@ import XCTest
 final class ExpiringHeadroomTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testMorningWindowWithEnoughPaceToUseCapacityDoesNotQualify() {
+        // One day into a week, 10% used projects to 70% used at reset.
+        let input = snapshot(.codex, windows: [
+            window(.codex, .weekly, used: 10, resetIn: 6 * 86_400)
+        ])
+        XCTAssertTrue(MorningBriefing.candidates(snapshots: [input], now: now).isEmpty)
+    }
+
+    func testUntouchedKnownWindowQualifiesOnlyAfterHalfway() {
+        for (daysLeft, qualifies) in [(7.0, false), (6, false), (3.5, false), (2, true)] {
+            let input = snapshot(.codex, windows: [
+                window(.codex, .weekly, used: 0, resetIn: daysLeft * 86_400)
+            ])
+            XCTAssertEqual(!MorningBriefing.candidates(snapshots: [input], now: now).isEmpty,
+                           qualifies, "days left: \(daysLeft)")
+        }
+    }
+
+    func testMorningSlowWindowWithOneDayLeftQualifies() {
+        let input = snapshot(.codex, windows: [
+            window(.codex, .weekly, used: 10, resetIn: 86_400)
+        ])
+        XCTAssertEqual(MorningBriefing.candidates(snapshots: [input], now: now).count, 1)
+    }
+
+    func testMorningUnknownWindowLengthKeepsUnusedRule() {
+        let input = snapshot(.cursor, windows: [
+            window(.cursor, .monthly, used: 60, resetIn: 7 * 86_400)
+        ])
+        XCTAssertEqual(MorningBriefing.candidates(snapshots: [input], now: now).count, 1)
+    }
+
     func testFlagsPlanWindowResettingSoonWithRoomLeft() {
         let found = ExpiringHeadroomFinder.find(in: [
             snapshot(.codex, windows: [window(.codex, .fiveHour, used: 38, resetIn: 41 * 60)])
@@ -70,7 +102,7 @@ final class ExpiringHeadroomTests: XCTestCase {
         let nudges = BurnNudge.candidates(snapshot: burn, delivered: [:], windowKeys: [], now: instant)
         XCTAssertEqual(nudges.compactMap { $0.windowKey?.providerID }, [.claudeCode])
 
-        let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: instant, burn: burn)
+        let exported = AgentSnapshotWriter.buildSnapshot(from: input, generatedAt: instant, burn: burn, quotaSamples: [])
         XCTAssertEqual(exported.burn?.expiring.map(\.provider), ["claude_code"])
         let cli = try ReviewCLIProbe.run(["burn"], snapshot: exported)
         XCTAssertEqual(cli.status, 0)

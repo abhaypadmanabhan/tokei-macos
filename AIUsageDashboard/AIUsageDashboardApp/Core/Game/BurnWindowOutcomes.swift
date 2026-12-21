@@ -22,30 +22,45 @@ extension BurnEngine {
         }
         var outcomes: [BurnWindowOutcome] = []
         for (key, readings) in series {
-            let ordered = readings.sorted {
-                if $0.resetAt != $1.resetAt { return ($0.resetAt ?? .distantPast) < ($1.resetAt ?? .distantPast) }
-                return $0.sampledAt < $1.sampledAt
-            }
-            var instance: [QuotaSample] = []
-            var reset: Date?
-            func finishInstance() {
-                guard let reset, reset <= now,
-                      let last = instance.filter({ $0.sampledAt < reset }).max(by: { $0.sampledAt < $1.sampledAt }) else { return }
+            for instance in QuotaResetPeriods.group(readings) {
+                guard let reset = instance.resetAt, reset <= now,
+                      let last = instance.samples.filter({ $0.sampledAt < reset })
+                        .max(by: { $0.sampledAt < $1.sampledAt }) else { continue }
                 outcomes.append(BurnWindowOutcome(providerID: key.provider, accountID: key.account,
                                                    windowType: key.type, bucketKey: key.bucket, resetAt: reset,
                                                    finalUsedPercent: min(100, max(0, last.usedPercent))))
             }
-            for sample in ordered {
-                guard let nextReset = sample.resetAt else { continue }
-                if let reset, nextReset.timeIntervalSince(reset) > PredictiveQuotaWarning.Key.resetTolerance {
-                    finishInstance()
-                    instance.removeAll(keepingCapacity: true)
-                }
-                reset = nextReset // Sorted resets: the latest estimate defines this instance.
-                instance.append(sample)
-            }
-            finishInstance()
         }
         return outcomes.sorted { $0.resetAt == $1.resetAt ? $0.id < $1.id : $0.resetAt < $1.resetAt }
+    }
+}
+
+// Callers isolate provider/account/window/bucket first. Nil resets remain one
+// unsegmented period; sorted adjacent estimates use Burn's reset tolerance.
+enum QuotaResetPeriods {
+    struct Period {
+        var resetAt: Date?
+        var samples: [QuotaSample]
+    }
+
+    static func group(_ samples: [QuotaSample]) -> [Period] {
+        let ordered = samples.sorted {
+            if $0.resetAt != $1.resetAt { return ($0.resetAt ?? .distantPast) < ($1.resetAt ?? .distantPast) }
+            return $0.sampledAt < $1.sampledAt
+        }
+        var periods: [Period] = []
+        for sample in ordered {
+            if let last = periods.last,
+               (last.resetAt == nil && sample.resetAt == nil)
+                || last.resetAt.flatMap({ reset in
+                    sample.resetAt.map { $0.timeIntervalSince(reset) <= PredictiveQuotaWarning.Key.resetTolerance }
+                }) == true {
+                periods[periods.count - 1].resetAt = sample.resetAt
+                periods[periods.count - 1].samples.append(sample)
+            } else {
+                periods.append(Period(resetAt: sample.resetAt, samples: [sample]))
+            }
+        }
+        return periods
     }
 }

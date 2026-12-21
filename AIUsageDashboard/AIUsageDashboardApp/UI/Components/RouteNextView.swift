@@ -127,11 +127,18 @@ private struct RouteCommandButton: View {
     @State private var copiedAt: Date?
 
     var body: some View {
-        Button(copiedAt == nil ? "Copy command" : "Copied") {
+        Button {
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             if pasteboard.setString(command, forType: .string) {
                 copiedAt = Date()
+            }
+        }
+        label: {
+            // Keep the reason beside the button at the same width during feedback.
+            ZStack {
+                Text("Copy command").opacity(copiedAt == nil ? 1 : 0)
+                Text("Copied").opacity(copiedAt == nil ? 0 : 1)
             }
         }
         .buttonStyle(.bordered)
@@ -169,13 +176,16 @@ extension DashboardViewModel {
     var routeSuggestion: RouteSuggestion {
         let now = Date()
         let visible = ProviderVisibility.visible(snapshots)
-        return RouteSuggestion.make(RoutePlan.make(snapshots: visible, now: now), snapshots: visible, now: now)
+        let plan = RoutePlan.make(snapshots: visible, now: now, excludedProviders: routingExcludedProviders)
+        return RouteSuggestion.make(plan, snapshots: visible, now: now)
     }
 
     /// The tile and drill-in chips' plan (`RouteSuggestion.chipTarget`), over the same live
     /// readings the shipped chip used, minus hidden agents.
     var routeChipTarget: ProviderID? {
-        let readings = gaugeUtilizations.filter { !ProviderVisibility.isHidden($0.providerID) }
+        let readings = gaugeUtilizations.filter {
+            !ProviderVisibility.isHidden($0.providerID) && !routingExcludedProviders.contains($0.providerID)
+        }
         return RouteSuggestion.chipTarget(routeSuggestion, utilizations: readings, now: Date())
     }
 }

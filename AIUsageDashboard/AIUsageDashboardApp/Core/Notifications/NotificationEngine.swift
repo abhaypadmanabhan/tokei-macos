@@ -26,12 +26,15 @@ public struct NotificationRequest: Sendable {
     public let identifier: String
     public let title: String
     public let body: String
+    public let command: String?
+    public var categoryIdentifier: String { command == nil ? "" : MorningCommand.category }
     public let sound: Bool
 
-    public init(identifier: String, title: String, body: String, sound: Bool) {
+    public init(identifier: String, title: String, body: String, sound: Bool, command: String? = nil) {
         self.identifier = identifier
         self.title = title
         self.body = body
+        self.command = command
         self.sound = sound
     }
 }
@@ -128,8 +131,15 @@ public actor NotificationEngine {
         } catch { return }
         let now = clock.now()
         guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
+        let target = RoutePlan.make(snapshots: snapshots, now: now,
+                                    excludedProviders: RoutingPreferences.excludedProviders(in: userDefaults))
+            .recommendation?.providerID
+        let command = target.flatMap { provider in
+            snapshots.first { $0.providerID == provider && $0.availability == .installed }
+                .flatMap { RouteCopy.copyCommand(for: $0.providerID) }
+        }
         let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
-                                          title: "Tokei", body: briefing.body, sound: false)
+                                          title: "Tokei", body: briefing.body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
             burnState.morningDay = calendar.startOfDay(for: now)
@@ -146,7 +156,10 @@ public actor NotificationEngine {
               userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
               calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults),
               burnState.morningDay != calendar.startOfDay(for: now),
-              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar),
+              let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
+                                                  planCosts: MaxxerPlanCostStore(defaults: userDefaults),
+                                                  excludedProviders: RoutingPreferences.excludedProviders(
+                                                    in: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing
@@ -273,6 +286,11 @@ public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked 
 
     public init(center: UNUserNotificationCenter = .current()) {
         self.center = center
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: MorningCommand.category,
+            actions: [UNNotificationAction(identifier: MorningCommand.action, title: "Copy command", options: [])],
+            intentIdentifiers: [], options: []
+        )])
     }
 
     public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
@@ -281,6 +299,8 @@ public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked 
 
     public func add(request: NotificationRequest) async throws {
         let content = UNMutableNotificationContent()
+        content.categoryIdentifier = request.categoryIdentifier
+        if let command = request.command { content.userInfo[MorningCommand.commandKey] = command }
         content.title = request.title
         content.body = request.body
         if request.sound {

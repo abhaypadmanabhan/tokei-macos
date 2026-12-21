@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import UserNotifications
 @testable import AIUsageDashboardCore
@@ -23,7 +24,7 @@ final class MorningBriefingTests: XCTestCase {
     }
 
     private func snapshot(_ provider: ProviderID = .codex, used: Double = 36,
-                          type: QuotaWindowType = .weekly, resetIn: TimeInterval = 3 * 86_400,
+                          type: QuotaWindowType = .weekly, resetIn: TimeInterval = 86_400,
                           age: TimeInterval? = 0, confidence: MetricConfidence = .providerReported,
                           time: Date? = nil) -> ProviderSnapshot {
         let instant = time ?? now
@@ -39,6 +40,22 @@ final class MorningBriefingTests: XCTestCase {
         NotificationEngine(notificationCenter: center, clock: MorningClock(time: time ?? now), userDefaults: defaults)
     }
 
+    func testStoredRoutingExclusionRemovesProviderFromMorningNotification() async {
+        defaults.set(["codex"], forKey: "routingExcludedProviderIDs")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertFalse(sent.first?.body.contains("Codex") == true)
+        XCTAssertTrue(sent.first?.body.contains("Claude Code") == true)
+        XCTAssertEqual(sent.first?.command, "claude")
+        defaults.set(["codex", "claude_code"], forKey: "routingExcludedProviderIDs")
+        let emptyCenter = MorningCenter()
+        await engine(emptyCenter).evaluateThresholds(for: [snapshot(), snapshot(.claudeCode, used: 50)])
+        let empty = await emptyCenter.requests
+        XCTAssertTrue(empty.isEmpty)
+    }
+
     func testMixedSnapshotChoosesLargestUnusedWindowAndNamesRoute() async {
         let center = MorningCenter()
         await engine(center).evaluateThresholds(for: [snapshot(.claudeCode, used: 50), snapshot()])
@@ -47,6 +64,57 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertTrue(sent.first?.body.hasPrefix("Codex weekly: 64% unused, resets ") == true)
         XCTAssertTrue(sent.first?.body.contains("Route today's work to Codex.") == true)
         XCTAssertEqual(sent.first?.sound, false)
+    }
+
+    func testWeeklyCostUsesProratedShareAndRoundsToWholeDollars() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(used: 38)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        let prefix = "Codex weekly: 62% unused (about $14 of $23 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
+    }
+
+    func testTwentyDollarMonthlyPlanShowsThreeOfFiveDollarsThisWeek() async {
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(20, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()])
+        let sent = await center.requests
+        let prefix = "Codex weekly: 64% unused (about $3 of $5 this week), resets "
+        XCTAssertTrue(sent.first?.body.hasPrefix(prefix) == true)
+    }
+
+    func testCostForAnotherProviderDoesNotChangeText() async {
+        let input = [snapshot()]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(100, for: "claude_code")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
+    }
+
+    func testFiveHourCostLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .fiveHour, cost: 100)
+    }
+
+    func testSubDollarWeeklyShareLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 1)
+    }
+
+    func testSubDollarUnusedValueLeavesTextUnchanged() async {
+        await assertCostLeavesTextUnchanged(type: .weekly, cost: 3)
+    }
+
+    private func assertCostLeavesTextUnchanged(type: QuotaWindowType, cost: Double) async {
+        let input = [snapshot(type: type)]
+        let expected = MorningBriefing.make(snapshots: input, now: now, calendar: calendar)?.body
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(cost, for: "codex")
+        let center = MorningCenter()
+        await engine(center).evaluateThresholds(for: input)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.body, expected)
     }
 
     func testInvalidWindowsNeverAuthorizeOrNotify() async {
@@ -64,9 +132,10 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(asked, 0)
     }
 
-    func testFortyPercentAtSevenDayBoundaryQualifies() async {
+    func testUnknownLengthFortyPercentAtSevenDayBoundaryQualifies() async {
         let center = MorningCenter()
-        await engine(center).evaluateThresholds(for: [snapshot(used: 60, resetIn: 7 * 86_400, confidence: .exact)])
+        await engine(center).evaluateThresholds(for: [snapshot(used: 60, type: .monthly,
+                                                                  resetIn: 7 * 86_400, confidence: .exact)])
         let sent = await center.requests
         XCTAssertEqual(sent.count, 1)
         XCTAssertTrue(sent.first?.body.contains("40% unused") == true)
@@ -209,6 +278,37 @@ final class MorningBriefingTests: XCTestCase {
     }
 }
 
+extension MorningBriefingTests {
+    func testMorningCommandCategoryAndExactPasteboardCopy() async {
+        let center = MorningCenter()
+        await engine(center).evaluateMorning(for: [snapshot()])
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.categoryIdentifier, MorningCommand.category)
+        XCTAssertEqual(sent.first?.command, "codex")
+        await MainActor.run {
+            let pasteboard = NSPasteboard.withUniqueName()
+            defer { pasteboard.releaseGlobally() }
+            XCTAssertTrue(MorningCommand.copy(action: MorningCommand.action, command: sent.first?.command,
+                                              pasteboard: pasteboard))
+            XCTAssertEqual(pasteboard.string(forType: .string), "codex")
+            XCTAssertFalse(MorningCommand.copy(action: UNNotificationDefaultActionIdentifier,
+                                               command: "claude", pasteboard: pasteboard))
+            XCTAssertEqual(pasteboard.string(forType: .string), "codex")
+        }
+    }
+
+    func testUninstalledPlanHasNoCommandAction() async {
+        var input = snapshot()
+        input.availability = .notInstalled
+        let center = MorningCenter()
+        await engine(center).evaluateMorning(for: [input])
+        let sent = await center.requests
+        XCTAssertNil(sent.first?.command)
+        XCTAssertTrue(sent.first?.categoryIdentifier.isEmpty ?? true)
+    }
+
+}
+
 private struct MorningClock: Clock {
     let time: Date
     func now() -> Date { time }
@@ -229,4 +329,50 @@ private actor MorningCenter: UserNotificationCenter {
         if fails { throw CocoaError(.fileWriteUnknown) }
         requests.append(request)
     }
+}
+
+extension MorningBriefingTests {
+    func testDemoWeeklyNotificationSendsExactDollarTitleAndBody() async {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let morning = utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8))!
+        for (key, value) in DemoFixture.defaults { defaults.set(value, forKey: key) }
+        let input = DemoFixture.snapshots(now: morning, calendar: utc).map { snapshot in
+            ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                             authStatus: snapshot.authStatus,
+                             quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
+                             todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
+        }
+        let center = MorningCenter()
+        await engine(center, time: morning).evaluateMorning(for: input, calendar: utc)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?.title, "Tokei")
+        XCTAssertEqual(sent.first?.body,
+                       "Codex weekly: 64% unused (about $3 of $5 this week), resets Tue 08:00. " +
+                       "Route today's work to Codex.")
+    }
+}
+
+extension MorningBriefingTests {
+    func testPopoverWasteSentenceMatchesBriefingWithoutRouteAdvice() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        utc.locale = Locale(identifier: "en_US_POSIX")
+        let instant = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 8)))
+        let briefing = try XCTUnwrap(MorningBriefing.make(
+            snapshots: [snapshot(used: 38, time: instant)], now: instant, calendar: utc))
+        XCTAssertEqual(briefing.wasteSentence, "Codex weekly: 62% unused, resets Tue 08:00.")
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " Route today's work to Codex.")
+    }
+
+    func testPopoverWasteSentenceAbsentForStaleOrNonqualifyingSnapshots() {
+        for input in [[], [snapshot(age: 1800)], [snapshot(age: nil)], [snapshot(used: 61)]] {
+            XCTAssertNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
+        }
+        let input = [snapshot()]
+        XCTAssertNotNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
+        XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
+    }
+
 }

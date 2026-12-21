@@ -55,15 +55,7 @@ enum ProviderCapabilityTier {
 enum ProviderMetadata {
     /// Bare launch commands only; copying never runs a shell or selects an account.
     static func cliCommand(for providerID: ProviderID) -> String? {
-        switch providerID {
-        case .codex: return "codex"
-        case .claudeCode: return "claude"
-        case .cursor: return "cursor-agent"
-        case .gemini: return "gemini"
-        case .grok: return "grok"
-        case .opencode: return "opencode"
-        case .copilot, .antigravity, .cline: return nil
-        }
+        RouteCopy.copyCommand(for: providerID)
     }
 
     static let liveQuotaProviders: Set<ProviderID> = [

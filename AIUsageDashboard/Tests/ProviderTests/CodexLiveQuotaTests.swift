@@ -92,7 +92,7 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(first.accounts?.first?.quotaWindows.first?.used, 30)
         XCTAssertEqual(first.accounts?.first?.quotaStatus, .eligible)
         XCTAssertEqual(first.quotaWindows.first?.source, "Codex app-server account/rateLimits/read")
-        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: [first], generatedAt: clock.read())
+        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: [first], generatedAt: clock.read(), quotaSamples: [])
         XCTAssertEqual(publicSnapshot.providers.first?.accounts?.first?.quota?.status, "eligible")
         await probe.set(nil)
         clock.advance(301)
