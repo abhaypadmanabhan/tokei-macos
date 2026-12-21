@@ -171,7 +171,6 @@ private struct FirstSyncProvider: UsageProvider {
     }
 }
 
-
 extension PopoverFreshnessTests {
     @MainActor
     func testGrokBuildRenamePreservesLegacySettingsAndHistory() async throws {

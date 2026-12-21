@@ -52,7 +52,8 @@ final class CursorCLILimitsTests: XCTestCase {
             XCTAssertTrue(snapshot.quotaWindows.isEmpty)
             let warnings = snapshot.warnings.filter { $0.level == .warning }
             XCTAssertEqual(warnings.count, environment.isEmpty ? 2 : 3)
-            XCTAssertTrue(warnings.first?.message.hasPrefix("Grok Build local state database could not be read:") == true)
+            XCTAssertTrue(warnings.first?.message
+                .hasPrefix("Grok Build local state database could not be read:") == true)
         }
     }
 
