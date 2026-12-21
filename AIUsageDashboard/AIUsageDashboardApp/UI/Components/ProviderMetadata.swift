@@ -321,7 +321,7 @@ extension ProviderMetadata {
         switch provider {
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
-        case .cursor: return "Cursor"
+        case .cursor: return "Grok Build"
         case .antigravity: return "Antigravity"
         case .cline: return "Cline"
         case .opencode: return "OpenCode"

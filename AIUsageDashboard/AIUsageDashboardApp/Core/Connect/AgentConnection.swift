@@ -8,7 +8,7 @@ public enum AgentClient: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
-        case .cursor: return "Cursor"
+        case .cursor: return "Grok Build"
         }
     }
 }
@@ -185,7 +185,7 @@ public struct AgentConnection: Sendable {
         guard let data = try? Data(contentsOf: url),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["mcpServers"] == nil || object["mcpServers"] is [String: Any] else {
-            throw AgentConnectionError.failed("Cursor's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file.")
+            throw AgentConnectionError.failed("Grok Build's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file.")
         }
         return (object, data)
     }
@@ -195,7 +195,7 @@ public struct AgentConnection: Sendable {
         let target = cursorURL.resolvingSymlinksInPath()
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: cursorURL.path)) != nil,
            !FileManager.default.fileExists(atPath: target.path) {
-            throw AgentConnectionError.failed("Cursor's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing.")
+            throw AgentConnectionError.failed("Grok Build's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing.")
         }
         let document = try cursorConfig(at: target)
         var config = document.values
@@ -203,11 +203,11 @@ public struct AgentConnection: Sendable {
         let wanted: [String: Any] = ["command": helper.path, "args": ["mcp"]]
         if install, let current = servers["tokei"] {
             if let current = current as? [String: Any], NSDictionary(dictionary: current).isEqual(to: wanted) {
-                return "Cursor: tokei is already connected; no change."
+                return "Grok Build: tokei is already connected; no change."
             }
-            throw AgentConnectionError.failed("Cursor already has a different tokei connection. Disconnect it first, then connect again.")
+            throw AgentConnectionError.failed("Grok Build already has a different tokei connection. Disconnect it first, then connect again.")
         }
-        if !install, servers["tokei"] == nil { return "Cursor: tokei is already disconnected; no change." }
+        if !install, servers["tokei"] == nil { return "Grok Build: tokei is already disconnected; no change." }
         if install { servers["tokei"] = wanted } else { servers.removeValue(forKey: "tokei") }
         config["mcpServers"] = servers
         let fm = FileManager.default
@@ -225,7 +225,7 @@ public struct AgentConnection: Sendable {
         guard Darwin.rename(pending.path, target.path) == 0 else {
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
         }
-        return "Cursor: \(install ? "connected" : "disconnected") tokei in \(cursorURL.path)."
+        return "Grok Build: \(install ? "connected" : "disconnected") tokei in \(cursorURL.path)."
     }
 
     /// Create with owner-only permissions, refusing any existing file or link. No chmod

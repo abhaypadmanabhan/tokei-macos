@@ -101,7 +101,7 @@ public enum SharedQuotaPool {
     private static func displayName(_ id: ProviderID?) -> String {
         switch id {
         case .grok: return "Grok"
-        case .cursor: return "Cursor"
+        case .cursor: return "Grok Build"
         case let other?: return other.rawValue
         case nil: return "another provider"
         }

@@ -47,7 +47,7 @@ final class PopoverFreshnessTests: XCTestCase {
         }
         let store = UsageStore(directory: root)
         if let savedAt {
-            await store.save(snapshot: ProviderSnapshot(providerID: .cursor, displayName: "Cursor",
+            await store.save(snapshot: ProviderSnapshot(providerID: .cursor, displayName: "Grok Build",
                 authStatus: .authenticated, todayUsage: .unavailable, weekUsage: .unavailable,
                 lastSyncedAt: savedAt))
         }
@@ -168,5 +168,37 @@ private struct FirstSyncProvider: UsageProvider {
         if id == .cursor { throw URLError(.notConnectedToInternet) }
         return ProviderSnapshot(providerID: id, displayName: displayName, authStatus: .authenticated,
             todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: Date())
+    }
+}
+
+
+extension PopoverFreshnessTests {
+    @MainActor
+    func testGrokBuildRenamePreservesLegacySettingsAndHistory() async throws {
+        let suite = "GrokBuildMigration-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "provider_hidden_cursor")
+        defaults.set(true, forKey: "cursorNetworkUsageEnabled")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        // Literal legacy disk schema: changing the enum raw value must break this test.
+        let history = """
+        {"snapshots":[],"dailyUsages":[{"providerID":"cursor","day":0},
+        {"providerID":"cursor","date":0,"tokenUsage":{"inputTokens":123,"confidence":"localParsed"}}]}
+        """
+        try Data(history.utf8).write(to: directory.appendingPathComponent("usage-store.json"))
+        let provider = CursorProvider(userDefaults: defaults)
+        let name = await provider.displayName
+        let id = await provider.id
+        XCTAssertEqual(name, "Grok Build")
+        XCTAssertEqual(id.rawValue, "cursor")
+        XCTAssertTrue(ProviderVisibility.isHidden(id, defaults: defaults))
+        XCTAssertTrue(provider.capabilities.contains(.providerEndpoint))
+        let store = UsageStore(directory: directory)
+        let saved = await store.dailyHistory(providerID: id)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.tokenUsage.inputTokens, 123)
     }
 }

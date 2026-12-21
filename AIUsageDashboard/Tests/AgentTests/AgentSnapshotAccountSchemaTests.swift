@@ -206,7 +206,7 @@ final class AgentSnapshotAccountSchemaTests: XCTestCase {
         )
         let cursor = ProviderSnapshot(
             providerID: .cursor,
-            displayName: "Cursor",
+            displayName: "Grok Build",
             authStatus: .authenticated,
             quotaWindows: [freshWindow(.cursor, used: 40)],
             todayUsage: .unavailable,

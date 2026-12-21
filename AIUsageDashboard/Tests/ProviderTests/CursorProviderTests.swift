@@ -119,7 +119,7 @@ final class CursorProviderTests: XCTestCase {
         XCTAssertEqual(snapshot.quotaWindows.count, 2)
         XCTAssertEqual(snapshot.quotaWindows.map(\.used), [40, 45])
         XCTAssertEqual(snapshot.quotaWindows.map(\.remaining), [60, 55])
-        XCTAssertEqual(snapshot.quotaWindows.map(\.label), ["Cursor models", "Other models"])
+        XCTAssertEqual(snapshot.quotaWindows.map(\.label), ["Grok Build models", "Other models"])
         XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), ["cursor_auto", "cursor_api"])
         XCTAssertEqual(snapshot.quotaWindows.map(\.type), [.monthly, .monthly])
         XCTAssertEqual(snapshot.quotaWindows.map(\.limit), [100, 100])
@@ -158,7 +158,7 @@ final class CursorProviderTests: XCTestCase {
         XCTAssertNil(snapshot.dailyTotals)
         XCTAssertEqual(snapshot.warnings.last?.level, .warning)
         XCTAssertEqual(snapshot.warnings.last?.message,
-                       "Could not read Cursor online usage. Falling back to offline data.")
+                       "Could not read Grok Build online usage. Falling back to offline data.")
         XCTAssertEqual(snapshot.warnings.filter { $0.level == .warning }.count, 1)
     }
 

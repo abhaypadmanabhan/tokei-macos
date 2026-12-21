@@ -875,7 +875,7 @@ private func popoverVM() -> DashboardViewModel {
             weekUsage: .unavailable
         ),
         ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: TokenUsage(inputTokens: 1_100_000, confidence: .localParsed),
             weekUsage: .unavailable,
             warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]

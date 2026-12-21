@@ -134,7 +134,7 @@ final class UsageStoreWriteTests: XCTestCase {
     func testRepeatedObservationDoesNotRewriteButChangedQuotaKeepsFreshObservation() async throws {
         func snapshot(used: Double, observed: TimeInterval) -> ProviderSnapshot {
             ProviderSnapshot(
-                providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                 quotaWindows: [QuotaWindow(providerID: .cursor, type: .monthly, used: used, limit: 100,
                                            confidence: .providerReported, source: "fixture",
                                            observedAt: Date(timeIntervalSince1970: observed))],
