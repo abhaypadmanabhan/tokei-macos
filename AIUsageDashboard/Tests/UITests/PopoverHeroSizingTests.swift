@@ -34,6 +34,7 @@ extension PopoverHeaderTests {
             XCTAssertEqual(size[0], initial[0], accuracy: 1, output)
             XCTAssertEqual(size[1], initial[1], accuracy: 1, output)
         }
+        XCTAssertTrue(menu.contains(".mono(size: 30, weight: .semibold)"))
         print(output)
     }
 
