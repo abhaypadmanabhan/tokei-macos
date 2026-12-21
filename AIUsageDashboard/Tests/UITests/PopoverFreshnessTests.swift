@@ -10,6 +10,11 @@ final class PopoverFreshnessTests: XCTestCase {
         XCTAssertEqual(model.snapshots.count, 2)
         XCTAssertEqual(model.snapshot(for: .cursor)?.authStatus, .error)
         XCTAssertNil(model.snapshot(for: .cursor)?.lastSyncedAt)
+        XCTAssertEqual(model.snapshot(for: .cursor)?.displayName, "Cursor")
+        XCTAssertEqual(CursorProvider().displayName, "Cursor")
+        let board = BurnBoard(viewModel: model)
+        XCTAssertNil(board.snapshot.today.progress)
+        XCTAssertNil(board.snapshot.today.valueUSD)
         XCTAssertTrue(model.showingSavedSnapshots)
         XCTAssertNil(model.savedSnapshotsDate)
         XCTAssertEqual(freshness.line, "Not updated yet")
@@ -160,7 +165,7 @@ final class PopoverFreshnessTests: XCTestCase {
 
 private struct FirstSyncProvider: UsageProvider {
     let id: ProviderID
-    var displayName: String { id.rawValue }
+    var displayName: String { id == .cursor ? "Cursor" : "Codex" }
     var capabilities: ProviderCapabilities { [.localLog, .tokenUsage] }
     func detectAvailability() async -> ProviderAvailability { .installed }
     func authenticate() async throws -> AuthStatus { .authenticated }
