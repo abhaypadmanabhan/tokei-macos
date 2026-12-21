@@ -133,3 +133,7 @@ and `UI/Overview/OverviewView.swift`.
 The popover shows last week’s unused paid-plan dollars from observed seven-day capacity, prorating monthly prices by 7/30. Missing prices or readings qualify the total as “of priced plans”; totals below $1 are hidden.
 
 | Waste-first routing (TOK-375) | Popover / Overview › Send work here next; `tokei route`; MCP `get_route` | Fresh morning-briefing waste candidates precede ordinary headroom; binding exhausted windows and exclusions still apply. No waste preserves existing ranking and copy. | `Core/Utilization/RoutePlan.swift`, `UI/Components/RouteCopy.swift` | `RoutePlanTests`: waste vs roomier, no waste, exhausted short window, stale and excluded; demo popover waste line agrees with route; route JSON. |
+## Debug app identity
+
+Build the app in Debug to use a separate `.dev` bundle identifier. Release keeps its installed identifier.
+Check the app targets in `AIUsageDashboard/project.yml` with `python3 scripts/test_debug_identity.py`.
