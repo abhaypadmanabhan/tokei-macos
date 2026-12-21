@@ -115,7 +115,7 @@ private func mockSnapshot(_ id: ProviderID, name: String, today: TokenUsage = .u
         .environmentObject(mockViewModel([
             mockSnapshot(.claudeCode, name: "Claude Code",
                          today: TokenUsage(inputTokens: 82_000_000, confidence: .exact)),
-            mockSnapshot(.cursor, name: "Grok Build"),
+            mockSnapshot(.cursor, name: "Grok Build")
         ]))
         .frame(width: 410, height: 620)
         .background(PadzyTheme.ground)

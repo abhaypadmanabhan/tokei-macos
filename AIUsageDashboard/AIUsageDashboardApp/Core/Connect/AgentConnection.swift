@@ -185,7 +185,9 @@ public struct AgentConnection: Sendable {
         guard let data = try? Data(contentsOf: url),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               object["mcpServers"] == nil || object["mcpServers"] is [String: Any] else {
-            throw AgentConnectionError.failed("Grok Build's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file.")
+            throw AgentConnectionError.failed(
+                "Grok Build's mcp.json is not a valid MCP object. Fix its JSON, then retry; Tokei kept the file."
+            )
         }
         return (object, data)
     }
@@ -195,7 +197,9 @@ public struct AgentConnection: Sendable {
         let target = cursorURL.resolvingSymlinksInPath()
         if (try? FileManager.default.destinationOfSymbolicLink(atPath: cursorURL.path)) != nil,
            !FileManager.default.fileExists(atPath: target.path) {
-            throw AgentConnectionError.failed("Grok Build's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing.")
+            throw AgentConnectionError.failed(
+                "Grok Build's mcp.json points to a missing file. Restore it, then retry; Tokei changed nothing."
+            )
         }
         let document = try cursorConfig(at: target)
         var config = document.values
@@ -205,7 +209,9 @@ public struct AgentConnection: Sendable {
             if let current = current as? [String: Any], NSDictionary(dictionary: current).isEqual(to: wanted) {
                 return "Grok Build: tokei is already connected; no change."
             }
-            throw AgentConnectionError.failed("Grok Build already has a different tokei connection. Disconnect it first, then connect again.")
+            throw AgentConnectionError.failed(
+                "Grok Build already has a different tokei connection. Disconnect it first, then connect again."
+            )
         }
         if !install, servers["tokei"] == nil { return "Grok Build: tokei is already disconnected; no change." }
         if install { servers["tokei"] = wanted } else { servers.removeValue(forKey: "tokei") }

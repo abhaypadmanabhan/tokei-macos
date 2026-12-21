@@ -263,7 +263,8 @@ struct ConnectionRow: View {
     static func liveDisclosure(for providerID: ProviderID) -> String {
         switch providerID {
         case .cursor:
-            return "Makes an authenticated request to Grok Build's servers using your local session token to fetch real token and quota usage."
+            return "Makes an authenticated request to Grok Build's servers using your local session token "
+                + "to fetch real token and quota usage."
         case .antigravity:
             return "Reads live quota from the running Antigravity app on your Mac. No token is stored or sent anywhere."
         case .gemini:
@@ -321,7 +322,7 @@ private func mockSnapshot(
                      today: TokenUsage(inputTokens: 82_000_000, confidence: .exact)),
         mockSnapshot(.codex, name: "Codex",
                      today: TokenUsage(inputTokens: 8_000_000, confidence: .localParsed)),
-        mockSnapshot(.cursor, name: "Grok Build"),
+        mockSnapshot(.cursor, name: "Grok Build")
     ]))
     .background(PadzyTheme.ground)
 }
