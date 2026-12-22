@@ -19,7 +19,7 @@ extension CursorProviderTests {
         let summary = server.map {
             Data(CursorFixtures.usageSummary.replacingOccurrences(of: "\"pro\"", with: "\"\($0)\"").utf8)
         }
-        let billing = FailurePoolBilling(allowed: server == nil || server == "super" || encrypted || missing)
+        let billing = FailurePoolBilling(allowed: server == nil || server == "  " || server == "super" || encrypted || missing)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CursorLimitsFixtureProtocol.self]
         let session = URLSession(configuration: config)
@@ -55,7 +55,18 @@ extension CursorProviderTests {
             if status == .cooldown {
                 XCTAssertEqual(after.accounts?.first?.quotaRetryAt, referenceNow.addingTimeInterval(60))
             }
+            let line = ProviderStatusLine.line(for: after, now: referenceNow)?.text
+            switch status {
+            case .expiredCredentials: XCTAssertEqual(line, "Sign in again")
+            case .requestFailed: XCTAssertEqual(line, "Couldn't reach Grok Build")
+            case .cooldown: XCTAssertTrue(line?.hasPrefix("Paused until ") == true)
+            default: XCTFail("Unexpected status")
+            }
             if grok {
+                XCTAssertNil(ConfidenceSource.quotaCaption(
+                    .providerReported, provider: "Grok Build", observedAt: referenceNow,
+                    now: referenceNow, refreshWindow: 300
+                ))
                 XCTAssertEqual(after.quotaWindows.first?.used, 37)
                 XCTAssertEqual(after.quotaWindows.first?.confidence, .providerReported)
                 XCTAssertEqual(after.quotaWindows.first?.observedAt, referenceNow)
@@ -116,6 +127,13 @@ extension CursorProviderTests {
             XCTAssertEqual(snapshot.warnings.contains { $0.message.contains("turn on Grok usage to see it") }, !grok)
             XCTAssertTrue(snapshot.warnings.contains { $0.message.hasPrefix(CursorProvider.encryptedSignInWarning) })
             XCTAssertTrue(snapshot.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice })
+        }
+    }
+
+    func testMissingOrBlankServerMembershipUsesSavedPlan() async throws {
+        for server: String? in [nil, "  "] {
+            let snapshot = try await failurePoolSnapshot(server: server)
+            XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), ["supergrok_pool"])
         }
     }
 

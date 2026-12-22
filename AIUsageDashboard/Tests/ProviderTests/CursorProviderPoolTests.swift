@@ -42,7 +42,8 @@ extension CursorProviderTests {
         return try await CursorProvider(
             stateDatabaseURL: stateDB,
             usageClient: MockCursorUsageClient(csv: .success(CursorFixtures.usageEventsCSV),
-                                               summary: .success(Data(CursorFixtures.usageSummary.utf8))),
+                                               summary: .success(Data(CursorFixtures.usageSummary
+                                                .replacingOccurrences(of: "\"pro\"", with: "\"\(membership)\"").utf8))),
             limitsClient: .init(environment: { [:] }), grokBillingClient: QuotaBillingStub(flag: flag),
             calendar: calendar, now: { now }, userDefaults: userDefaults
         ).fetchSnapshot()

@@ -66,9 +66,11 @@ public actor CursorProvider: UsageProvider {
 
     private func legacySnapshot(
         state: CursorStateDBParser.OfflineState,
-        networkUsageEnabled: Bool, billingWarnings: [ProviderWarning], unifiedWindows: [QuotaWindow]?
+        networkUsageEnabled: Bool
     ) async -> ProviderSnapshot {
-        var warnings = state.warnings + billingWarnings
+        var warnings = state.warnings
+        var serverMembership: String?
+        var encryptedSession = false
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
         // The export may not span all history, so lifetime usage always remains unavailable.
@@ -81,16 +83,18 @@ public actor CursorProvider: UsageProvider {
             case .success(let online):
                 quotaState = QuotaFetchState(status: .eligible)
                 onlineUsage = online
+                serverMembership = online.summary?.membershipType
                 quotaWindows = online.quotaWindows(planLabel: state.planLabel, membershipType: state.membershipType)
             case .encryptedSession:
-                warnings += encryptedSessionWarnings(membershipType: state.membershipType)
+                encryptedSession = true
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(
                     message: "Open Grok Build and sign in to see usage.",
                     level: .warning
                 ))
-            case .failure(let failure):
+            case .failure(let failure, let membership):
+                serverMembership = membership
                 quotaState = failure
                 warnings.append(ProviderWarning(
                     message: "Could not read Grok Build online usage. Falling back to offline data.",
@@ -99,12 +103,32 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
+        // A successful summary owns plan selection even when the token CSV failed.
+        let reported = serverMembership?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let membership = (reported?.isEmpty == false ? reported : state.membershipType)?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let canUseUnified = membership == nil || membership == ""
+            || CursorUsageSummary.isSuperGrokPlan(membership)
+        var unifiedWindows: [QuotaWindow]?
+        let unifiedEnabled = networkUsageEnabled && canUseUnified
+            && userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey)
+        if unifiedEnabled { unifiedWindows = await unifiedBillingWindows(warnings: &warnings) }
+        if encryptedSession {
+            warnings += encryptedSessionWarnings(
+                membershipType: membership, poolVisible: unifiedWindows?.isEmpty == false
+            )
+        }
+        let failedState = quotaState
         await mergeCLILimits(
             networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
         if let unifiedWindows {
             quotaWindows = unifiedWindows
             quotaState = QuotaFetchState(status: .eligible)
+        }
+        // Preserve the legacy CLI merge; the unified path must still trigger history carry-forward.
+        if unifiedEnabled, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
+            quotaState = failedState
         }
         let today = onlineUsage?.today ?? .unavailable
 
@@ -126,12 +150,12 @@ public actor CursorProvider: UsageProvider {
         )
     }
 
-    private func encryptedSessionWarnings(membershipType: String?) -> [ProviderWarning] {
+    private func encryptedSessionWarnings(membershipType: String?, poolVisible: Bool) -> [ProviderWarning] {
         var warnings: [ProviderWarning] = []
         if CursorUsageSummary.isSuperGrokPlan(membershipType) {
             warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
         }
-        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType)
+        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType) && !poolVisible
             ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
             : ""
         warnings.append(ProviderWarning(
@@ -177,7 +201,7 @@ public actor CursorProvider: UsageProvider {
         case success(OnlineUsage)
         case encryptedSession
         case missingSession
-        case failure(QuotaFetchState)
+        case failure(QuotaFetchState, String?)
     }
 
     private struct OnlineUsage {
@@ -208,13 +232,11 @@ public actor CursorProvider: UsageProvider {
             return .missingSession
         }
 
+        // Await the summary independently so CSV failure cannot discard server membership.
+        async let csvResult = usageClient.fetchUsageEventsCSV(cookie: cookie)
+        let summaryResponse = await fetchSummarySafely(cookie: cookie, usageClient: usageClient)
         do {
-            // Tokens (fatal on failure) and the quota summary (best-effort) run together.
-            async let csvResult = usageClient.fetchUsageEventsCSV(cookie: cookie)
-            async let summaryData = fetchSummarySafely(cookie: cookie, usageClient: usageClient)
-
             let csv = try await csvResult
-            let summaryResponse = await summaryData
             let responseTime = now()
             let events = parseUsageEvents(csv)
             let summary = summaryResponse.flatMap { CursorUsageSummary.decode($0.payload) }
@@ -257,7 +279,8 @@ public actor CursorProvider: UsageProvider {
                 summaryObservedAt: summary == nil ? nil : summaryResponse?.observedAt
             ))
         } catch {
-            return .failure(QuotaFetchState(error: error, now: now()))
+            return .failure(QuotaFetchState(error: error, now: now()),
+                            summaryResponse.flatMap { CursorUsageSummary.decode($0.payload)?.membershipType })
         }
     }
 
@@ -285,21 +308,7 @@ extension CursorProvider {
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
         let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
-        var billingWarnings: [ProviderWarning] = []
-        var unifiedWindows: [QuotaWindow]?
-        // A known Cursor-billed membership owns its quota even beside a unified Grok login.
-        // Migrated accounts are assumed to store "super" or no membership (Tier 2 verification).
-        let membership = state.membershipType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let canUseUnified = membership == nil || membership == ""
-            || CursorUsageSummary.isSuperGrokPlan(membership)
-        if networkUsageEnabled, canUseUnified,
-           userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
-            unifiedWindows = await unifiedBillingWindows(warnings: &billingWarnings)
-        }
-        return await legacySnapshot(
-            state: state, networkUsageEnabled: networkUsageEnabled,
-            billingWarnings: billingWarnings, unifiedWindows: unifiedWindows
-        )
+        return await legacySnapshot(state: state, networkUsageEnabled: networkUsageEnabled)
     }
 
     /// Both opt-ins are checked by the caller before the existing billing client reads a login.
