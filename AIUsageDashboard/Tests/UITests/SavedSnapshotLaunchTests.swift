@@ -133,6 +133,29 @@ final class SavedSnapshotLaunchTests: XCTestCase {
         XCTAssertFalse(body.contains("tokens today\")"), "token rows build their own VoiceOver text")
     }
 
+    /// One overnight failure must not hide another provider's live today total. Carry-forward
+    /// already drops yesterday's count on the failed row; the menu bar can still name today.
+    func testAFailedSiblingDoesNotHideAnotherProvidersLiveTodayTotal() async {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let yesterday = Self.now.addingTimeInterval(-86_400)
+        let model = DashboardViewModel(store: UsageStore(directory: directory), calendar: calendar, now: { Self.now })
+        model.snapshots = [
+            ProviderSnapshot(
+                providerID: .claudeCode, displayName: "Claude Code", authStatus: .authenticated,
+                todayUsage: TokenUsage(inputTokens: 12_000, confidence: .exact),
+                weekUsage: TokenUsage(inputTokens: 12_000, confidence: .exact),
+                lastSyncedAt: Self.now
+            ),
+            ProviderSnapshot(
+                providerID: .cursor, displayName: "Grok Build", authStatus: .error,
+                todayUsage: .unavailable, weekUsage: .unavailable, lastSyncedAt: yesterday
+            )
+        ]
+        XCTAssertFalse(model.todayIsUnknown, "Claude's live today count must stay visible")
+        XCTAssertEqual(model.menuBarTodayTotal, 12_000)
+    }
+
     func testTodayIsKnownWhenSavedEarlierToday() async {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

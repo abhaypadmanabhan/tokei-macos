@@ -47,6 +47,38 @@ final class OfflineCarryForwardTests: XCTestCase {
         XCTAssertTrue(SavedAgeCopy.isStale(dataAt: dataAt, now: Self.now, refreshWindow: 300))
     }
 
+    func testCarryForwardKeepsTheLatestAccountQuotaDetail() throws {
+        let earlier = Self.now.addingTimeInterval(-1800)
+        var previous = good(syncedAt: earlier)
+        previous = ProviderSnapshot(
+            providerID: previous.providerID, displayName: previous.displayName, authStatus: previous.authStatus,
+            quotaWindows: previous.quotaWindows, todayUsage: previous.todayUsage, weekUsage: previous.weekUsage,
+            lastSyncedAt: previous.lastSyncedAt,
+            accounts: [ProviderAccountUsage(
+                id: "c", label: "Grok Build", quotaWindows: previous.quotaWindows,
+                todayUsage: .unavailable, quotaStatus: .eligible,
+                quotaStatusDetail: "Old reading"
+            )]
+        )
+        let failed = ProviderSnapshot(
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
+            quotaWindows: previous.quotaWindows, todayUsage: previous.todayUsage, weekUsage: .unavailable,
+            lastSyncedAt: Self.now,
+            accounts: [ProviderAccountUsage(
+                id: "c", label: "Grok Build", quotaWindows: [],
+                todayUsage: previous.todayUsage, quotaStatus: .requestFailed,
+                quotaStatusDetail: "Codex app-server did not return rate limits."
+            )]
+        )
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let merged = SyncErrorCarryForward.merge(refreshed: [failed], previous: [previous],
+                                                 now: Self.now, calendar: utc)
+        XCTAssertEqual(merged.first?.quotaWindows.count, 1, "the failed row must keep the last reading")
+        XCTAssertEqual(merged.first?.accounts?.first?.quotaStatusDetail,
+                       "Codex app-server did not return rate limits.")
+    }
+
     func testASyncThatThrewWithNothingSavedStaysAnError() {
         let merged = SyncErrorCarryForward.merge(refreshed: [thrown()], previous: [], now: Self.now)
         XCTAssertEqual(merged.first?.todayUsage.totalTokens, nil)
