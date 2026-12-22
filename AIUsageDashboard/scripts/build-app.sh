@@ -14,6 +14,19 @@ if [ "${TOKEI_RELEASE:-0}" = "1" ]; then
   [ -n "$SIGN_ID" ] || { echo "TOKEI_RELEASE=1 but no 'Developer ID Application' identity in keychain" >&2; exit 1; }
   SIGN_FLAGS="--options runtime --timestamp"
   HARDENED=YES
+  # Exercise the chosen identity before spending time building. A plain file
+  # avoids compiling a probe; use the same runtime/timestamp flags as the app.
+  SIGN_PROBE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tokei-signing.XXXXXX")"
+  trap 'rm -r "$SIGN_PROBE_DIR"' EXIT
+  printf 'Tokei release signing probe\n' > "$SIGN_PROBE_DIR/probe"
+  if codesign --force $SIGN_FLAGS --sign "$SIGN_ID" "$SIGN_PROBE_DIR/probe"; then
+    rm -r "$SIGN_PROBE_DIR"
+    trap - EXIT
+  else
+    status=$?
+    echo "Release signing preflight failed (exit $status); build not started." >&2
+    exit "$status"
+  fi
 else
   SIGN_ID="-"
   SIGN_FLAGS=""
@@ -64,8 +77,19 @@ if [ "$SIGN_ID" = "-" ]; then
     TOKEI_KEYCHAIN_FLAGS=TOKEI_AD_HOC_KEYCHAIN
   )
 fi
-xcodebuild -project "$ROOT/AIUsageDashboard.xcodeproj" -scheme AIUsageDashboardApp -configuration "$CONFIG" \
-  -derivedDataPath "$DERIVED" "${signing_settings[@]}" build | tail -5
+mkdir -p "$DERIVED"
+BUILD_LOG="$DERIVED/xcodebuild.log"
+echo "Build log: $BUILD_LOG"
+if xcodebuild -project "$ROOT/AIUsageDashboard.xcodeproj" -scheme AIUsageDashboardApp -configuration "$CONFIG" \
+  -derivedDataPath "$DERIVED" "${signing_settings[@]}" build > "$BUILD_LOG" 2>&1; then
+  tail -5 "$BUILD_LOG"
+else
+  status=$?
+  echo "xcodebuild failed (exit $status). Full log: $BUILD_LOG" >&2
+  # Print all diagnostics, including errors emitted well before the final lines.
+  cat "$BUILD_LOG" >&2
+  exit "$status"
+fi
 
 # 3. Stage output
 APP_SRC="$DERIVED/Build/Products/$CONFIG/Tokei.app"
