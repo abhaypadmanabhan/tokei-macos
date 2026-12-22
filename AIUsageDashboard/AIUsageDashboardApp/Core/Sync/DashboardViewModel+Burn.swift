@@ -8,7 +8,9 @@ extension DashboardViewModel {
     func recomputeBurn(
         saved: Bool,
         unusedDollarsSentence: @escaping @Sendable ([ProviderSnapshot], [QuotaSample], [ProviderID: Double], Date) -> String?
-            = { PaidCapacityUsed.unusedDollarsSentence(snapshots: $0, samples: $1, monthlyUSD: $2, now: $3) }
+            = {
+                PaidCapacityUsed.unusedDollarsSentence(snapshots: $0, samples: $1, monthlyUSD: $2, now: $3)
+            }
     ) async {
         burnGeneration += 1
         let generation = burnGeneration
