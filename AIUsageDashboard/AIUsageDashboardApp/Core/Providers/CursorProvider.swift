@@ -70,6 +70,10 @@ public actor CursorProvider: UsageProvider {
         if networkUsageEnabled, userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
             if let unified = await unifiedBillingSnapshot(warnings: &billingWarnings) { return unified }
         }
+        return await legacySnapshot(networkUsageEnabled: networkUsageEnabled, billingWarnings: billingWarnings)
+    }
+
+    private func legacySnapshot(networkUsageEnabled: Bool, billingWarnings: [ProviderWarning]) async -> ProviderSnapshot {
         let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var warnings = state.warnings + billingWarnings
 
@@ -123,41 +127,6 @@ public actor CursorProvider: UsageProvider {
             accounts: [quotaState.account(provider: id, windows: quotaWindows, today: today)],
             dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
-    }
-
-    /// Both opt-ins are checked by the caller before the existing billing client reads a login.
-    private func unifiedBillingSnapshot(warnings: inout [ProviderWarning]) async -> ProviderSnapshot? {
-        do {
-            let payload = try await grokBillingClient.fetchBilling()
-            guard let summary = GrokBillingSummary.decode(payload) else {
-                throw GrokBillingError.unexpectedResponse
-            }
-            guard summary.isUnifiedPool == true else {
-                warnings.append(ProviderWarning(message: "Usage source: legacy Cursor billing.", level: .info))
-                return nil
-            }
-            let windows = summary.quotaWindows(observedAt: now()).map { window in
-                QuotaWindow(
-                    providerID: id, type: window.type, used: window.used, limit: window.limit,
-                    remaining: window.remaining, resetAt: window.resetAt, confidence: window.confidence,
-                    source: window.source, label: window.label, bucketKey: window.bucketKey,
-                    observedAt: window.observedAt, windowDuration: window.windowDuration
-                )
-            }
-            guard !windows.isEmpty else { throw GrokBillingError.unexpectedResponse }
-            return ProviderSnapshot(
-                providerID: id, displayName: displayName, authStatus: .authenticated, quotaWindows: windows,
-                todayUsage: .unavailable, weekUsage: .unavailable,
-                warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
-                lastSyncedAt: now(),
-                accounts: [QuotaFetchState(status: .eligible).account(provider: id, windows: windows, today: .unavailable)]
-            )
-        } catch {
-            warnings.append(ProviderWarning(
-                message: "Grok billing unavailable. Usage source: legacy Cursor fallback.", level: .warning
-            ))
-            return nil
-        }
     }
 
     private func encryptedSessionWarnings(membershipType: String?) -> [ProviderWarning] {
@@ -313,4 +282,44 @@ public actor CursorProvider: UsageProvider {
         guard let payload = try? await usageClient.fetchUsageSummary(cookie: cookie) else { return nil }
         return (payload, now())
     }
+}
+
+extension CursorProvider {
+    /// Both opt-ins are checked by the caller before the existing billing client reads a login.
+    private func unifiedBillingSnapshot(warnings: inout [ProviderWarning]) async -> ProviderSnapshot? {
+        do {
+            let payload = try await grokBillingClient.fetchBilling()
+            guard let summary = GrokBillingSummary.decode(payload) else {
+                throw GrokBillingError.unexpectedResponse
+            }
+            guard summary.isUnifiedPool == true else {
+                warnings.append(ProviderWarning(message: "Usage source: legacy Cursor billing.", level: .info))
+                return nil
+            }
+            let windows = summary.quotaWindows(observedAt: now()).map { window in
+                QuotaWindow(
+                    providerID: id, type: window.type, used: window.used, limit: window.limit,
+                    remaining: window.remaining, resetAt: window.resetAt, confidence: window.confidence,
+                    source: window.source, label: window.label, bucketKey: window.bucketKey,
+                    observedAt: window.observedAt, windowDuration: window.windowDuration
+                )
+            }
+            guard !windows.isEmpty else { throw GrokBillingError.unexpectedResponse }
+            return ProviderSnapshot(
+                providerID: id, displayName: displayName, authStatus: .authenticated, quotaWindows: windows,
+                todayUsage: .unavailable, weekUsage: .unavailable,
+                warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
+                lastSyncedAt: now(),
+                accounts: [QuotaFetchState(status: .eligible).account(
+                    provider: id, windows: windows, today: .unavailable
+                )]
+            )
+        } catch {
+            warnings.append(ProviderWarning(
+                message: "Grok billing unavailable. Usage source: legacy Cursor fallback.", level: .warning
+            ))
+            return nil
+        }
+    }
+
 }

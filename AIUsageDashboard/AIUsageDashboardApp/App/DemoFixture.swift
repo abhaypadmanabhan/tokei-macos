@@ -1,9 +1,7 @@
 #if DEBUG
 import Foundation
 import AIUsageDashboardCore
-
 private let demoProofStartedAt = Date()
-
 private func demoReadingTime() -> Date {
     let now = Date()
     let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
@@ -13,7 +11,6 @@ private func demoReadingTime() -> Date {
     }
     return now
 }
-
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
@@ -45,14 +42,12 @@ enum DemoFixture {
         }
         return values
     }
-
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
         for (key, value) in defaults where arguments[key] == nil { arguments[key] = value }
         store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
-
     /// Where each agent's tightest window stood one period ago, for the popover's pace notch.
     /// Keyed like `MenuBarView.paceBaselines` (`<provider>_<window>`).
     static let paceBaselines: [String: Double] = [
@@ -60,9 +55,7 @@ enum DemoFixture {
         "codex_weekly": 28,
         "cursor_monthly": 64
     ]
-
     // MARK: Sync
-
     /// A view model whose every source is the demo: its sync engine's providers return
     /// `snapshots(now:)`, and its store, quota series, burn state and agent snapshot live in a
     /// folder under the temporary directory. Any refresh (launch, Sync now, a retry) therefore
@@ -99,7 +92,6 @@ enum DemoFixture {
             notifyBurn: { _, _ in }
         )
     }
-
     /// One demo agent. The initial stale interval proves silent recovery; `firstSyncFailed`
     /// throws only for Cursor so the real sync path combines fresh and missing readings.
     private struct DemoProvider: UsageProvider {
@@ -123,9 +115,7 @@ enum DemoFixture {
             return snapshot
         }
     }
-
     // MARK: Snapshots
-
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
@@ -182,7 +172,6 @@ enum DemoFixture {
         )
         return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
-
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
     private static func statusVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         let variant = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
@@ -209,7 +198,6 @@ enum DemoFixture {
             )
         }
     }
-
     /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put
     /// "Send work here next" in each of its other states, for proof captures.
     private static func routeVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
@@ -347,7 +335,9 @@ extension DemoFixture {
                     return ProviderSnapshot(
                         providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                         quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
-                        warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
+                        warnings: [ProviderWarning(
+                            message: "Usage source: Grok billing (unified plan).", level: .info
+                        )],
                         lastSyncedAt: now
                     )
                 }
