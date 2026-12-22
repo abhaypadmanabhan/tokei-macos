@@ -302,7 +302,6 @@ extension CursorProvider {
         )
     }
 
-
     /// Both opt-ins are checked by the caller before the existing billing client reads a login.
     private func unifiedBillingWindows(warnings: inout [ProviderWarning]) async -> [QuotaWindow]? {
         do {
