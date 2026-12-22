@@ -103,12 +103,8 @@ public actor CursorProvider: UsageProvider {
             }
         }
 
-        // A successful summary owns plan selection even when the token CSV failed.
-        let reported = serverMembership?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let membership = (reported?.isEmpty == false ? reported : state.membershipType)?
-            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         await enrichQuota(
-            plan: (membership, encryptedSession), networkUsageEnabled: networkUsageEnabled,
+            plan: (serverMembership, state.membershipType, encryptedSession), networkUsageEnabled: networkUsageEnabled,
             windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
@@ -272,18 +268,22 @@ public actor CursorProvider: UsageProvider {
 
 extension CursorProvider {
     private func enrichQuota(
-        plan: (membership: String?, encrypted: Bool), networkUsageEnabled: Bool,
+        plan: (server: String?, saved: String?, encrypted: Bool), networkUsageEnabled: Bool,
         windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
     ) async {
-        let canUseUnified = plan.membership == nil || plan.membership == ""
-            || CursorUsageSummary.isSuperGrokPlan(plan.membership)
+        // A successful summary owns plan selection even when the token CSV failed.
+        let reported = plan.server?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let membership = (reported?.isEmpty == false ? reported : plan.saved)?
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let canUseUnified = membership == nil || membership == ""
+            || CursorUsageSummary.isSuperGrokPlan(membership)
         var unifiedWindows: [QuotaWindow]?
         let unifiedEnabled = networkUsageEnabled && canUseUnified
             && userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey)
         if unifiedEnabled { unifiedWindows = await unifiedBillingWindows(warnings: &warnings) }
         if plan.encrypted {
             warnings += encryptedSessionWarnings(
-                membershipType: plan.membership, poolVisible: unifiedWindows?.isEmpty == false
+                membershipType: membership, poolVisible: unifiedWindows?.isEmpty == false
             )
         }
         let failedState = state
