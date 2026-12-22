@@ -127,6 +127,7 @@ struct ProviderDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: PadzySpace.xxl) {
                 header
+                grokSharingNotice
                 warningDisclosure
                 metaGrid
                 if let insight = insightSentence { insightBox(insight) }
@@ -315,6 +316,20 @@ struct ProviderDetailView: View {
             }
             .padding(.vertical, 26)
             HairlineDivider()
+        }
+    }
+
+    /// A single neutral line, even if the provider carries duplicate family notices.
+    /// Other info metadata remains hidden here.
+    @ViewBuilder
+    private var grokSharingNotice: some View {
+        if snapshot.warnings.contains(where: {
+            $0.level == .info && $0.message == SharedQuotaPool.unknownGrokFamilyNotice
+        }) {
+            Text(SharedQuotaPool.unknownGrokFamilyNotice)
+                .font(.sans(size: 15))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
