@@ -112,7 +112,8 @@ enum ProviderMetadata {
         case .cursor:
             return ["~/Library/Application Support/Cursor/User/globalStorage/state.vscdb"]
         case .antigravity:
-            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb", "~/.gemini/antigravity"]
+            return ["~/Library/Application Support/Antigravity/User/globalStorage/state.vscdb",
+                    "~/.gemini/antigravity", "~/.gemini/antigravity-cli/conversations"]
         case .opencode:
             return ["~/.local/share/opencode"]
         case .gemini:
@@ -124,7 +125,7 @@ enum ProviderMetadata {
                 "~/Library/Application Support/Code/User/globalStorage/github.copilot-chat"
             ]
         case .grok:
-            return ["~/.grok/auth.json"]
+            return ["~/.grok/auth.json", "~/.grok/sessions"]
         }
     }
 
