@@ -101,7 +101,8 @@ public actor CursorProvider: UsageProvider {
         }
 
         await enrichQuota(
-            plan: (serverMembership, state.membershipType, encryptedSession), networkUsageEnabled: networkUsageEnabled,
+            plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession),
+            networkUsageEnabled: networkUsageEnabled,
             windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
@@ -264,8 +265,14 @@ public actor CursorProvider: UsageProvider {
 }
 
 extension CursorProvider {
+    private struct QuotaPlan {
+        let server: String?
+        let saved: String?
+        let encrypted: Bool
+    }
+
     private func enrichQuota(
-        plan: (server: String?, saved: String?, encrypted: Bool), networkUsageEnabled: Bool,
+        plan: QuotaPlan, networkUsageEnabled: Bool,
         windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
     ) async {
         // A successful summary owns plan selection even when the token CSV failed.
