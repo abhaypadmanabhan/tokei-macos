@@ -124,7 +124,15 @@ struct AgentQuotaBars: View {
         VStack(spacing: PadzySpace.xl) {
             ForEach(rows) { row in
                 switch row.state {
-                case .live(let util): liveRow(row, util: util)
+                case .live(let util):
+                    VStack(alignment: .leading, spacing: 6) {
+                        liveRow(row, util: util)
+                        if row.name == SharedQuotaPool.superGrokLabel {
+                            Text(SharedQuotaPool.members)
+                                .font(.sans(size: 13))
+                                .foregroundColor(PadzyTheme.ink3)
+                        }
+                    }
                 case .gap(let gap): gapRow(row, gap: gap)
                 }
             }

@@ -198,6 +198,11 @@ struct OverviewView: View {
                     onOpenSetup: { viewModel.openSetup(for: $0) },
                     isRetrying: viewModel.isLoading
                 )
+                if SharedQuotaPool.disclosure(in: viewModel.snapshots) == SharedQuotaPool.unknownNotice {
+                    Text(SharedQuotaPool.unknownNotice)
+                        .font(.sans(size: 13))
+                        .foregroundColor(PadzyTheme.ink3)
+                }
                 if !noQuotaSourceProviders.isEmpty {
                     QuietAgentsLine(
                         lead: "No live quota source, local logs only:",

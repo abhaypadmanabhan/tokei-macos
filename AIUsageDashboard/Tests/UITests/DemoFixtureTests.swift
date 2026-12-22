@@ -187,6 +187,37 @@ final class DemoFixtureTests: XCTestCase {
     }
 
     @MainActor
+    func testFamilyAllowanceProofStates() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        for variant in ["shared", "separate", "unknown"] {
+            var arguments = before
+            arguments["TokeiDemoCursorPool"] = variant
+            store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            let raw = DemoFixture.snapshots(now: now, calendar: calendar)
+            let snapshots = SharedQuotaPool.deduplicated(raw, now: now)
+            let family = snapshots.filter { [.grok, .cursor].contains($0.providerID) }
+            let windows = family.flatMap(\.quotaWindows)
+            XCTAssertEqual(windows.count, variant == "shared" ? 1 : 2)
+            let build = try XCTUnwrap(family.first { $0.providerID == .cursor })
+            let detail = ProviderDetailQuota(snapshot: build, snapshots: snapshots, now: now)
+            XCTAssertEqual(detail.windows.count, 1)
+            if variant == "shared" {
+                XCTAssertEqual(windows.first?.label, "Grok family pool")
+                XCTAssertEqual(windows.first?.used, 33)
+                XCTAssertEqual(SharedQuotaPool.members, "Grok, Grok Bot, Grok Build")
+                XCTAssertEqual(detail.windows.first?.resetAt, windows.first?.resetAt)
+                XCTAssertTrue(build.warnings.contains { $0.message.contains("shared with Grok; counted once there") })
+            } else {
+                XCTAssertFalse(build.warnings.contains { $0.message.contains("counted once") })
+                XCTAssertEqual(build.quotaWindows.first?.label, "Grok Build credits")
+                XCTAssertEqual(detail.familyDisclosure, variant == "unknown" ? SharedQuotaPool.unknownNotice : nil)
+            }
+        }
+    }
+
+    @MainActor
     func testEncryptedSuperPoolFixtureSupportsLiveAndMissingProof() throws {
         let store = UserDefaults.standard
         let before = store.volatileDomain(forName: UserDefaults.argumentDomain)

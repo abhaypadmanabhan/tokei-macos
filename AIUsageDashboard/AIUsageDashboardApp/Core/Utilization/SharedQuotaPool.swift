@@ -9,7 +9,19 @@ import Foundation
 /// provider readings so a targeted refresh can still fall back to another provider.
 public enum SharedQuotaPool {
     public static let superGrokBucketKey = "supergrok_pool"
-    public static let superGrokLabel = "SuperGrok pool"
+    public static let superGrokLabel = "Grok family pool"
+    public static let members = "Grok, Grok Bot, Grok Build"
+    public static let unknownNotice = "Tokei can’t tell whether these share one allowance, so they are shown separately."
+
+    /// Only explicit legacy credits establish separate allowances. Missing evidence stays unknown.
+    public static func disclosure(in snapshots: [ProviderSnapshot]) -> String? {
+        let family = snapshots.filter { $0.providerID == .grok || $0.providerID == .cursor }
+        guard family.count == 2, family.allSatisfy({ !$0.quotaWindows.isEmpty }) else { return nil }
+        let windows = family.flatMap(\.quotaWindows)
+        if windows.allSatisfy({ $0.bucketKey == superGrokBucketKey }) { return members }
+        if windows.contains(where: { $0.bucketKey == "grok_build_credits" }) { return nil }
+        return unknownNotice
+    }
 
     public static var superGrokNotice: String { notice(for: superGrokBucketKey, keptBy: .grok) }
 

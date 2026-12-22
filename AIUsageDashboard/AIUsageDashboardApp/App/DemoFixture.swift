@@ -319,18 +319,21 @@ extension DemoFixture {
         }
     }
 
-    /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
+    /// `-TokeiDemoCursorPool shared|separate|unknown` captures family allowance states.
+    /// `live|missing` preserves the encrypted Super sign-in scenarios.
     private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
-                if variant == "unified" {
+                if ["unified", "shared", "separate", "unknown"].contains(variant) {
                     let windows = [QuotaWindow(
                         providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
                         resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
-                        source: "cli-chat-proxy.grok.com/v1/billing", label: SharedQuotaPool.superGrokLabel,
-                        bucketKey: SharedQuotaPool.superGrokBucketKey, observedAt: now, windowDuration: 7 * 86_400
+                        source: "cli-chat-proxy.grok.com/v1/billing",
+                        label: ["separate", "unknown"].contains(variant) ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
+                        bucketKey: variant == "separate" ? "grok_build_credits"
+                            : (variant == "unknown" ? nil : SharedQuotaPool.superGrokBucketKey), observedAt: now, windowDuration: 7 * 86_400
                     )]
                     return ProviderSnapshot(
                         providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
