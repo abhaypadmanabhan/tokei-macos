@@ -12,19 +12,28 @@ struct ProviderStatsWidgetEntryView: View {
     private var stale: Bool { entry.snapshot.isStale(at: entry.date, lowPower: entry.lowPower) }
 
     var body: some View {
-        Group {
-            if let usage = entry.snapshot.usage {
-                HStack(alignment: .center, spacing: PadzySpace.l) {
-                    figures(usage)
-                    if family == .systemMedium {
-                        WidgetWeeklyUsage(tokens: usage.sevenDayTokens, topModel: usage.topModel, ink: secondaryInk)
+        VStack(alignment: .leading, spacing: PadzySpace.xs) {
+            Group {
+                if let usage = entry.snapshot.usage {
+                    HStack(alignment: .center, spacing: PadzySpace.l) {
+                        figures(usage)
+                        if family == .systemMedium {
+                            WidgetWeeklyUsage(tokens: usage.sevenDayTokens, topModel: usage.topModel, ink: secondaryInk)
+                        }
                     }
+                } else if entry.snapshot.issue != nil {
+                    issueMessage
+                } else {
+                    Text("Open Tokei to start tracking")
+                        .font(.headline)
                 }
-            } else if entry.snapshot.issue != nil {
-                issueMessage
-            } else {
-                Text("Open Tokei to start tracking")
-                    .font(.headline)
+            }
+            if family == .systemMedium, let sentence = entry.snapshot.wasteSentence(at: entry.date) {
+                Text(sentence)
+                    .font(.caption2)
+                    .foregroundStyle(secondaryInk)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
