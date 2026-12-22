@@ -319,20 +319,6 @@ struct ProviderDetailView: View {
         }
     }
 
-    /// A single neutral line, even if the provider carries duplicate family notices.
-    /// Other info metadata remains hidden here.
-    @ViewBuilder
-    private var grokSharingNotice: some View {
-        if snapshot.warnings.contains(where: {
-            $0.level == .info && $0.message == SharedQuotaPool.unknownGrokFamilyNotice
-        }) {
-            Text(SharedQuotaPool.unknownGrokFamilyNotice)
-                .font(.sans(size: 15))
-                .foregroundColor(PadzyTheme.ink3)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private var nonInfoWarnings: [ProviderWarning] {
         snapshot.warnings.filter { $0.level != .info }
     }

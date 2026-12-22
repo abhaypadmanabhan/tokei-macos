@@ -323,23 +323,7 @@ extension DemoFixture {
     /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
     private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
-        if variant == "unknown" {
-            let note = ProviderWarning(message: SharedQuotaPool.unknownGrokFamilyNotice, level: .info)
-            return snapshots.map { snapshot in
-                let isGrok = snapshot.providerID == .grok
-                guard isGrok || snapshot.providerID == .cursor else { return snapshot }
-                return provider(
-                    snapshot.providerID, isGrok ? "Grok" : "Grok Build", now: now, calendar: .current,
-                    dailyScale: 600_000, seed: 13, models: [("grok-code-fast-1", 1)],
-                    windows: [window(
-                        snapshot.providerID, .weekly, used: isGrok ? 33 : 21, resetIn: 86_400,
-                        duration: 7 * 86_400, observed: now, now: now,
-                        bucket: isGrok ? "grok_build_credits" : "cursor_auto",
-                        label: isGrok ? "Grok Build credits" : "Auto"
-                    )], warnings: [note]
-                )
-            }
-        }
+        if variant == "unknown" { return unknownSharingSnapshots(snapshots, now: now) }
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
