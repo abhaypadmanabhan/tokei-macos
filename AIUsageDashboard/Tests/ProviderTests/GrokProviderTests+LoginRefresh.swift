@@ -278,3 +278,32 @@ actor StubGrokLoginRefresher: GrokLoginRefresher {
         resume = nil
     }
 }
+
+extension GrokProviderTests {
+    func testBuildAndGrokShareOneLoginRenewalAndBillingEndpoint() async throws {
+        try writeAuth(expiresAt: "2026-05-01T00:00:00Z")
+        let suite = "shared-billing-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "cursorNetworkUsageEnabled")
+        defaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
+        let refresher = renewingRefresher()
+        let body = "{\"config\":{\"isUnifiedBillingUser\":true,\"creditUsagePercent\":37}}"
+        GrokStubProtocol.response = (Data(body.utf8), 200)
+        let client = makeClient(refresher: refresher)
+        let cursor = CursorProvider(
+            stateDatabaseURL: home.appendingPathComponent("missing.vscdb"),
+            limitsClient: .init(environment: { [:] }), grokBillingClient: client, userDefaults: defaults
+        )
+        let grok = GrokProvider(grokHome: home, client: client, userDefaults: defaults)
+        async let buildSnapshot = cursor.fetchSnapshot()
+        async let grokSnapshot = grok.fetchSnapshot()
+        let both = try await [buildSnapshot, grokSnapshot]
+        XCTAssertEqual(both.flatMap(\.quotaWindows).count, 2)
+        XCTAssertEqual(SharedQuotaPool.deduplicated(both).flatMap(\.quotaWindows).count, 1)
+        let calls = await refresher.calls
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(GrokStubProtocol.requests.count, 2)
+        XCTAssertTrue(GrokStubProtocol.requests.allSatisfy { $0.url == GrokBillingClientImpl.billingURL })
+    }
+}
