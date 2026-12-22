@@ -114,8 +114,14 @@ final class RoutePlanTests: XCTestCase {
         let value = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                      todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
         XCTAssertEqual(RoutePlan.make(snapshots: [value], now: now).recommendation?.accountLabel, "A")
-        XCTAssertEqual(AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a")
-        XCTAssertEqual(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: []).providers.first?.headlineAccountID, "codex:a")
+        XCTAssertEqual(
+            AccountQuotaDecision.headline(among: accounts, providerID: .codex, now: now)?.account.accountID, "codex:a"
+        )
+        XCTAssertEqual(
+            AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: [])
+                .providers.first?.headlineAccountID,
+            "codex:a"
+        )
     }
 
     func testCodexIndividualLimitBindsAccountRoutePolicyAndCLIWithoutRoutingToPaidCredits() throws {
@@ -163,7 +169,9 @@ final class RoutePlanTests: XCTestCase {
             XCTAssertTrue(plan.rows.isEmpty)
             XCTAssertNil(plan.recommendation)
             XCTAssertNil(AccountQuotaDecision.headline(among: accounts ?? [], providerID: .codex, now: now))
-            XCTAssertNil(AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: []).recommendation)
+            XCTAssertNil(
+                AgentSnapshotWriter.buildSnapshot(from: [value], generatedAt: now, quotaSamples: []).recommendation
+            )
             let utilizations = UtilizationEngine.utilizations(from: [value, peer])
             XCTAssertFalse(UtilizationEngine.aggregate(from: [value, peer])?.coveredProviders.contains(.codex) ?? true)
             XCTAssertNil(RouteTargetPolicy.agent.evaluate(utilizations, now: now).routeTo,

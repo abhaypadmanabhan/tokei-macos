@@ -1,6 +1,8 @@
 import SwiftUI
 import AIUsageDashboardCore
 
+// swiftlint:disable file_length type_body_length
+
 /// Menu-bar popover (WP-5 rebuild to the "Tokei Dashboard" mockup, outline
 /// L566-606): one cohesive panel — TOKENS·TODAY hero with Δ, a plan-value +
 /// routing quota reading, the three busiest agents, and the two primary actions
@@ -934,3 +936,4 @@ extension DashboardViewModel {
         return reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : "excl. cache reads"
     }
 }
+// swiftlint:enable file_length type_body_length
