@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// One allowance that more than one provider draws on, such as the SuperGrok pool that
 /// both Grok (CLI, chat) and Cursor's Super plan spend from.
@@ -8,6 +9,17 @@ import Foundation
 /// agent snapshot count the pool once rather than once per provider. Keep the underlying
 /// provider readings so a targeted refresh can still fall back to another provider.
 public enum SharedQuotaPool {
+    public static let grokFamilyMembers = ["Grok", "Grok Bot", "Grok Build"]
+    public static let unknownGrokFamilyNotice = "Grok family sharing is unknown; readings kept separate."
+
+    /// Only a JSON boolean establishes sharing. Foundation also bridges 0/1 to Bool,
+    /// so check the CF type before casting. nil represents unknown, false separate.
+    static func unifiedBillingSignal(_ value: Any?) -> Bool? {
+        guard let number = value as? NSNumber,
+              CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+
     public static let superGrokBucketKey = "supergrok_pool"
     public static let superGrokLabel = "Grok family pool"
     public static let members = "Grok, Grok Bot, Grok Build"

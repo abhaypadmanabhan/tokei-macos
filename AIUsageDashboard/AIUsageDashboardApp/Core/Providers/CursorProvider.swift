@@ -333,6 +333,9 @@ extension CursorProvider {
                 throw GrokBillingError.unexpectedResponse
             }
             guard summary.isUnifiedPool == true else {
+                if summary.isUnifiedPool == nil {
+                    warnings.append(ProviderWarning(message: SharedQuotaPool.unknownGrokFamilyNotice, level: .info))
+                }
                 warnings.append(ProviderWarning(message: "Usage source: legacy Cursor billing.", level: .info))
                 return nil
             }

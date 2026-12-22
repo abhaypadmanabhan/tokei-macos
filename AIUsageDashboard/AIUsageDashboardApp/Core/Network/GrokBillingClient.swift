@@ -343,7 +343,7 @@ public struct GrokBillingSummary: Sendable, Equatable {
             periodType: type, periodStart: start, periodEnd: end,
             subscriptionTier: (root["subscription_tier"] ?? root["subscriptionTier"]).flatMap { $0 as? String }
                 .flatMap { $0.isEmpty ? nil : $0 },
-            isUnifiedPool: config["isUnifiedBillingUser"] as? Bool
+            isUnifiedPool: SharedQuotaPool.unifiedBillingSignal(config["isUnifiedBillingUser"])
         )
     }
 
