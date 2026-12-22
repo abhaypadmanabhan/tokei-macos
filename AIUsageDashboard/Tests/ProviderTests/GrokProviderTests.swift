@@ -320,3 +320,50 @@ final class GrokStubProtocol: URLProtocol {
 
     override func stopLoading() {}
 }
+
+extension GrokProviderTests {
+    func testLocalTurnsWithAndWithoutBilling() async throws {
+        let folder = home.appendingPathComponent("sessions/work/session")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("updates.jsonl")
+        let line = """
+        {"timestamp":1780000000,"method":"_x.ai/session/update","params":{"update":{"sessionUpdate":"turn_completed",\
+        "usage":{"inputTokens":120,"outputTokens":30,"cachedReadTokens":100,"reasoningTokens":12,"totalTokens":150}}}}
+        """
+        let junk = line.replacingOccurrences(of: "turn_completed", with: "in_progress")
+        try Data("\(junk)\ninvalid\n\(line)\n".utf8).write(to: file)
+        let provider = makeProvider(client: FixedGrokClient(result: .success(Data(Self.creditsBody.utf8))))
+        let availability = await provider.detectAvailability()
+        XCTAssertEqual(availability, .installed)
+        let local = try await provider.fetchSnapshot()
+        XCTAssertEqual(local.todayUsage.totalTokens, 50)
+        XCTAssertEqual(local.weekUsage.cacheReadTokens, 100)
+        XCTAssertEqual(local.todayUsage.reasoningTokens, 12)
+        XCTAssertEqual(local.todayUsage.confidence, .localParsed)
+        XCTAssertTrue(local.quotaWindows.isEmpty)
+        try writeAuth(expiresAt: "2026-06-20T00:00:00Z")
+        defaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
+        let live = try await provider.fetchSnapshot()
+        XCTAssertEqual(live.accounts?.first?.todayUsage.totalTokens, 50)
+        XCTAssertEqual(live.quotaWindows.first?.used, 7.25)
+        try Data("\(line)\n\(line)\n".utf8).write(to: file)
+        let changed = try await provider.fetchSnapshot()
+        XCTAssertEqual(changed.lifetimeUsage?.totalTokens, 100)
+        try FileManager.default.removeItem(at: file)
+        let cleared = try await provider.fetchSnapshot()
+        XCTAssertNil(cleared.todayUsage.totalTokens)
+    }
+
+    func testLiveLocalTurns() async throws {
+        try requireRealLogsOptIn()
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".grok")
+        guard FileManager.default.fileExists(atPath: root.appendingPathComponent("sessions").path) else {
+            throw XCTSkip("No Grok sessions installed")
+        }
+        let provider = GrokProvider(grokHome: root, client: FixedGrokClient(result: .failure(.notSignedIn)),
+                                    userDefaults: defaults)
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertGreaterThan(snapshot.lifetimeUsage?.totalTokens ?? 0, 0)
+        XCTAssertTrue(snapshot.quotaWindows.isEmpty)
+    }
+}

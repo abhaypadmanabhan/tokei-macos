@@ -118,7 +118,9 @@ final class RouteMCPTests: XCTestCase {
                 let result = try XCTUnwrap(try capture.object(at: index + 1)["result"] as? [String: Any])
                 let content = try toolCallText(result)
                 XCTAssertFalse(content.isError)
-                let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
+                let object = try JSONSerialization.jsonObject(with: Data(content.text.utf8))
+                let payload = try XCTUnwrap(object as? [String: Any])
+                XCTAssertNil(payload["parallel"])
                 XCTAssertEqual(payload["status"] as? String, agent == "codex" ? "ready" : "unavailable")
                 if agent == "gemini" {
                     XCTAssertEqual(payload["advice"] as? String, "Gemini has no flat-rate plan to route to.")
@@ -129,6 +131,54 @@ final class RouteMCPTests: XCTestCase {
             _ = try rpcError(try capture.object(at: 3), code: -32602)
             server.handle(line: #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"get_route","arguments":{"unexpected":true}}}"#)
             _ = try rpcError(try capture.object(at: 4), code: -32602)
+        }
+    }
+}
+
+extension RouteMCPTests {
+    func testParallelPlansUseRankedFreshRowsOncePerProviderThroughRealHelper() throws {
+        let now = Date()
+        func row(_ provider: String, _ label: String, remaining: Double = 70) -> AgentRouteRow {
+            AgentRouteRow(id: "/private/profile", provider: provider, providerName: provider, accountLabel: label,
+                          windowType: "weekly", windowLabel: nil, remainingPercent: remaining, resetAt: nil,
+                          secondsToReset: nil, paceState: nil, disposition: "ready", reason: "",
+                          validUntil: now.addingTimeInterval(300), expiringAt: nil)
+        }
+        let rows = [row("codex", "Work"), row("codex", "Home"), row("grok", "Solo", remaining: 12),
+                    row("claude_code", "Main")]
+        for stale in [false, true] {
+            let date = stale ? now.addingTimeInterval(-86_400) : now
+            let route = AgentRoute(generatedAt: date, rows: rows, unknown: [])
+            let snapshot = AgentSnapshot(generatedAt: date, providers: [], aggregateUtilizationPercent: nil,
+                                         recommendation: nil, route: route)
+            let directory = try CLITestSupport.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
+            let helper = try MCPProcessHarness(snapshotURL: url)
+            defer { helper.stop() }
+            for workers in [1, 3] {
+                let args = #"{"name":"get_route","arguments":{"workers":\#(workers)}}"#
+                try helper.write(#"{"jsonrpc":"2.0","id":\#(workers),"method":"tools/call","params":\#(args)}"# + "\n")
+                let response = try helper.response(id: workers, timeout: 2)
+                let result = try XCTUnwrap(response["result"] as? [String: Any])
+                let content = try toolCallText(result)
+                XCTAssertFalse(content.text.contains("/private/profile"))
+                let object = try JSONSerialization.jsonObject(with: Data(content.text.utf8))
+                let payload = try XCTUnwrap(object as? [String: Any])
+                let plan = try XCTUnwrap(payload["parallel"] as? [String: Any])
+                let expected = stale ? [] : Array(["codex:1", "claude_code:4"].prefix(workers))
+                XCTAssertEqual(plan["rowIDs"] as? [String], expected)
+                XCTAssertEqual(plan["unassigned"] as? Int, workers - expected.count)
+            }
+        }
+    }
+
+    func testWorkerCountMustBeBoundedInteger() throws {
+        let (server, capture) = try makeProtocolServer()
+        for (index, value) in ["0", "-1", "true", "1.5", "65", "null", #""2""#].enumerated() {
+            let args = #"{"name":"get_route","arguments":{"workers":\#(value)}}"#
+            server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":\#(args)}"#)
+            _ = try rpcError(try capture.object(at: index), code: -32602)
         }
     }
 }

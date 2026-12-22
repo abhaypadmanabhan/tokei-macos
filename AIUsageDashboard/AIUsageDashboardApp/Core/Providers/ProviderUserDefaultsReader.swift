@@ -11,6 +11,10 @@ final class ProviderUserDefaultsReader: @unchecked Sendable {
         self.userDefaults = userDefaults
     }
 
+    func stringArray(forKey key: String) -> [String] {
+        userDefaults.stringArray(forKey: key) ?? []
+    }
+
     func bool(forKey key: String, defaultValue: Bool = false) -> Bool {
         guard userDefaults.object(forKey: key) != nil else { return defaultValue }
         return userDefaults.bool(forKey: key)

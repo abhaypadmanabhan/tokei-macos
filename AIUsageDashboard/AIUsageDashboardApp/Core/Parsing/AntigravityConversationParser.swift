@@ -16,16 +16,33 @@ public actor AntigravityConversationParser {
         let fingerprint: AntigravityConversationFiles.Fingerprint
         let parsed: AntigravityConversationDatabase?
     }
-    private let roots: [URL]
+    public static let historyFoldersKey = "antigravityHistoryFolders"
+    private let baseRoots: [URL]
+    private let preferences: ProviderUserDefaultsReader?
+    private var roots: [URL] {
+        let paths = preferences?.stringArray(forKey: Self.historyFoldersKey) ?? []
+        return baseRoots + paths.compactMap(Self.historyFolder)
+    }
+
+    public static func historyFolder(_ path: String) -> URL? {
+        guard path.hasPrefix("/") else { return nil }
+        let url = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        guard url.lastPathComponent == "conversations",
+              url.deletingLastPathComponent().lastPathComponent.hasPrefix("antigravity"),
+              url.resolvingSymlinksInPath().path == url.path,
+              (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+        return url
+    }
     private var calendar: Calendar
     private let now: @Sendable () -> Date
     private let copier: @Sendable (URL, URL) throws -> Void
     private var cache: [URL: CacheEntry] = [:]
 
-    public init(roots: [URL]? = nil, calendar: Calendar = .current,
+    public init(roots: [URL]? = nil, preferences: UserDefaults? = nil, calendar: Calendar = .current,
                 now: @escaping @Sendable () -> Date = { Date() },
                 copier: (@Sendable (URL, URL) throws -> Void)? = nil) {
-        self.roots = roots ?? AntigravityConversationFiles.defaultRoots()
+        self.preferences = preferences.map(ProviderUserDefaultsReader.init)
+        self.baseRoots = roots ?? AntigravityConversationFiles.defaultRoots()
         self.calendar = calendar
         self.now = now
         self.copier = copier ?? { source, destination in
