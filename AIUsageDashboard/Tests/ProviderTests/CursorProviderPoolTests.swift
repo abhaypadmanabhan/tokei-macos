@@ -26,7 +26,9 @@ extension CursorProviderTests {
 }
 
 extension CursorProviderTests {
-    private func billingSnapshot(membership: String, flag: String = "true", grokOptIn: Bool = true) async throws -> ProviderSnapshot {
+    private func billingSnapshot(
+        membership: String, flag: String = "true", grokOptIn: Bool = true
+    ) async throws -> ProviderSnapshot {
         let stateDB = tempDirectory.appendingPathComponent(UUID().uuidString + ".vscdb")
         var rows = offlineRows(tabAccepted: 0, composerAccepted: 0)
         rows["cursorAuth/stripeMembershipType"] = membership

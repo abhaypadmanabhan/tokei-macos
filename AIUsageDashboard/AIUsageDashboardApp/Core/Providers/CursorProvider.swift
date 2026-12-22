@@ -64,26 +64,6 @@ public actor CursorProvider: UsageProvider {
         return await limitsClient.hasCredentials() ? .unknown : .unauthenticated
     }
 
-    public func fetchSnapshot() async throws -> ProviderSnapshot {
-        let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
-        var billingWarnings: [ProviderWarning] = []
-        var unifiedWindows: [QuotaWindow]?
-        // A known Cursor-billed membership owns its quota even beside a unified Grok login.
-        // Migrated accounts are assumed to store "super" or no membership (Tier 2 verification).
-        let membership = state.membershipType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let canUseUnified = membership == nil || membership == ""
-            || CursorUsageSummary.isSuperGrokPlan(membership)
-        if networkUsageEnabled, canUseUnified,
-           userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
-            unifiedWindows = await unifiedBillingWindows(warnings: &billingWarnings)
-        }
-        return await legacySnapshot(
-            state: state, networkUsageEnabled: networkUsageEnabled,
-            billingWarnings: billingWarnings, unifiedWindows: unifiedWindows
-        )
-    }
-
     private func legacySnapshot(
         state: CursorStateDBParser.OfflineState,
         networkUsageEnabled: Bool, billingWarnings: [ProviderWarning], unifiedWindows: [QuotaWindow]?
@@ -302,6 +282,27 @@ public actor CursorProvider: UsageProvider {
 }
 
 extension CursorProvider {
+    public func fetchSnapshot() async throws -> ProviderSnapshot {
+        let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
+        var billingWarnings: [ProviderWarning] = []
+        var unifiedWindows: [QuotaWindow]?
+        // A known Cursor-billed membership owns its quota even beside a unified Grok login.
+        // Migrated accounts are assumed to store "super" or no membership (Tier 2 verification).
+        let membership = state.membershipType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let canUseUnified = membership == nil || membership == ""
+            || CursorUsageSummary.isSuperGrokPlan(membership)
+        if networkUsageEnabled, canUseUnified,
+           userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
+            unifiedWindows = await unifiedBillingWindows(warnings: &billingWarnings)
+        }
+        return await legacySnapshot(
+            state: state, networkUsageEnabled: networkUsageEnabled,
+            billingWarnings: billingWarnings, unifiedWindows: unifiedWindows
+        )
+    }
+
+
     /// Both opt-ins are checked by the caller before the existing billing client reads a login.
     private func unifiedBillingWindows(warnings: inout [ProviderWarning]) async -> [QuotaWindow]? {
         do {

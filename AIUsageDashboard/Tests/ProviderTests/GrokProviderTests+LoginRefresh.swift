@@ -288,7 +288,8 @@ extension GrokProviderTests {
         defaults.set(true, forKey: "cursorNetworkUsageEnabled")
         defaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
         let refresher = renewingRefresher()
-        GrokStubProtocol.response = (Data("{\"config\":{\"isUnifiedBillingUser\":true,\"creditUsagePercent\":37}}".utf8), 200)
+        let body = "{\"config\":{\"isUnifiedBillingUser\":true,\"creditUsagePercent\":37}}"
+        GrokStubProtocol.response = (Data(body.utf8), 200)
         let client = makeClient(refresher: refresher)
         let cursor = CursorProvider(
             stateDatabaseURL: home.appendingPathComponent("missing.vscdb"),
