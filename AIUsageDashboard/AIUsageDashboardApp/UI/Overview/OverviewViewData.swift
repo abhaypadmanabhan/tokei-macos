@@ -123,7 +123,8 @@ extension OverviewView {
                 // Every row, gauge or not, syncing or not: a failing provider stays named.
                 let status = ProviderStatusLine.line(for: viewModel.snapshot(for: id))
                 let name: String
-                if viewModel.snapshot(for: id)?.quotaWindows.contains(where: {
+                if SharedQuotaPool.disclosure(in: viewModel.snapshots) == SharedQuotaPool.members,
+                   viewModel.snapshot(for: id)?.quotaWindows.contains(where: {
                     $0.bucketKey == SharedQuotaPool.superGrokBucketKey
                 }) == true {
                     name = SharedQuotaPool.superGrokLabel

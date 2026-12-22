@@ -199,7 +199,7 @@ struct OverviewView: View {
                     isRetrying: viewModel.isLoading
                 )
                 if SharedQuotaPool.disclosure(in: viewModel.snapshots) == SharedQuotaPool.unknownNotice {
-                    Text(SharedQuotaPool.unknownNotice)
+                    Text("Grok and Grok Build: " + SharedQuotaPool.unknownNotice)
                         .font(.sans(size: 13))
                         .foregroundColor(PadzyTheme.ink3)
                 }

@@ -323,10 +323,9 @@ extension DemoFixture {
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
-                if ["unified", "shared", "separate", "unknown"].contains(variant) {
-                    let separate = ["separate", "unknown"].contains(variant)
-                    let bucket = variant == "separate" ? "grok_build_credits"
-                        : (variant == "unknown" ? nil : SharedQuotaPool.superGrokBucketKey)
+                if ["unified", "shared", "separate"].contains(variant) {
+                    let separate = variant == "separate"
+                    let bucket = separate ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey
                     let windows = [QuotaWindow(
                         providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
                         resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
@@ -359,8 +358,9 @@ extension DemoFixture {
             case .grok:
                 let windows = variant == "missing" ? [] : [window(
                     .grok, .weekly, used: 33, resetIn: 86_400, duration: 7 * 86_400,
-                    observed: now, now: now, bucket: SharedQuotaPool.superGrokBucketKey,
-                    label: SharedQuotaPool.superGrokLabel
+                    observed: now, now: now,
+                    bucket: variant == "separate" ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey,
+                    label: variant == "separate" ? "Grok Build credits" : SharedQuotaPool.superGrokLabel
                 )]
                 return provider(
                     .grok, "Grok", now: now, calendar: .current, dailyScale: 600_000, seed: 13,

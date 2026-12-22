@@ -125,14 +125,7 @@ struct AgentQuotaBars: View {
             ForEach(rows) { row in
                 switch row.state {
                 case .live(let util):
-                    VStack(alignment: .leading, spacing: 6) {
-                        liveRow(row, util: util)
-                        if row.name == SharedQuotaPool.superGrokLabel {
-                            Text(SharedQuotaPool.members)
-                                .font(.sans(size: 13))
-                                .foregroundColor(PadzyTheme.ink3)
-                        }
-                    }
+                    liveRow(row, util: util)
                 case .gap(let gap): gapRow(row, gap: gap)
                 }
             }
@@ -184,8 +177,8 @@ struct AgentQuotaBars: View {
             VStack(alignment: .leading, spacing: PadzySpace.s) {
                 track(util, pace: row.pace)
                     .frame(height: 21)
-                if util.bucketKey == SharedQuotaPool.superGrokBucketKey {
-                    Text("Shared SuperGrok pool · counted once")
+                if row.name == SharedQuotaPool.superGrokLabel {
+                    Text(SharedQuotaPool.members)
                         .font(.sans(size: 12))
                         .foregroundColor(PadzyTheme.ink3)
                         .frame(maxWidth: .infinity, alignment: .leading)

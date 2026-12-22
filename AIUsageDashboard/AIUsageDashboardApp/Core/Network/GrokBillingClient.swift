@@ -357,7 +357,7 @@ public struct GrokBillingSummary: Sendable, Equatable {
             resetAt: periodEnd, confidence: .providerReported, source: "cli-chat-proxy.grok.com/v1/billing",
             label: shared ? SharedQuotaPool.superGrokLabel : "Grok Build credits",
             bucketKey: shared ? SharedQuotaPool.superGrokBucketKey
-                : (isUnifiedPool == false ? "grok_build_credits" : nil),
+                : "grok_build_credits",
             observedAt: observedAt, windowDuration: duration.flatMap { $0 > 0 ? $0 : nil }
         )]
     }

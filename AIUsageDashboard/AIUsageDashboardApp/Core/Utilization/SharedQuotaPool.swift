@@ -10,7 +10,7 @@ import CoreFoundation
 /// provider readings so a targeted refresh can still fall back to another provider.
 public enum SharedQuotaPool {
     public static let grokFamilyMembers = ["Grok", "Grok Bot", "Grok Build"]
-    public static let unknownGrokFamilyNotice = "Grok family sharing is unknown; readings kept separate."
+    public static let unknownGrokFamilyNotice = "Tokei can't tell whether these share one allowance, so they are shown separately."
 
     /// Only a JSON boolean establishes sharing. Foundation also bridges 0/1 to Bool,
     /// so check the CF type before casting. nil represents unknown, false separate.
@@ -23,17 +23,16 @@ public enum SharedQuotaPool {
     public static let superGrokBucketKey = "supergrok_pool"
     public static let superGrokLabel = "Grok family pool"
     public static let members = "Grok, Grok Bot, Grok Build"
-    public static let unknownNotice = "Tokei can’t tell whether these share one allowance, "
-        + "so they are shown separately."
+    public static let unknownNotice = unknownGrokFamilyNotice
 
-    /// Only explicit legacy credits establish separate allowances. Missing evidence stays unknown.
+    /// Providers publish uncertainty from the billing signal, independently of history keys.
     public static func disclosure(in snapshots: [ProviderSnapshot]) -> String? {
         let family = snapshots.filter { $0.providerID == .grok || $0.providerID == .cursor }
-        guard family.count == 2, family.allSatisfy({ !$0.quotaWindows.isEmpty }) else { return nil }
+        if family.contains(where: { snapshot in
+            snapshot.warnings.contains { $0.message == unknownGrokFamilyNotice }
+        }) { return unknownGrokFamilyNotice }
         let windows = family.flatMap(\.quotaWindows)
-        if windows.allSatisfy({ $0.bucketKey == superGrokBucketKey }) { return members }
-        if windows.contains(where: { $0.bucketKey == "grok_build_credits" }) { return nil }
-        return unknownNotice
+        return !windows.isEmpty && windows.allSatisfy { $0.bucketKey == superGrokBucketKey } ? members : nil
     }
 
     public static var superGrokNotice: String { notice(for: superGrokBucketKey, keptBy: .grok) }
