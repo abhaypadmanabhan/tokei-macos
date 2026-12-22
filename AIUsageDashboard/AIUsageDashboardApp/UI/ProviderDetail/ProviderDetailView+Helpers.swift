@@ -5,6 +5,13 @@ import AIUsageDashboardCore
 // They sit apart from the view file because every section file uses them and none owns them.
 
 extension ProviderDetailView {
+    var headerWithSharingNotice: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.xxl) {
+            header
+            grokSharingNotice
+        }
+    }
+
     /// A single neutral line, even if the provider carries duplicate family notices.
     /// Other info metadata remains hidden here.
     @ViewBuilder

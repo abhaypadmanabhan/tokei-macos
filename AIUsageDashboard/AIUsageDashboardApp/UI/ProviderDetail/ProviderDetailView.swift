@@ -126,8 +126,7 @@ struct ProviderDetailView: View {
     private var scrollingBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PadzySpace.xxl) {
-                header
-                grokSharingNotice
+                headerWithSharingNotice
                 warningDisclosure
                 metaGrid
                 if let insight = insightSentence { insightBox(insight) }
@@ -157,7 +156,7 @@ struct ProviderDetailView: View {
 
     // MARK: - 1 · Header
 
-    private var header: some View {
+    var header: some View {
         HStack(alignment: .center, spacing: 14) {
             ProviderIcon(provider: snapshot.providerID, size: 28)
                 .frame(width: 40, height: 40)
