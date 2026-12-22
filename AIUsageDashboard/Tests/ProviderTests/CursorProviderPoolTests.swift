@@ -74,7 +74,7 @@ extension CursorProviderTests {
         XCTAssertTrue(snapshot.warnings.contains {
             $0.message == "Grok billing unavailable. Usage source: legacy Cursor fallback."
         })
-        XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), ["cursor_auto", "cursor_api"])
+        XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), ["supergrok_pool"])
     }
 }
 
