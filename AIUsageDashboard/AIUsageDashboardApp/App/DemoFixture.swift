@@ -337,6 +337,20 @@ extension DemoFixture {
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
+                if variant == "unified" {
+                    let windows = [QuotaWindow(
+                        providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
+                        resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                        source: "cli-chat-proxy.grok.com/v1/billing", label: SharedQuotaPool.superGrokLabel,
+                        bucketKey: SharedQuotaPool.superGrokBucketKey, observedAt: now, windowDuration: 7 * 86_400
+                    )]
+                    return ProviderSnapshot(
+                        providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
+                        quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
+                        warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
+                        lastSyncedAt: now
+                    )
+                }
                 return ProviderSnapshot(
                     providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                     quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,

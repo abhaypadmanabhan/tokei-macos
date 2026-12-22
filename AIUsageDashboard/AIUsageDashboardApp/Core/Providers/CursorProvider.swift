@@ -18,6 +18,7 @@ public actor CursorProvider: UsageProvider {
     private let stateDatabaseURL: URL
     private let parser: CursorStateDBParser
     private let usageClient: CursorUsageClient?
+    private let grokBillingClient: any GrokBillingClient
     private let limitsClient: CursorCLILimitsClient
     private let calendar: Calendar
     private let now: @Sendable () -> Date
@@ -30,6 +31,7 @@ public actor CursorProvider: UsageProvider {
         parser: CursorStateDBParser = .init(),
         usageClient: CursorUsageClient? = nil,
         limitsClient: CursorCLILimitsClient = .init(),
+        grokBillingClient: any GrokBillingClient = GrokBillingClientImpl(),
         calendar: Calendar = .current,
         now: @escaping @Sendable () -> Date = { Date() },
         userDefaults: UserDefaults = .standard,
@@ -41,6 +43,7 @@ public actor CursorProvider: UsageProvider {
         self.parser = parser
         self.usageClient = usageClient ?? CursorUsageClientImpl()
         self.limitsClient = limitsClient
+        self.grokBillingClient = grokBillingClient
         self.calendar = calendar
         self.now = now
         self.parseUsageEvents = parseUsageEvents
@@ -63,8 +66,12 @@ public actor CursorProvider: UsageProvider {
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        var billingWarnings: [ProviderWarning] = []
+        if networkUsageEnabled, userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
+            if let unified = await unifiedBillingSnapshot(warnings: &billingWarnings) { return unified }
+        }
         let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
-        var warnings = state.warnings
+        var warnings = state.warnings + billingWarnings
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
         // The export may not span all history, so lifetime usage always remains unavailable.
@@ -116,6 +123,41 @@ public actor CursorProvider: UsageProvider {
             accounts: [quotaState.account(provider: id, windows: quotaWindows, today: today)],
             dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
+    }
+
+    /// Both opt-ins are checked by the caller before the existing billing client reads a login.
+    private func unifiedBillingSnapshot(warnings: inout [ProviderWarning]) async -> ProviderSnapshot? {
+        do {
+            let payload = try await grokBillingClient.fetchBilling()
+            guard let summary = GrokBillingSummary.decode(payload) else {
+                throw GrokBillingError.unexpectedResponse
+            }
+            guard summary.isUnifiedPool == true else {
+                warnings.append(ProviderWarning(message: "Usage source: legacy Cursor billing.", level: .info))
+                return nil
+            }
+            let windows = summary.quotaWindows(observedAt: now()).map { window in
+                QuotaWindow(
+                    providerID: id, type: window.type, used: window.used, limit: window.limit,
+                    remaining: window.remaining, resetAt: window.resetAt, confidence: window.confidence,
+                    source: window.source, label: window.label, bucketKey: window.bucketKey,
+                    observedAt: window.observedAt, windowDuration: window.windowDuration
+                )
+            }
+            guard !windows.isEmpty else { throw GrokBillingError.unexpectedResponse }
+            return ProviderSnapshot(
+                providerID: id, displayName: displayName, authStatus: .authenticated, quotaWindows: windows,
+                todayUsage: .unavailable, weekUsage: .unavailable,
+                warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
+                lastSyncedAt: now(),
+                accounts: [QuotaFetchState(status: .eligible).account(provider: id, windows: windows, today: .unavailable)]
+            )
+        } catch {
+            warnings.append(ProviderWarning(
+                message: "Grok billing unavailable. Usage source: legacy Cursor fallback.", level: .warning
+            ))
+            return nil
+        }
     }
 
     private func encryptedSessionWarnings(membershipType: String?) -> [ProviderWarning] {

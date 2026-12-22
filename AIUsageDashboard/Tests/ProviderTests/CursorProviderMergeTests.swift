@@ -253,3 +253,73 @@ struct UnexpectedCursorUsageClient: CursorUsageClient {
         throw CursorUsageError.unexpectedResponse
     }
 }
+
+extension CursorProviderTests {
+    func testUnifiedBillingSelectionAndLegacyFallback() async throws {
+        userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
+        userDefaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
+        defer { userDefaults.removeObject(forKey: GrokProvider.networkUsageEnabledKey) }
+        for flag in ["true", "false", "null", "failure"] {
+            let provider = CursorProvider(
+                stateDatabaseURL: tempDirectory.appendingPathComponent("missing.vscdb"),
+                limitsClient: .init(environment: { [:] }),
+                grokBillingClient: BuildBillingStub(flag: flag), userDefaults: userDefaults
+            )
+            let snapshot = try await provider.fetchSnapshot()
+            if flag == "true" {
+                XCTAssertEqual(snapshot.quotaWindows.first?.used, 37)
+                XCTAssertEqual(snapshot.quotaWindows.first?.providerID, .cursor)
+                XCTAssertEqual(snapshot.quotaWindows.first?.bucketKey, "supergrok_pool")
+                XCTAssertEqual(snapshot.quotaWindows.first?.source, "cli-chat-proxy.grok.com/v1/billing")
+                let grok = ProviderSnapshot(
+                    providerID: .grok, displayName: "Grok", authStatus: .authenticated,
+                    quotaWindows: snapshot.quotaWindows, todayUsage: .unavailable, weekUsage: .unavailable,
+                    warnings: [], lastSyncedAt: Date()
+                )
+                let counted = SharedQuotaPool.deduplicated([snapshot, grok])
+                XCTAssertEqual(counted.flatMap(\.quotaWindows).count, 1)
+            } else {
+                XCTAssertTrue(snapshot.quotaWindows.isEmpty, flag)
+                let source = flag == "failure"
+                    ? "Grok billing unavailable. Usage source: legacy Cursor fallback."
+                    : "Usage source: legacy Cursor billing."
+                XCTAssertTrue(snapshot.warnings.contains { $0.message == source }, flag)
+                XCTAssertTrue(snapshot.warnings.contains { $0.message.contains("Open Grok Build") }, flag)
+            }
+        }
+    }
+
+    func testBuildBillingRequiresBothUsageOptIns() async throws {
+        for (cursor, grok) in [(false, true), (true, false), (false, false)] {
+            userDefaults.set(cursor, forKey: "cursorNetworkUsageEnabled")
+            userDefaults.set(grok, forKey: GrokProvider.networkUsageEnabledKey)
+            let client = BuildBillingCounter()
+            let provider = CursorProvider(
+                stateDatabaseURL: tempDirectory.appendingPathComponent("missing.vscdb"),
+                limitsClient: .init(environment: { [:] }), grokBillingClient: client,
+                userDefaults: userDefaults
+            )
+            _ = try await provider.fetchSnapshot()
+            let calls = await client.calls
+            XCTAssertEqual(calls, 0)
+        }
+        userDefaults.removeObject(forKey: GrokProvider.networkUsageEnabledKey)
+    }
+}
+
+private struct BuildBillingStub: GrokBillingClient {
+    let flag: String
+    func fetchBilling() async throws -> Data {
+        if flag == "failure" { throw GrokBillingError.httpStatus(503) }
+        let flagField = flag == "null" ? "" : "\"isUnifiedBillingUser\":\(flag),"
+        return Data("{\"config\":{\(flagField)\"creditUsagePercent\":37}}".utf8)
+    }
+}
+
+private actor BuildBillingCounter: GrokBillingClient {
+    var calls = 0
+    func fetchBilling() async throws -> Data {
+        calls += 1
+        throw GrokBillingError.unexpectedResponse
+    }
+}
