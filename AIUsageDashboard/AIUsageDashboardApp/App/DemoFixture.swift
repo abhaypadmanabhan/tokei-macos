@@ -319,7 +319,6 @@ extension DemoFixture {
         }
     }
 
-    /// `-TokeiDemoCursorPool unknown`: separate readings with unknown sharing.
     /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
     private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }

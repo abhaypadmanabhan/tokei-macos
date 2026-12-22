@@ -19,7 +19,6 @@ extension ProviderDetailView {
         }
     }
 
-
     // MARK: - Shared helpers
 
     /// Utilization percent for a window, matching the app's established gauge idiom
