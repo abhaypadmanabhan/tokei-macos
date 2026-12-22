@@ -103,7 +103,7 @@ private func mockSnapshot(_ id: ProviderID, name: String, today: TokenUsage = .u
                          today: TokenUsage(inputTokens: 82_000_000, confidence: .exact)),
             mockSnapshot(.codex, name: "Codex",
                          today: TokenUsage(inputTokens: 8_000_000, confidence: .localParsed)),
-            mockSnapshot(.cursor, name: "Cursor"),
+            mockSnapshot(.cursor, name: "Grok Build"),
             mockSnapshot(.antigravity, name: "Antigravity"),
         ]))
         .frame(width: 720, height: 620)
@@ -115,7 +115,7 @@ private func mockSnapshot(_ id: ProviderID, name: String, today: TokenUsage = .u
         .environmentObject(mockViewModel([
             mockSnapshot(.claudeCode, name: "Claude Code",
                          today: TokenUsage(inputTokens: 82_000_000, confidence: .exact)),
-            mockSnapshot(.cursor, name: "Cursor"),
+            mockSnapshot(.cursor, name: "Grok Build")
         ]))
         .frame(width: 410, height: 620)
         .background(PadzyTheme.ground)

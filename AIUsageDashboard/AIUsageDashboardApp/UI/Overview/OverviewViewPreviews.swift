@@ -85,7 +85,7 @@ private func window(_ id: ProviderID, _ type: QuotaWindowType, used: Double, inH
                                            confidence: .exact),
                          dailyTotals: previewDailyTotals(days: 14),
                          hourlyTotals: previewHourlyTotals()),
-            mockSnapshot(.cursor, name: "Cursor", plan: "Pro",
+            mockSnapshot(.cursor, name: "Grok Build", plan: "Pro",
                          windows: [window(.cursor, .monthly, used: 78, inHours: 11)]),
             mockSnapshot(.antigravity, name: "Antigravity",
                          windows: [window(.antigravity, .fiveHour, used: 32, inHours: 3)]),
@@ -105,7 +105,7 @@ private func window(_ id: ProviderID, _ type: QuotaWindowType, used: Double, inH
                          windows: [window(.claudeCode, .weekly, used: 88, inHours: 105)],
                          today: TokenUsage(inputTokens: 5_100_000, outputTokens: 900_000, confidence: .exact),
                          dailyTotals: previewDailyTotals(days: 7)),
-            mockSnapshot(.cursor, name: "Cursor", plan: "Pro")
+            mockSnapshot(.cursor, name: "Grok Build", plan: "Pro")
         ]))
         .frame(width: 640, height: 1150)
         .background(PadzyTheme.ground)
@@ -123,7 +123,7 @@ private func window(_ id: ProviderID, _ type: QuotaWindowType, used: Double, inH
     OverviewView()
         .environmentObject(mockViewModel([
             mockSnapshot(.claudeCode, name: "Claude Code"),
-            mockSnapshot(.cursor, name: "Cursor"),
+            mockSnapshot(.cursor, name: "Grok Build"),
             mockSnapshot(.antigravity, name: "Antigravity")
         ]))
         .frame(width: 760, height: 1000)

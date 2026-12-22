@@ -80,6 +80,67 @@ final class CodexLiveQuotaTests: XCTestCase {
         )
     }
 
+    func testSharedProfileProbesOnlyOriginalRootEvenWhenAddedProfileComesFirst() async throws {
+        let primary = directory!
+        let extra = primary.appendingPathComponent(".codex-work")
+        let accounts = ProviderAccountNormalizer.normalize(providerID: .codex, candidates: [
+            .init(root: extra, label: "work", quotaIdentity: "fixture-account", selector: nil),
+            .init(root: primary, label: "primary", quotaIdentity: "fixture-account", selector: nil)
+        ])
+        let probe = LiveQuotaProbe()
+        await probe.set(live())
+        let client = CodexRateLimitClient(resolveBinary: { primary }, run: { _, root in
+            XCTAssertEqual(root.path, primary.path)
+            return try await probe.run()
+        })
+        let source = CodexProvider(codexDirectory: primary, environment: [:],
+                                   discoverer: LiveQuotaDiscovery(accounts: accounts),
+                                   liveQuotaClient: client, userDefaults: defaults)
+        _ = try await source.fetchSnapshot()
+        let calls = await probe.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testProfileNamesAreSafeInShellAndPath() {
+        XCTAssertTrue(CodexProvider.isValidProfileName("Work_2-abc"))
+        for name in ["", "../../other", "$(id)", "work;echo", "a b", "work\n", String(repeating: "x", count: 49)] {
+            XCTAssertFalse(CodexProvider.isValidProfileName(name))
+        }
+    }
+
+    func testAdditionalProfilesAreExplicitLocalAndRefreshable() async throws {
+        let date = Date(timeIntervalSince1970: 1800000000)
+        try writeLog(at: date)
+        let work = directory.appendingPathComponent(".codex-work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(
+            at: directory.appendingPathComponent("sessions"), to: work.appendingPathComponent("sessions")
+        )
+        let probe = LiveQuotaProbe()
+        let binary = directory!
+        let client = CodexRateLimitClient(
+            resolveBinary: { binary }, run: { _, _ in try await probe.run() }, now: { date }
+        )
+        let provider = CodexProvider(
+            homeDirectory: directory, environment: [:], now: { date },
+            liveQuotaClient: client, userDefaults: defaults
+        )
+        let before = try await provider.discoverLogSources()
+        XCTAssertTrue(before.isEmpty)
+        defaults.set(["work", "work"], forKey: "codexLocalProfiles")
+        let snapshot = try await provider.fetchSnapshot()
+        XCTAssertEqual(snapshot.accounts?.count, 1)
+        XCTAssertEqual(snapshot.accounts?.first?.label, "work")
+        XCTAssertEqual(snapshot.accounts?.first?.quotaWindows.first?.used, 80)
+        let calls = await probe.calls
+        XCTAssertEqual(calls, 0)
+        let sources = try await provider.discoverLogSources()
+        XCTAssertEqual(sources.count, 1)
+        defaults.removeObject(forKey: "codexLocalProfiles")
+        let after = try await provider.discoverLogSources()
+        XCTAssertTrue(after.isEmpty)
+    }
+
     func testDefaultOnLiveWinsFailureKeepsBarsAndNewerLogWins() async throws {
         let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
         try writeLog(at: clock.read().addingTimeInterval(-4200))
@@ -92,7 +153,9 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(first.accounts?.first?.quotaWindows.first?.used, 30)
         XCTAssertEqual(first.accounts?.first?.quotaStatus, .eligible)
         XCTAssertEqual(first.quotaWindows.first?.source, "Codex app-server account/rateLimits/read")
-        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: [first], generatedAt: clock.read(), quotaSamples: [])
+        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(
+            from: [first], generatedAt: clock.read(), quotaSamples: []
+        )
         XCTAssertEqual(publicSnapshot.providers.first?.accounts?.first?.quota?.status, "eligible")
         await probe.set(nil)
         clock.advance(301)
@@ -201,6 +264,34 @@ final class CodexLiveQuotaTests: XCTestCase {
         _ = try await provider.fetchSnapshot()
         let retriedCalls = await probe.calls
         XCTAssertEqual(retriedCalls, 2)
+    }
+
+}
+
+extension CodexLiveQuotaTests {
+    func testUserRefreshReprobesCodexInsideTheFiveMinuteWindow() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read())
+        let probe = LiveQuotaProbe()
+        await probe.set(live())
+        let provider = provider(probe: probe, clock: clock)
+        let root = directory.appendingPathComponent("sync")
+        let engine = SyncEngine(
+            registry: ProviderRegistry(providers: [provider]), store: UsageStore(directory: root),
+            quotaSeriesStore: QuotaSeriesStore(directory: root),
+            agentSnapshotWriter: AgentSnapshotWriter(directory: root),
+            watcher: FileWatcher(paths: []), evaluateThresholds: { _ in }, now: { clock.read() }
+        )
+        _ = await engine.refreshAll()
+        clock.advance(10)
+        _ = await engine.refreshAll()
+        let automaticCalls = await probe.calls
+        XCTAssertEqual(automaticCalls, 1, "automatic refresh keeps the five-minute cadence")
+        await probe.set(live(used: 44))
+        let retried = await engine.refreshFromUser()
+        let userCalls = await probe.calls
+        XCTAssertEqual(userCalls, 2, "Retry must re-probe live quota inside the cadence window")
+        XCTAssertEqual(retried.first?.accounts?.first?.quotaWindows.first?.used, 44)
     }
 
 }

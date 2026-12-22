@@ -8,17 +8,18 @@ public actor ProviderRegistry {
     }
 
     public static func `default`() -> ProviderRegistry {
-        ProviderRegistry(providers: [
+        let grokBilling = GrokBillingClientImpl(refresher: CLIGrokLoginRefresher())
+        return ProviderRegistry(providers: [
             // Every Claude account on this machine, not just `~/.claude` — see `ClaudeAccount`.
             ClaudeCodeProvider(accounts: []),
             CodexProvider(liveQuotaClient: CodexRateLimitClient()),
-            CursorProvider(),
+            CursorProvider(grokBillingClient: grokBilling),
             ClineProvider(),
             AntigravityProvider(),
             OpencodeProvider(),
             GeminiProvider(),
             CopilotProvider(),
-            GrokProvider()
+            GrokProvider(client: grokBilling)
         ])
     }
 

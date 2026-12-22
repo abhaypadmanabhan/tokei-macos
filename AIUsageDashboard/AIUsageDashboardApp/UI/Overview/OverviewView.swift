@@ -1,10 +1,7 @@
 import SwiftUI
 import AIUsageDashboardCore
 
-/// The consolidated Overview home, rebuilt to the WP-5 mockup: a Usage/Quota metric
-/// selector, a big hero number + one-line context, a full-width trend (or
-/// per-agent quota bars), and the usage-lens agent grid. Sections are ruled off by
-/// hairlines and named with mono kickers — no card stack, no numbered `NN /` labels.
+/// Show the selected measure beside the routing recommendation, then the trend or provider limits.
 ///
 /// All analytics come from the frozen `DashboardViewModel` §4 surface
 /// (`overviewTrend / providerSplit / overviewDelta / streak / dailyAverage /
@@ -64,7 +61,7 @@ struct OverviewView: View {
 
     private var content: some View {
         GeometryReader { viewport in
-            scrollingContent(viewportHeight: viewport.size.height)
+            scrollingContent(viewport: viewport.size)
         }
     }
 
@@ -74,8 +71,11 @@ struct OverviewView: View {
         min(380, max(200, viewportHeight * 0.34))
     }
 
-    private func scrollingContent(viewportHeight: CGFloat) -> some View {
+    private func scrollingContent(viewport: CGSize) -> some View {
         let cost = metric == .cost ? viewModel.overviewCost : nil
+        let summary = viewport.width >= 760
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: PadzySpace.xl))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: PadzySpace.l))
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: PadzySpace.xl) {
@@ -86,13 +86,15 @@ struct OverviewView: View {
                     if metric == .quota && quotaLensIsEmpty {
                         quotaEmptyState
                     } else {
-                        VStack(alignment: .leading, spacing: PadzySpace.l) {
+                        summary {
                             hero(cost: cost)
-                            mainChart(trendHeight: trendHeight(viewportHeight), cost: cost)
+                            routeSection
+                                .padding(PadzySpace.l)
+                                .background(PadzyTheme.accent.opacity(0.065), in: RoundedRectangle(cornerRadius: 16))
+                                .id("notification-route")
                         }
                         .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
-                        routeSection
-                        .id("notification-route")
+                        mainChart(trendHeight: trendHeight(viewport.height), cost: cost)
                     }
 
                     switch metric {
@@ -118,10 +120,11 @@ struct OverviewView: View {
     // MARK: Hero
 
     private func hero(cost: CostSummary?) -> some View {
-        let number = heroNumber(cost: cost)
+        let hasPressure = metric == .quota && viewModel.tightestAccountPressure != nil
+        let number = heroNumber(cost: cost) + (hasPressure ? " used" : "")
         return VStack(alignment: .leading, spacing: PadzySpace.s) {
             Text(number)
-                .font(.mono(size: 62, weight: .semibold))
+                .font(.sans(size: 56, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(PadzyTheme.ink)
                 .lineLimit(1)
@@ -212,7 +215,6 @@ struct OverviewView: View {
     /// "Send work here next": the same answer `get_route` gives an agent, on every lens.
     private var routeSection: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
-            HairlineDivider()
             SectionHeading(RouteSuggestion.heading)
             RouteNextView(suggestion: viewModel.routeSuggestion)
             ForEach(viewModel.overviewUnpricedPlans) { plan in

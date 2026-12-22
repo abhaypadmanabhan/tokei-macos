@@ -16,22 +16,22 @@ final class SyncAnnouncementTests: XCTestCase {
 
     func testCleanSyncSaysFinished() {
         let text = SyncAnnouncement.text(
-            errorMessage: nil, snapshots: [snapshot("Cursor"), snapshot("Codex", warning: .info)]
+            errorMessage: nil, snapshots: [snapshot("Grok Build"), snapshot("Codex", warning: .info)]
         )
         XCTAssertEqual(text, "Sync finished")
     }
 
     func testFailedProvidersAreNamed() {
-        let snapshots = [snapshot("Cursor", auth: .error), snapshot("Codex"), snapshot("Gemini", warning: .error)]
+        let snapshots = [snapshot("Grok Build", auth: .error), snapshot("Codex"), snapshot("Gemini", warning: .error)]
         XCTAssertEqual(
             SyncAnnouncement.text(errorMessage: nil, snapshots: snapshots),
-            "Sync finished. Cursor and Gemini could not sync"
+            "Sync finished. Grok Build and Gemini could not sync"
         )
     }
 
     func testEveryProviderFailingOrAnErrorSaysFailed() {
         XCTAssertEqual(
-            SyncAnnouncement.text(errorMessage: nil, snapshots: [snapshot("Cursor", auth: .error)]),
+            SyncAnnouncement.text(errorMessage: nil, snapshots: [snapshot("Grok Build", auth: .error)]),
             "Sync failed for every provider"
         )
         XCTAssertEqual(SyncAnnouncement.text(errorMessage: "offline", snapshots: []), "Sync failed")

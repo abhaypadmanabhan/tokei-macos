@@ -12,7 +12,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     private let parser: CodexJSONLParser
     private let pricing: PricingService
     private let discoverer: any AccountDiscovering
-    private let discoveryContext: DiscoveryContext
+    private let baseContext: DiscoveryContext
     private let now: @Sendable () -> Date
     private let liveQuotaClient: CodexRateLimitClient?
     private let userDefaultsReader: ProviderUserDefaultsReader
@@ -53,7 +53,7 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         let inherited = codexDirectory == nil
             ? environment["CODEX_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
             : nil
-        self.discoveryContext = DiscoveryContext(
+        self.baseContext = DiscoveryContext(
             home: home,
             registeredRoots: registered,
             inheritedRoot: inherited,
@@ -132,18 +132,25 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
     ) async -> [ProviderAccountUsage] {
         guard let liveQuotaClient,
               userDefaultsReader.bool(forKey: Self.liveQuotaEnabledKey, defaultValue: true) else { return usages }
-        let currentIDs = Set(accounts.map(\.id))
+        // Only original provider roots may launch the CLI. Settings adds log readers only.
+        let liveRoots = Set(([baseContext.home.appendingPathComponent(".codex")]
+            + baseContext.registeredRoots + [baseContext.inheritedRoot].compactMap { $0 })
+            .map { $0.standardizedFileURL.path })
+        let probes = accounts.compactMap { account -> (id: String, root: URL)? in
+            guard let profile = account.profiles.first(where: { liveRoots.contains($0.root.path) }) else { return nil }
+            return (account.id, profile.root)
+        }
+        let currentIDs = Set(probes.map(\.id))
         liveReadings = liveReadings.filter { currentIDs.contains($0.key) }
         lastProbeAt = lastProbeAt.filter { currentIDs.contains($0.key) }
-        for account in accounts {
-            guard let profile = account.preferredProfile else { continue }
+        for account in probes {
             let date = now()
             if let previous = lastProbeAt[account.id], date.timeIntervalSince(previous) < 300 { continue }
             // Stamp before suspending, so another refresh cannot spawn for this account.
             lastProbeAt[account.id] = date
             // A failed/mismatched probe never clears the last good reading, and a
             // profile that switched identities during the request cannot borrow it.
-            if let reading = try? await liveQuotaClient.fetch(root: profile.root),
+            if let reading = try? await liveQuotaClient.fetch(root: account.root),
                reading.accountID == account.id,
                reading.windows.contains(where: { UtilizationEngine.usedPercent(from: $0) != nil }) {
                 liveReadings[account.id] = reading
@@ -266,6 +273,40 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         await parser.updateCalendar(calendar)
     }
 
+    /// Retry must re-read live quota even inside the five-minute automatic cadence,
+    /// including after a failed probe that already stamped `lastProbeAt`.
+    public func prepareForUserRefresh() async {
+        lastProbeAt.removeAll()
+    }
 }
 
 extension CodexProvider: CalendarAwareProvider {}
+extension CodexProvider: UserRefreshAwareProvider {}
+
+extension CodexProvider {
+    public static let localProfilesKey = "codexLocalProfiles"
+
+    /// Used in both a path component and a copyable shell command.
+    public static func isValidProfileName(_ name: String) -> Bool {
+        (1...48).contains(name.utf8.count) && name.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+        }
+    }
+
+    private var discoveryContext: DiscoveryContext {
+        let names = userDefaultsReader.stringArray(forKey: Self.localProfilesKey)
+        guard !names.isEmpty else { return baseContext }
+        let roots = names.filter(Self.isValidProfileName).compactMap { name -> URL? in
+            let root = baseContext.home.appendingPathComponent(".codex-\(name)", isDirectory: true)
+            let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+            guard (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                  (try? sessions.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+                  (try? sessions.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+            return root
+        }
+        return DiscoveryContext(
+            home: baseContext.home, registeredRoots: baseContext.registeredRoots + roots,
+            inheritedRoot: baseContext.inheritedRoot, fileManager: fileManager
+        )
+    }
+}

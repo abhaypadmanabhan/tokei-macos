@@ -9,7 +9,7 @@ final class ReviewSingleProviderGuardTests: XCTestCase {
                         confidence: confidence, source: "fixture", observedAt: now.addingTimeInterval(-age))
         } + [AgentWindow(type: "credits", usedPercent: 99, resetsAt: nil, confidence: "official",
                          source: "fixture", observedAt: now, bucketKey: "claude_extra_usage")]
-        let provider = AgentProvider(id: "cursor", displayName: "Cursor", windows: windows,
+        let provider = AgentProvider(id: "cursor", displayName: "Grok Build", windows: windows,
                                      tokensToday: 0, lastUpdated: now)
         return AgentSnapshot(generatedAt: now, providers: [provider], aggregateUtilizationPercent: 40,
                              recommendation: AgentRecommendation(routeTo: "cursor", avoid: [], reason: "fixture",

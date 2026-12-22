@@ -13,7 +13,7 @@ packages:
     majorVersion: 2.6.0
 settings:
   base:
-    MARKETING_VERSION: "0.15.1"
+    MARKETING_VERSION: "0.16.0"
     CURRENT_PROJECT_VERSION: "16"
     DEVELOPMENT_TEAM: ""
     MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -87,6 +87,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei.dev
         Release:
           CODE_SIGN_IDENTITY: "Developer ID Application: Abhay Padmanabhan (A47GG9FV27)"
           CODE_SIGN_STYLE: Manual
@@ -140,6 +142,7 @@ targets:
       - path: AIUsageDashboardApp/UI/Burn/BurnBoard.swift
       # Debug-only demo data for publishable captures; tested for no home path and no `@`.
       - path: AIUsageDashboardApp/App/DemoFixture.swift
+      - path: AIUsageDashboardApp/App/DemoFixture+Empty.swift
       - path: AIUsageDashboardApp/App/DemoMorningProof.swift
       # "Send work here next" words and states, read off RoutePlan (WP-C 2026-11-15).
       - path: AIUsageDashboardApp/UI/Components/RouteCopy.swift

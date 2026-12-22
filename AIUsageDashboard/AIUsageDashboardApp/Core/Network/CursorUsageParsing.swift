@@ -219,7 +219,8 @@ public struct CursorUsageSummary: Sendable, Equatable {
         }
         if let autoPercentUsed, let apiPercentUsed {
             return [
-                quotaWindow(percent: autoPercentUsed, label: "Cursor models", bucket: "cursor_auto", at: observedAt),
+                quotaWindow(percent: autoPercentUsed, label: "Grok Build models",
+                            bucket: "cursor_auto", at: observedAt),
                 quotaWindow(percent: apiPercentUsed, label: "Other models", bucket: "cursor_api", at: observedAt)
             ]
         }

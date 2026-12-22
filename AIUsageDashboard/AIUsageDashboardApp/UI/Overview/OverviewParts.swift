@@ -19,38 +19,19 @@ enum OverviewMetric: String, CaseIterable, Identifiable {
     }
 }
 
-/// Flat text buttons: the active one takes `ink` plus a 2px accent
-/// bottom tick (Padzy Invariant 4), the inactive one uses `ink3`. Settle animated,
-/// reduce-motion safe (gated by the caller passing a nil animation is unnecessary —
-/// the tick just snaps).
 struct OverviewMetricSelector: View {
     @Binding var metric: OverviewMetric
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: PadzySpace.l) {
+        Picker("Measure", selection: $metric.animation(reduceMotion ? nil : PadzyMotion.toggle)) {
             ForEach(OverviewMetric.allCases) { option in
-                let isActive = option == metric
-                Button {
-                    if reduceMotion { metric = option }
-                    else { withAnimation(PadzyMotion.toggle) { metric = option } }
-                } label: {
-                    VStack(spacing: 5) {
-                        Text(option.title)
-                            .font(.sans(size: 12.5, weight: .medium))
-                            .foregroundColor(isActive ? PadzyTheme.ink : PadzyTheme.ink3)
-                        Rectangle()
-                            .fill(isActive ? PadzyTheme.accent : Color.clear)
-                            .frame(width: 18, height: 2)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(isActive ? "selected" : "not selected")
-                .accessibilityAddTraits(isActive ? [.isSelected, .isButton] : .isButton)
+                Text(option.title).tag(option)
             }
-            Spacer(minLength: 0)
         }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .fixedSize()
     }
 }
 
@@ -140,7 +121,7 @@ struct AgentQuotaBars: View {
     @State private var filled = false
 
     var body: some View {
-        VStack(spacing: PadzySpace.m) {
+        VStack(spacing: PadzySpace.xl) {
             ForEach(rows) { row in
                 switch row.state {
                 case .live(let util): liveRow(row, util: util)
@@ -155,10 +136,10 @@ struct AgentQuotaBars: View {
 
     private func nameLabel(_ row: AgentQuotaRow) -> some View {
         HStack(spacing: PadzySpace.s) {
-            ProviderIcon(provider: row.id, size: 16)
+            ProviderIcon(provider: row.id, size: 21)
                 .accessibilityHidden(true)
             Text(row.name)
-                .font(.sans(size: 12, weight: .medium))
+                .font(.sans(size: 15, weight: .medium))
                 .foregroundColor(PadzyTheme.ink2)
                 .lineLimit(1)
         }
@@ -189,36 +170,38 @@ struct AgentQuotaBars: View {
     }
 
     private func liveRowContent(_ row: AgentQuotaRow, util: Utilization) -> some View {
-        VStack(spacing: 6) {
-            HStack(spacing: PadzySpace.s) {
-                nameLabel(row)
-                Spacer(minLength: 8)
-                Text("\(Int(round(util.usedPercent)))%")
-                    .font(.mono(size: 13.5, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundColor(PadzyTheme.ink)
-                    .rollingNumber(util.usedPercent, reduceMotion: reduceMotion)
+        HStack(alignment: .top, spacing: PadzySpace.l) {
+            nameLabel(row)
+                .frame(width: 148, alignment: .leading)
+            VStack(alignment: .leading, spacing: PadzySpace.s) {
+                track(util, pace: row.pace)
+                    .frame(height: 21)
+                if util.bucketKey == SharedQuotaPool.superGrokBucketKey {
+                    Text("Shared SuperGrok pool · counted once")
+                        .font(.sans(size: 12))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let pace = row.pace {
+                    PaceLine(pace: pace, resetAt: row.resetAt)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let caption = ConfidenceSource.quotaCaption(
+                    util.confidence, provider: row.name, observedAt: util.observedAt, now: Date(),
+                    refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+                ) {
+                    Text(caption)
+                        .font(.sans(size: 14))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            if util.bucketKey == SharedQuotaPool.superGrokBucketKey {
-                Text("Shared SuperGrok pool · counted once")
-                    .font(.sans(size: 12))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            track(util, pace: row.pace)
-            if let pace = row.pace {
-                PaceLine(pace: pace, resetAt: row.resetAt)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let caption = ConfidenceSource.quotaCaption(
-                util.confidence, provider: row.name, observedAt: util.observedAt, now: Date(),
-                refreshWindow: SavedAgeCopy.refreshWindow(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-            ) {
-                Text(caption)
-                    .font(.sans(size: 14))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            Text("\(Int(round(util.usedPercent)))%")
+                .font(.sans(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundColor(PadzyTheme.ink)
+                .frame(width: 54, alignment: .trailing)
+                .rollingNumber(util.usedPercent, reduceMotion: reduceMotion)
         }
         .contentShape(Rectangle())
     }

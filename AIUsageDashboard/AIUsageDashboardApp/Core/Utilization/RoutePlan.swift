@@ -62,6 +62,7 @@ public struct RoutePlan: Sendable, Equatable {
     // window durations and tie breaking have the same meaning on every surface.
     struct Priority {
         let avoid: Bool
+        let waste: ExpiringHeadroom?
         let expiringAt: Date?
         let roomRelativeToPace: Double
         let remainingPercent: Double
@@ -80,13 +81,23 @@ public struct RoutePlan: Sendable, Equatable {
                                         todayUsage: .unavailable, weekUsage: .unavailable)
         let expiring = 100 - used >= ExpiringHeadroomFinder.Policy.standard.minimumUnusedPercent
             ? ExpiringHeadroomFinder.find(in: [snapshot], now: now).first?.resetAt : nil
-        return Priority(avoid: used >= RouteTargetPolicy.agent.avoidThreshold, expiringAt: expiring,
+        // A roomy window cannot spend more than the tightest pool leaves.
+        let waste = 100 - used >= ExpiringHeadroomFinder.Policy.standard.minimumUnusedPercent
+            ? MorningBriefing.candidates(snapshots: [snapshot], now: now).first : nil
+        return Priority(avoid: used >= RouteTargetPolicy.agent.avoidThreshold, waste: waste, expiringAt: expiring,
                         roomRelativeToPace: (projectedPace?.elapsedPercent ?? 0) - used,
                         remainingPercent: 100 - used, tie: tie)
     }
 
     static func precedes(_ lhs: Priority, _ rhs: Priority) -> Bool {
         if lhs.avoid != rhs.avoid { return !lhs.avoid }
+        if !lhs.avoid {
+            if (lhs.waste != nil) != (rhs.waste != nil) { return lhs.waste != nil }
+            if let left = lhs.waste, let right = rhs.waste {
+                if left.unusedPercent != right.unusedPercent { return left.unusedPercent > right.unusedPercent }
+                if left.resetAt != right.resetAt { return left.resetAt < right.resetAt }
+            }
+        }
         if !lhs.avoid, lhs.expiringAt != rhs.expiringAt {
             return (lhs.expiringAt ?? .distantFuture) < (rhs.expiringAt ?? .distantFuture)
         }
@@ -158,6 +169,9 @@ public struct RoutePlan: Sendable, Equatable {
         let reason: String
         if order.avoid {
             reason = "Avoid this plan because only \(Int(order.remainingPercent.rounded()))% remains in its tightest window."
+        } else if let waste = order.waste, order.expiringAt == nil {
+            reason = "\(Int(waste.unusedPercent.rounded()))% unused, resets in "
+                + "\(AgentSnapshot.compactDuration(waste.resetAt.timeIntervalSince(now)))."
         } else if let reset = order.expiringAt {
             reason = "Use this plan before unused capacity resets in \(AgentSnapshot.compactDuration(reset.timeIntervalSince(now)))."
         } else if pace?.state == .behind {
@@ -171,7 +185,7 @@ public struct RoutePlan: Sendable, Equatable {
                            remainingPercent: order.remainingPercent, resetAt: peak.resetAt,
                            secondsToReset: peak.resetAt.map { max(0, $0.timeIntervalSince(now)) }, paceState: pace?.state,
                            disposition: order.avoid ? .avoid : .ready, reason: reason,
-                           validUntil: expiry, expiringAt: order.expiringAt), order))
+                           validUntil: expiry, expiringAt: order.expiringAt ?? order.waste?.resetAt), order))
     }
 
     private static func plainAccountLabel(_ value: String, index: Int) -> String {
@@ -186,7 +200,7 @@ public struct RoutePlan: Sendable, Equatable {
         switch id {
         case .claudeCode: return "Claude Code"
         case .codex: return "Codex"
-        case .cursor: return "Cursor"
+        case .cursor: return "Grok Build"
         case .antigravity: return "Antigravity"
         case .cline: return "Cline"
         case .opencode: return "opencode"

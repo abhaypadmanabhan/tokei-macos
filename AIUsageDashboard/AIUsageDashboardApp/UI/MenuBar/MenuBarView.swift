@@ -1,6 +1,8 @@
 import SwiftUI
 import AIUsageDashboardCore
 
+// swiftlint:disable file_length type_body_length
+
 /// Menu-bar popover (WP-5 rebuild to the "Tokei Dashboard" mockup, outline
 /// L566-606): one cohesive panel — TOKENS·TODAY hero with Δ, a plan-value +
 /// routing quota reading, the three busiest agents, and the two primary actions
@@ -194,14 +196,7 @@ struct MenuBarView: View {
                 }
                 footer
             } else {
-                BurnStrip(
-                    snapshot: burnBoard.snapshot,
-                    celebration: burnBoard.celebration(forSurfaceExposed: onScreen),
-                    onOpen: openBurn,
-                    onCelebrationFinished: { burnBoard.finish($0) }
-                )
-                HairlineDivider()
-                hero
+                compactStatusHeader
                 HairlineDivider()
                 VStack(alignment: .leading, spacing: PadzySpace.s) {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -217,12 +212,16 @@ struct MenuBarView: View {
                                 .accessibilityLabel(sentence)
                         }
                     }
+                    if let sentence = viewModel.unusedPaidPlansSentence {
+                        Text(sentence)
+                            .font(.sans(size: 12.5))
+                            .foregroundColor(PadzyTheme.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     RouteNextView(suggestion: viewModel.routeSuggestion, compact: true, showsHeading: true)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                HairlineDivider()
-                summary
                 HairlineDivider()
                 metricToggle
                 agents
@@ -287,51 +286,84 @@ struct MenuBarView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(viewModel.todayIsUnknown ? "—" : TokenFormatter.format(viewModel.menuBarTodayTotal))
-                .font(.mono(size: 34, weight: .semibold))
+                .font(.mono(size: 30, weight: .semibold))
                 .monospacedDigit()
                 .foregroundColor(numberInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .fixedSize(horizontal: false, vertical: true)
                 .rollingNumber(Double(viewModel.menuBarTodayTotal), reduceMotion: reduceMotion)
-            Text("tokens today · \(viewModel.todayCacheReadPhrase)")
-                .font(.sans(size: 13))
+            Text("tokens today")
+                .font(.sans(size: 12))
                 .foregroundColor(PadzyTheme.ink3)
-            if let refreshLine = freshness.line {
-                Text(refreshLine)
-                    .font(.sans(size: 13))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .padding(.top, 4)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(viewModel.todayIsUnknown
+            ? "Today's tokens unknown" : "\(viewModel.menuBarTodayTotal) tokens today")
     }
 
     // MARK: Summary (plan value)
 
-    private var summary: some View {
-        let card = scorecard
-        return HStack {
-            Text("Plan value")
-                .font(.sans(size: 12.5))
-                .foregroundColor(PadzyTheme.ink3)
-            Spacer(minLength: 8)
-            HStack(spacing: 8) {
-                Text(MaxxerMath.formatMultiple(card.totalValueMultiple))
-                    .font(.mono(size: 13.5, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundColor(numberInk)
-                    .rollingNumber(card.totalValueMultiple, reduceMotion: reduceMotion)
-                if let tier = card.tier {
-                    Text(tier.displayName)
-                        .font(.sans(size: 12))
-                        .foregroundColor(PadzyTheme.ink3)
+    private var compactStatusHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 8) {
+                hero
+                VStack(alignment: .trailing, spacing: 4) {
+                    summary
+                    burnBadge
                 }
+            }
+            if let refreshLine = freshness.line {
+                Text(refreshLine)
+                    .font(.sans(size: 12))
+                    .foregroundColor(PadzyTheme.ink3)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+    }
+
+    private var summary: some View {
+        let multiple = scorecard.totalValueMultiple
+        return HStack(spacing: 4) {
+            Text(MaxxerMath.formatMultiple(multiple))
+                .font(.mono(size: 13))
+                .foregroundColor(numberInk)
+            Text("plan value")
+                .font(.sans(size: 12))
+                .foregroundColor(PadzyTheme.ink3)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var burnBadge: some View {
+        let snapshot = burnBoard.snapshot
+        if snapshot.today.goal != nil || snapshot.streak.current > 0 {
+            Button(action: openBurn) {
+                HStack(spacing: 4) {
+                    BurnRing(progress: snapshot.today.progress, diameter: 10, lineWidth: 2,
+                             surface: PadzyTheme.menuPanel) { EmptyView() }
+                    if snapshot.streak.current > 0 {
+                        Text("\(snapshot.streak.current)d")
+                            .font(.mono(size: 13))
+                            .foregroundColor(PadzyTheme.ink)
+                        Text("streak")
+                            .font(.sans(size: 12))
+                            .foregroundColor(PadzyTheme.ink3)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(BurnCopy.progressText(snapshot.today.progress)) of today's goal, "
+                + "\(BurnCopy.todayAmount(snapshot.today)) \(BurnCopy.todayCaption(snapshot.today)), "
+                + BurnCopy.streakTitle(snapshot.streak))
+            .accessibilityHint("Opens the Burn tab")
+            .help("Open Burn in Tokei")
+        }
     }
 
     // MARK: Metric toggle + top agents
@@ -869,7 +901,7 @@ private func popoverVM() -> DashboardViewModel {
             weekUsage: .unavailable
         ),
         ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: TokenUsage(inputTokens: 1_100_000, confidence: .localParsed),
             weekUsage: .unavailable,
             warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]
@@ -904,3 +936,4 @@ extension DashboardViewModel {
         return reads > 0 ? "+ \(TokenFormatter.format(reads)) cache reads" : "excl. cache reads"
     }
 }
+// swiftlint:enable file_length type_body_length

@@ -12,11 +12,31 @@ struct RouteOutput: Encodable {
     let unknown: [AgentRouteUnknown]
     let advice: String
     var goingToWaste: [AgentWasteWindow] = []
+    struct ParallelPlan: Encodable {
+        let rowIDs: [String]
+        let unassigned: Int
+    }
+    var parallel: ParallelPlan?
+
+    // Reuse ranked, sanitized rows. A label is not an account selector, so never
+    // assume two labels for the same provider imply independent worker capacity.
+    mutating func planParallelWork(_ workers: Int) {
+        var seen = Set<String>()
+        var ids: [String] = []
+        if !stale && status == "ready" {
+            for row in rows where row.disposition == "ready" && seen.insert(row.provider).inserted {
+                ids.append(row.id)
+                if ids.count == workers { break }
+            }
+        }
+        parallel = ParallelPlan(rowIDs: ids, unassigned: workers - ids.count)
+    }
+
     // Keep the render clock out of the machine-readable contract.
     var evaluatedAt: Date? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case generatedAt, stale, status, rows, unknown, advice
+        case generatedAt, stale, status, rows, unknown, advice, parallel
         case goingToWaste = "going_to_waste"
     }
 
@@ -200,7 +220,7 @@ enum RouteFormatting {
         switch id {
         case "claude_code": return "Claude Code"
         case "codex": return "Codex"
-        case "cursor": return "Cursor"
+        case "cursor": return "Grok Build"
         case "antigravity": return "Antigravity"
         case "cline": return "Cline"
         case "opencode": return "opencode"

@@ -1,9 +1,7 @@
 #if DEBUG
 import Foundation
 import AIUsageDashboardCore
-
 private let demoProofStartedAt = Date()
-
 private func demoReadingTime() -> Date {
     let now = Date()
     let staleFor = UserDefaults.standard.double(forKey: "TokeiProofInitialStaleFor")
@@ -13,22 +11,14 @@ private func demoReadingTime() -> Date {
     }
     return now
 }
-
 /// Debug builds only: `-TokeiProofFixture demo` feeds every screen one fixed, fictional data
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
 /// quota series or the burn history while it is on, and writes none of them.
-///
-///     Tokei -TokeiProofFixture demo -TokeiProofRoute overview.quota
-///
 /// Every value is relative to launch time, so countdowns and "today" read the same on any day.
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-    static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
-    }
-
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -52,14 +42,12 @@ enum DemoFixture {
         }
         return values
     }
-
     /// Puts `defaults` in front of the saved preferences for this run only.
     static func installDefaults(into store: UserDefaults = .standard) {
         var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
         for (key, value) in defaults where arguments[key] == nil { arguments[key] = value }
         store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
-
     /// Where each agent's tightest window stood one period ago, for the popover's pace notch.
     /// Keyed like `MenuBarView.paceBaselines` (`<provider>_<window>`).
     static let paceBaselines: [String: Double] = [
@@ -67,9 +55,7 @@ enum DemoFixture {
         "codex_weekly": 28,
         "cursor_monthly": 64
     ]
-
     // MARK: Sync
-
     /// A view model whose every source is the demo: its sync engine's providers return
     /// `snapshots(now:)`, and its store, quota series, burn state and agent snapshot live in a
     /// folder under the temporary directory. Any refresh (launch, Sync now, a retry) therefore
@@ -106,7 +92,6 @@ enum DemoFixture {
             notifyBurn: { _, _ in }
         )
     }
-
     /// One demo agent. The initial stale interval proves silent recovery; `firstSyncFailed`
     /// throws only for Cursor so the real sync path combines fresh and missing readings.
     private struct DemoProvider: UsageProvider {
@@ -130,13 +115,12 @@ enum DemoFixture {
             return snapshot
         }
     }
-
     // MARK: Snapshots
-
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        if isEmpty { return emptySnapshots(now: now, calendar: calendar) }
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
             UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
@@ -166,7 +150,7 @@ enum DemoFixture {
             warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
         )
         let cursor = provider(
-            .cursor, "Cursor", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
+            .cursor, "Grok Build", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
                 window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
@@ -178,7 +162,7 @@ enum DemoFixture {
             .gemini, "Gemini", now: now, calendar: calendar, dailyScale: 1_100_000, seed: 5,
             models: [("gemini-3.5-flash", 1)],
             windows: [
-                window(.gemini, .daily, used: 47, resetIn: 14 * 3_600, duration: 86_400,
+                window(.gemini, .daily, used: 0, resetIn: 14 * 3_600, duration: 86_400,
                        observed: observed, now: now, bucket: "gemini_daily")
             ],
             warnings: []
@@ -188,7 +172,6 @@ enum DemoFixture {
         )
         return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
-
     /// Fictional failure states; the persistent temporary store also proves an offline relaunch.
     private static func statusVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         let variant = UserDefaults.standard.string(forKey: "TokeiDemoStatus")
@@ -215,7 +198,6 @@ enum DemoFixture {
             )
         }
     }
-
     /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put
     /// "Send work here next" in each of its other states, for proof captures.
     private static func routeVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
@@ -326,6 +308,7 @@ extension DemoFixture {
 
     private enum ProviderOrder {
         static var demo: [ProviderID] {
+            if isEmpty { return [.claudeCode, .codex, .cursor, .gemini, .antigravity] }
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
             if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
                 return base + [.copilot, .grok]
@@ -342,8 +325,24 @@ extension DemoFixture {
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
+                if variant == "unified" {
+                    let windows = [QuotaWindow(
+                        providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
+                        resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                        source: "cli-chat-proxy.grok.com/v1/billing", label: SharedQuotaPool.superGrokLabel,
+                        bucketKey: SharedQuotaPool.superGrokBucketKey, observedAt: now, windowDuration: 7 * 86_400
+                    )]
+                    return ProviderSnapshot(
+                        providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
+                        quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
+                        warnings: [ProviderWarning(
+                            message: "Usage source: Grok billing (unified plan).", level: .info
+                        )],
+                        lastSyncedAt: now
+                    )
+                }
                 return ProviderSnapshot(
-                    providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                     quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
                     warnings: [
                         ProviderWarning(message: "Plan: Super (active)", level: .info),

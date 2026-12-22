@@ -4,6 +4,10 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 
 | Feature | How to reach it | Expected result | Key files | Verification |
 | --- | --- | --- | --- | --- |
+| Account setup | Settings → Add account | Discover Claude profiles, track or remove local Codex and Antigravity histories. Only the original Codex roots may run live probes. | AccountSetupSection, CodexProvider, AntigravityConversationParser | CodexLiveQuotaTests, AntigravityConversationParserTests |
+| Grok offline | Open Grok with online quota disabled | Completed turns count locally without creating a quota reading. | GrokProvider | GrokProviderTests |
+| Parallel routing | Call get_route with workers set to 3 | At most one ready plan per provider. Queue unmatched tasks. | MCPServer, RouteFormatting | RouteMCPTests |
+| Overview | Switch Usage, Cost and Quota | Recommendation next to the selected total at desktop width, stacked on small windows. | OverviewView, OverviewParts | Demo overview.quota and overview.usage captures |
 | Idle paid plans (TOK-312) | Overview › under Send work here next | Up to two visible paid plans with a recorded last usage at least five local calendar days ago, highest monthly cost first. Recent use and unset costs show nothing; unknown history does not invent an age. Each icon/text line is one VoiceOver element. | `Core/Analytics/ProviderUsageDay.swift`, `UI/Overview/OverviewView.swift`, `App/DemoFixture.swift` | `IdlePaidPlanTests`, `DemoFixtureTests`; light/dark screenshot with `-TokeiProofFixture demo -TokeiProofRoute overview -TokeiProofWindowSize 1100x760 -ApplePersistenceIgnoreState YES`: Gemini paid $20/month, idle six days. |
 | Morning capacity briefing | Settings › Morning briefing; first refresh after the selected local hour | Waste requires at least 40% projected unused at reset at current pace; untouched known-length windows qualify only after halfway; unknown lengths use current unused share. Own switch defaults on; whole-hour picker defaults to 08:00. Turning briefing off leaves burns on. Existing burn-off users migrate to briefing off once. The master alerts switch still applies. Copy command appears for an installed, included routing target with a launch command, copies the popover command, and confirms “Copied”. | `Core/Notifications/MorningBriefing.swift`, `NotificationEngine.swift`; `UI/Settings/SettingsSections.swift` | `MorningBriefingTests`: 09:59 suppressed / 10:00 delivered, briefing-off burns, one-time migration and override; demo Settings screenshot with `-TokeiProofFixture demo -TokeiProofRoute settings` |
 | Connected agents (#4) | Agents › Connected agents; Add agent to show an absent agent | Only providers reporting installed from their own availability check or added with Show on appear, including credentials-only Cursor and Claude Code in custom config folders. Detected hidden providers stay manageable. An added absent provider reads “Not installed”; installed providers keep their existing capability tier. Antigravity CLI history under `~/.gemini/antigravity` counts as installed. | `UI/Connections/ConnectionsView.swift`, `UI/Connections/ConnectionRow.swift`, `UI/Connections/ConnectionsList.swift`, `Core/Providers/ProviderRegistry.swift`, `UI/Components/ProviderMetadata.swift`, `UI/AddAgent/AddAgentModel.swift` | Core scheme: `ConnectionsListTests`; Release before/after Agents proof on m1max (Design & QA) |
@@ -98,8 +102,8 @@ Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTes
 
 ### Morning capacity briefing
 
-On the first eligible refresh after the selected hour (08:00 local by default), one quiet notification names the largest
-unused flat-rate window resetting within seven days (at least 40% projected unused at reset at current pace; untouched known-length windows only after halfway, unknown length uses current unused share, confirmed
+On the first eligible refresh after the selected hour (08:00 local by default), one quiet notification prefers weekly or monthly windows, then falls back to shorter windows.
+Within each tier it names the largest unused flat-rate window resetting within seven days (at least 40% projected unused at reset at current pace; untouched known-length windows only after halfway, unknown length uses current unused share, confirmed
 reading younger than 30 minutes) and gives the shared RoutePlan suggestion. Existing
 master notification switch applies. Settings has a separate "Morning briefing" switch
 (default on) and an hour picker. Existing burn-off users migrate to briefing off once;
@@ -131,3 +135,11 @@ and `UI/Overview/OverviewView.swift`.
 
 
 Overview asks for missing monthly prices on up to two visible subscription plans, highest usage first. “Add price” opens and focuses that plan’s existing Settings field; saving a price removes the prompt.
+
+The popover shows last week’s unused paid-plan dollars from observed seven-day capacity, prorating monthly prices by 7/30. Missing prices or readings qualify the total as “of priced plans”; totals below $1 are hidden.
+
+| Waste-first routing (TOK-375) | Popover / Overview › Send work here next; `tokei route`; MCP `get_route` | Fresh morning-briefing waste candidates precede ordinary headroom; binding exhausted windows and exclusions still apply. No waste preserves existing ranking and copy. | `Core/Utilization/RoutePlan.swift`, `UI/Components/RouteCopy.swift` | `RoutePlanTests`: waste vs roomier, no waste, exhausted short window, stale and excluded; demo popover waste line agrees with route; route JSON. |
+## Debug app identity
+
+Build the app in Debug to use a separate `.dev` bundle identifier. Release keeps its installed identifier.
+Check the app targets in `AIUsageDashboard/project.yml` with `python3 scripts/test_debug_identity.py`.
