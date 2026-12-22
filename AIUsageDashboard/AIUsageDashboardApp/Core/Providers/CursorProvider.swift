@@ -73,7 +73,9 @@ public actor CursorProvider: UsageProvider {
         return await legacySnapshot(networkUsageEnabled: networkUsageEnabled, billingWarnings: billingWarnings)
     }
 
-    private func legacySnapshot(networkUsageEnabled: Bool, billingWarnings: [ProviderWarning]) async -> ProviderSnapshot {
+    private func legacySnapshot(
+        networkUsageEnabled: Bool, billingWarnings: [ProviderWarning]
+    ) async -> ProviderSnapshot {
         let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var warnings = state.warnings + billingWarnings
 
