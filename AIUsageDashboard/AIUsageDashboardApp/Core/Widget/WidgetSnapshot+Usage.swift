@@ -7,6 +7,7 @@ extension WidgetSnapshot {
         showingSaved: Bool, now: Date, excludedProviders: Set<ProviderID> = [],
         planCosts: MaxxerPlanCostStore? = nil
     ) -> Self {
+        let snapshots = SharedQuotaPool.deduplicated(snapshots, now: now)
         let visible = snapshots.filter { !hidden.contains($0.providerID) }
         let hiddenIDs = Set(hidden.map(\.rawValue))
         let issue = highestPriorityIssue(in: visible)

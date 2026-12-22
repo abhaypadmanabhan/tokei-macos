@@ -123,7 +123,7 @@ final class SharedQuotaPoolTests: XCTestCase {
         let raw = bothReportThePool
         let agent = AgentSnapshotWriter.buildSnapshot(from: raw, generatedAt: now, quotaSamples: [])
         XCTAssertEqual(agent.providers.flatMap(\.windows).filter { $0.bucketKey == "supergrok_pool" }.count, 1)
-        // The widget publishes token usage only, never quota percentages or pool windows.
+        // The widget quota sentence must name the same pool owner for raw and canonical readings.
         let widget = WidgetSnapshot.make(from: raw, hidden: [], previous: nil, showingSaved: false, now: now)
         let canonical = WidgetSnapshot.make(
             from: SharedQuotaPool.deduplicated(raw, now: now), hidden: [], previous: nil,
