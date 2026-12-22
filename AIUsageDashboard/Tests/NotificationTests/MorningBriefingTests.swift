@@ -397,5 +397,4 @@ extension MorningBriefingTests {
         XCTAssertNotNil(MorningBriefing.make(snapshots: input, now: now)?.wasteSentence)
         XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
     }
-
 }
