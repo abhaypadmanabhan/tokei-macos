@@ -11,7 +11,8 @@ public enum SharedQuotaPool {
     public static let superGrokBucketKey = "supergrok_pool"
     public static let superGrokLabel = "Grok family pool"
     public static let members = "Grok, Grok Bot, Grok Build"
-    public static let unknownNotice = "Tokei can’t tell whether these share one allowance, so they are shown separately."
+    public static let unknownNotice = "Tokei can’t tell whether these share one allowance, "
+        + "so they are shown separately."
 
     /// Only explicit legacy credits establish separate allowances. Missing evidence stays unknown.
     public static func disclosure(in snapshots: [ProviderSnapshot]) -> String? {

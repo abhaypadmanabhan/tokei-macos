@@ -226,7 +226,6 @@ enum DemoFixture {
             )
         }
     }
-
     private static func window(
         _ id: ProviderID, _ type: QuotaWindowType, used: Double, resetIn: TimeInterval, duration: TimeInterval?,
         observed: Date, now: Date, bucket: String, label: String? = nil
@@ -237,7 +236,6 @@ enum DemoFixture {
             label: label, bucketKey: bucket, observedAt: observed, windowDuration: duration
         )
     }
-
     private static func provider(
         _ id: ProviderID, _ name: String, now: Date, calendar: Calendar, dailyScale: Double, seed: Int,
         models: [(String, Double)], windows: [QuotaWindow], warnings: [ProviderWarning]
@@ -305,7 +303,6 @@ extension DemoFixture {
         let weekend = offset % 7 == 3 || offset % 7 == 4 ? 0.35 : 1.0
         return wave * jitter * weekend
     }
-
     private enum ProviderOrder {
         static var demo: [ProviderID] {
             if isEmpty { return [.claudeCode, .codex, .cursor, .gemini, .antigravity] }
@@ -318,7 +315,6 @@ extension DemoFixture {
                 ? base + [.grok] : base
         }
     }
-
     /// `-TokeiDemoCursorPool shared|separate|unknown` captures family allowance states.
     /// `live|missing` preserves the encrypted Super sign-in scenarios.
     private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
@@ -327,13 +323,15 @@ extension DemoFixture {
             switch snapshot.providerID {
             case .cursor:
                 if ["unified", "shared", "separate", "unknown"].contains(variant) {
+                    let separate = ["separate", "unknown"].contains(variant)
+                    let bucket = variant == "separate" ? "grok_build_credits"
+                        : (variant == "unknown" ? nil : SharedQuotaPool.superGrokBucketKey)
                     let windows = [QuotaWindow(
                         providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
                         resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
                         source: "cli-chat-proxy.grok.com/v1/billing",
-                        label: ["separate", "unknown"].contains(variant) ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
-                        bucketKey: variant == "separate" ? "grok_build_credits"
-                            : (variant == "unknown" ? nil : SharedQuotaPool.superGrokBucketKey), observedAt: now, windowDuration: 7 * 86_400
+                        label: separate ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
+                        bucketKey: bucket, observedAt: now, windowDuration: 7 * 86_400
                     )]
                     return ProviderSnapshot(
                         providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
@@ -369,7 +367,6 @@ extension DemoFixture {
             }
         }
     }
-
     /// Opt-in fictional providers for quota disclosure or chart palette proof.
     /// `-TokeiDemoChartProviders all` adds Copilot and Grok daily usage; defaults stay unchanged.
     private static func quotaDisclosureVariant(
@@ -390,7 +387,6 @@ extension DemoFixture {
         return base + [copilot, grok]
     }
 }
-
 extension DemoFixture {
     /// `-TokeiProofCacheUpgrade YES` holds the upgrade header for a demo capture without
     /// mutating the parser's real upgrade state. Ignored outside the demo fixture.
