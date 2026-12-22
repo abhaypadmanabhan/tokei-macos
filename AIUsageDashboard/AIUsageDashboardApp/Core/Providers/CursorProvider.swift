@@ -107,29 +107,10 @@ public actor CursorProvider: UsageProvider {
         let reported = serverMembership?.trimmingCharacters(in: .whitespacesAndNewlines)
         let membership = (reported?.isEmpty == false ? reported : state.membershipType)?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let canUseUnified = membership == nil || membership == ""
-            || CursorUsageSummary.isSuperGrokPlan(membership)
-        var unifiedWindows: [QuotaWindow]?
-        let unifiedEnabled = networkUsageEnabled && canUseUnified
-            && userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey)
-        if unifiedEnabled { unifiedWindows = await unifiedBillingWindows(warnings: &warnings) }
-        if encryptedSession {
-            warnings += encryptedSessionWarnings(
-                membershipType: membership, poolVisible: unifiedWindows?.isEmpty == false
-            )
-        }
-        let failedState = quotaState
-        await mergeCLILimits(
-            networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
+        await enrichQuota(
+            plan: (membership, encryptedSession), networkUsageEnabled: networkUsageEnabled,
+            windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
-        if let unifiedWindows {
-            quotaWindows = unifiedWindows
-            quotaState = QuotaFetchState(status: .eligible)
-        }
-        // Preserve the legacy CLI merge; the unified path must still trigger history carry-forward.
-        if unifiedEnabled, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
-            quotaState = failedState
-        }
         let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
@@ -148,21 +129,6 @@ public actor CursorProvider: UsageProvider {
             accounts: [quotaState.account(provider: id, windows: quotaWindows, today: today)],
             dailyCacheReadTotals: onlineUsage?.dailyCacheReads
         )
-    }
-
-    private func encryptedSessionWarnings(membershipType: String?, poolVisible: Bool) -> [ProviderWarning] {
-        var warnings: [ProviderWarning] = []
-        if CursorUsageSummary.isSuperGrokPlan(membershipType) {
-            warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
-        }
-        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType) && !poolVisible
-            ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
-            : ""
-        warnings.append(ProviderWarning(
-            message: Self.encryptedSignInWarning + pool,
-            level: .warning
-        ))
-        return warnings
     }
 
     /// CLI limits fill missing quota windows; online diagnostics and usage always survive.
@@ -305,6 +271,50 @@ public actor CursorProvider: UsageProvider {
 }
 
 extension CursorProvider {
+    private func enrichQuota(
+        plan: (membership: String?, encrypted: Bool), networkUsageEnabled: Bool,
+        windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
+    ) async {
+        let canUseUnified = plan.membership == nil || plan.membership == ""
+            || CursorUsageSummary.isSuperGrokPlan(plan.membership)
+        var unifiedWindows: [QuotaWindow]?
+        let unifiedEnabled = networkUsageEnabled && canUseUnified
+            && userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey)
+        if unifiedEnabled { unifiedWindows = await unifiedBillingWindows(warnings: &warnings) }
+        if plan.encrypted {
+            warnings += encryptedSessionWarnings(
+                membershipType: plan.membership, poolVisible: unifiedWindows?.isEmpty == false
+            )
+        }
+        let failedState = state
+        await mergeCLILimits(
+            networkUsageEnabled: networkUsageEnabled, windows: &windows, state: &state, warnings: &warnings
+        )
+        if let unifiedWindows {
+            windows = unifiedWindows
+            state = QuotaFetchState(status: .eligible)
+        }
+        // Preserve the legacy CLI merge; the unified path must still trigger history carry-forward.
+        if unifiedEnabled, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
+            state = failedState
+        }
+    }
+
+    private func encryptedSessionWarnings(membershipType: String?, poolVisible: Bool) -> [ProviderWarning] {
+        var warnings: [ProviderWarning] = []
+        if CursorUsageSummary.isSuperGrokPlan(membershipType) {
+            warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
+        }
+        let pool = CursorUsageSummary.isSuperGrokPlan(membershipType) && !poolVisible
+            ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+            : ""
+        warnings.append(ProviderWarning(
+            message: Self.encryptedSignInWarning + pool,
+            level: .warning
+        ))
+        return warnings
+    }
+
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
         let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)

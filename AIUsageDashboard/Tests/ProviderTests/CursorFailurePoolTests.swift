@@ -19,7 +19,9 @@ extension CursorProviderTests {
         let summary = server.map {
             Data(CursorFixtures.usageSummary.replacingOccurrences(of: "\"pro\"", with: "\"\($0)\"").utf8)
         }
-        let billing = FailurePoolBilling(allowed: server == nil || server == "  " || server == "super" || encrypted || missing)
+        let billing = FailurePoolBilling(
+            allowed: server == nil || server == "  " || server == "super" || encrypted || missing
+        )
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CursorLimitsFixtureProtocol.self]
         let session = URLSession(configuration: config)
