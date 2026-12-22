@@ -6,6 +6,7 @@ extension WidgetSnapshot {
         from snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, previous: Self?,
         showingSaved: Bool, now: Date
     ) -> Self {
+        if let proof = proofSnapshot(now: now) { return proof }
         let visible = snapshots.filter { !hidden.contains($0.providerID) }
         let hiddenIDs = Set(hidden.map(\.rawValue))
         let issue = highestPriorityIssue(in: visible)
