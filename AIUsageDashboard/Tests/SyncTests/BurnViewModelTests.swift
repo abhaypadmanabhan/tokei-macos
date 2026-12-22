@@ -47,6 +47,17 @@ final class BurnViewModelTests: XCTestCase {
         return (model, sync, burnStore, store, watcher)
     }
 
+    func testUnusedDollarsCalculationRunsOffMainAndPublishesResult() async {
+        let (model, _, _, _, _) = setup(snapshot: f.snapshot(days: [:]), probe: BurnProbe())
+        let threads = OSAllocatedUnfairLock(initialState: [Bool]())
+        await model.recomputeBurn(saved: true, unusedDollarsSentence: { _, _, _, _ in
+            threads.withLock { $0.append(Thread.isMainThread) }
+            return "Last week: $18 of your paid plans went unused"
+        })
+        XCTAssertEqual(threads.withLock { $0 }, [false])
+        XCTAssertEqual(model.unusedPaidPlansSentence, "Last week: $18 of your paid plans went unused")
+    }
+
     func testRefreshSetsBurnAndPersistsOffMainAndNotifiesFromLive() async {
         let probe = BurnProbe()
         let offMain = OSAllocatedUnfairLock(initialState: false)
