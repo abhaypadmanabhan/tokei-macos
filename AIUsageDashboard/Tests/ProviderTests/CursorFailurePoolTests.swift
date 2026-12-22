@@ -108,6 +108,8 @@ extension CursorProviderTests {
     func testServerSuperOverridesSavedPro() async throws {
         let snapshot = try await failurePoolSnapshot(membership: "pro")
         XCTAssertEqual(snapshot.quotaWindows.map(\.bucketKey), ["supergrok_pool"])
+        XCTAssertEqual(snapshot.quotaWindows.first?.used, 37)
+        XCTAssertEqual(snapshot.quotaWindows.first?.source, "cli-chat-proxy.grok.com/v1/billing")
     }
 
     func testSummaryProSurvivesCSVFailureAndCarriesCursorWindows() async throws {
