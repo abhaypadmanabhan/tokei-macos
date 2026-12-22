@@ -102,8 +102,8 @@ Verify with `MenuBarLabelModelTests`, `SyncAnnouncementTests`, `SyncAnnouncerTes
 
 ### Morning capacity briefing
 
-On the first eligible refresh after the selected hour (08:00 local by default), one quiet notification names the largest
-unused flat-rate window resetting within seven days (at least 40% projected unused at reset at current pace; untouched known-length windows only after halfway, unknown length uses current unused share, confirmed
+On the first eligible refresh after the selected hour (08:00 local by default), one quiet notification prefers weekly or monthly windows, then falls back to shorter windows.
+Within each tier it names the largest unused flat-rate window resetting within seven days (at least 40% projected unused at reset at current pace; untouched known-length windows only after halfway, unknown length uses current unused share, confirmed
 reading younger than 30 minutes) and gives the shared RoutePlan suggestion. Existing
 master notification switch applies. Settings has a separate "Morning briefing" switch
 (default on) and an hour picker. Existing burn-off users migrate to briefing off once;
