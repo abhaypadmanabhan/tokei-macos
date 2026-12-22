@@ -200,6 +200,13 @@ final class DemoFixtureTests: XCTestCase {
             let family = snapshots.filter { [.grok, .cursor].contains($0.providerID) }
             let windows = family.flatMap(\.quotaWindows)
             XCTAssertEqual(windows.count, variant == "shared" ? 1 : 2)
+            let grok = try XCTUnwrap(family.first { $0.providerID == .grok })
+            let grokDetail = ProviderDetailQuota(snapshot: grok, snapshots: snapshots, now: now)
+            if variant != "shared" {
+                XCTAssertFalse(grok.quotaWindows.contains { $0.bucketKey == SharedQuotaPool.superGrokBucketKey })
+                XCTAssertFalse(grokDetail.windows.contains { $0.label == "Grok family pool" })
+                XCTAssertNotEqual(SharedQuotaPool.disclosure(in: snapshots), SharedQuotaPool.members)
+            }
             let build = try XCTUnwrap(family.first { $0.providerID == .cursor })
             let detail = ProviderDetailQuota(snapshot: build, snapshots: snapshots, now: now)
             XCTAssertEqual(detail.windows.count, 1)

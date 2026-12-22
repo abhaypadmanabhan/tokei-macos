@@ -50,6 +50,7 @@ final class GrokFamilySignalsTests: XCTestCase {
         let provider = GrokProvider(grokHome: home, client: UnknownFamilyBilling(), userDefaults: defaults)
         let snapshot = try await provider.fetchSnapshot()
         let info = snapshot.warnings.filter { $0.message == "Grok family sharing is unknown; readings kept separate." }
+        XCTAssertEqual(SharedQuotaPool.disclosure(in: [snapshot]), SharedQuotaPool.unknownGrokFamilyNotice)
         XCTAssertEqual(info.count, 1)
         XCTAssertEqual(info.first?.level, .info)
         XCTAssertEqual(snapshot.quotaWindows.first?.bucketKey, "grok_build_credits")
