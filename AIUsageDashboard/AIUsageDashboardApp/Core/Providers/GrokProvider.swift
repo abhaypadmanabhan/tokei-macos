@@ -68,6 +68,9 @@ public actor GrokProvider: UsageProvider, CalendarAwareProvider {
                 )])
             }
             var warnings: [ProviderWarning] = []
+            if summary.isUnifiedPool == nil {
+                warnings.append(ProviderWarning(message: SharedQuotaPool.unknownGrokFamilyNotice, level: .info))
+            }
             if let tier = summary.subscriptionTier {
                 warnings.append(ProviderWarning(message: "Plan: \(tier)", level: .info))
             }

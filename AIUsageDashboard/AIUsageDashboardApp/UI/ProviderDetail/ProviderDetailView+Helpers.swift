@@ -5,6 +5,27 @@ import AIUsageDashboardCore
 // They sit apart from the view file because every section file uses them and none owns them.
 
 extension ProviderDetailView {
+    var headerWithSharingNotice: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.xxl) {
+            header
+            grokSharingNotice
+        }
+    }
+
+    /// A single neutral line, even if the provider carries duplicate family notices.
+    /// Other info metadata remains hidden here.
+    @ViewBuilder
+    var grokSharingNotice: some View {
+        if snapshot.warnings.contains(where: {
+            $0.level == .info && $0.message == SharedQuotaPool.unknownGrokFamilyNotice
+        }) {
+            Text(SharedQuotaPool.unknownGrokFamilyNotice)
+                .font(.sans(size: 15))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: - Shared helpers
 
     /// Utilization percent for a window, matching the app's established gauge idiom

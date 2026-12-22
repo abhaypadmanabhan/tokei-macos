@@ -3,6 +3,25 @@ import Foundation
 import AIUsageDashboardCore
 
 extension DemoFixture {
+    static func unknownSharingSnapshots(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        snapshots.map { snapshot in
+            let isGrok = snapshot.providerID == .grok
+            guard isGrok || snapshot.providerID == .cursor else { return snapshot }
+            return ProviderSnapshot(
+                providerID: snapshot.providerID, displayName: isGrok ? "Grok" : "Grok Build",
+                authStatus: .authenticated,
+                quotaWindows: [QuotaWindow(
+                    providerID: snapshot.providerID, type: .weekly, used: isGrok ? 33 : 21, limit: 100,
+                    resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                    source: "demo fixture", bucketKey: isGrok ? "grok_build_credits" : "cursor_auto",
+                    observedAt: now, windowDuration: 7 * 86_400
+                )], todayUsage: .unavailable, weekUsage: .unavailable,
+                warnings: [ProviderWarning(message: SharedQuotaPool.unknownGrokFamilyNotice, level: .info)],
+                lastSyncedAt: now
+            )
+        }
+    }
+
     static var isActive: Bool {
         UserDefaults.standard.string(forKey: "TokeiProofFixture")
             .map { [launchValue, "empty"].contains($0) } ?? false

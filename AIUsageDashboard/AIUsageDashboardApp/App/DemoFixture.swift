@@ -322,6 +322,7 @@ extension DemoFixture {
     /// `-TokeiDemoCursorPool live|missing`: encrypted Super sign-in with no Cursor window.
     private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
+        if variant == "unknown" { return unknownSharingSnapshots(snapshots, now: now) }
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
