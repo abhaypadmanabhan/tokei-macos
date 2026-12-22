@@ -89,10 +89,7 @@ public actor CursorProvider: UsageProvider {
                 encryptedSession = true
             case .missingSession:
                 quotaState = QuotaFetchState(status: .expiredCredentials)
-                warnings.append(ProviderWarning(
-                    message: "Open Grok Build and sign in to see usage.",
-                    level: .warning
-                ))
+                warnings.append(ProviderWarning(message: "Open Grok Build and sign in to see usage.", level: .warning))
             case .failure(let failure, let membership):
                 serverMembership = membership
                 quotaState = failure
