@@ -112,6 +112,13 @@ final class SharedQuotaPoolTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(agent.aggregateUtilizationPercent), 28.5, accuracy: 0.001)
     }
 
+    func testLegacyBuildCreditsStaySeparateFromSharedPool() throws {
+        let data = Data(#"{"config":{"creditUsagePercent":12,"isUnifiedBillingUser":false}}"#.utf8)
+        let summary = try XCTUnwrap(GrokBillingSummary.decode(data))
+        let raw = [snapshot(.grok, summary.quotaWindows(observedAt: now)), snapshot(.cursor, [pool(.cursor, used: 7)])]
+        XCTAssertEqual(SharedQuotaPool.deduplicated(raw, now: now).flatMap(\.quotaWindows).count, 2)
+    }
+
     func testSnapshotBoundariesDoNotPublishDuplicatePool() {
         let raw = bothReportThePool
         let agent = AgentSnapshotWriter.buildSnapshot(from: raw, generatedAt: now, quotaSamples: [])

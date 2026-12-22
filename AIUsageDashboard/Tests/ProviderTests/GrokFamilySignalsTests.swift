@@ -22,6 +22,15 @@ final class GrokFamilySignalsTests: XCTestCase {
         }
     }
 
+    func testOtherMembershipNamesNeverTagTheFamilyPool() throws {
+        for membership in ["premium", "ultra", "SuperGrok", "X Premium+", "pro"] {
+            let body = "{\"membershipType\":\"\(membership)\",\"individualUsage\":{\"plan\":{"
+                + "\"totalPercentUsed\":7,\"autoPercentUsed\":5,\"apiPercentUsed\":9}}}"
+            let summary = try XCTUnwrap(CursorUsageSummary.decode(Data(body.utf8)))
+            XCTAssertEqual(summary.quotaWindows(observedAt: nil).map(\.bucketKey), ["cursor_auto", "cursor_api"])
+        }
+    }
+
     func testTierWithoutFlagStaysUnknown() throws {
         let data = Data(#"{"subscription_tier":"SuperGrok","config":{"creditUsagePercent":7}}"#.utf8)
         let summary = try XCTUnwrap(GrokBillingSummary.decode(data))
