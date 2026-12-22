@@ -594,7 +594,7 @@ private func previewSnapshot(
             previewSnapshot(.codex, name: "Codex",
                             month: TokenUsage(inputTokens: 14_000_000, outputTokens: 2_100_000, confidence: .localParsed),
                             lifetime: TokenUsage(inputTokens: 120_000_000, confidence: .localParsed)),
-            previewSnapshot(.cursor, name: "Cursor"),
+            previewSnapshot(.cursor, name: "Grok Build")
         ]))
         .frame(width: 980, height: 700)
         .background(PadzyTheme.ground)

@@ -243,10 +243,10 @@ final class LiveFailureRegressionTests: XCTestCase {
     }
 
     func testFailuresAreAddedAfterThreeHealthyRows() {
-        let ranked = ["Claude", "Codex", "Cursor", "Gemini", "Grok"]
+        let ranked = ["Claude", "Codex", "Grok Build", "Gemini", "Grok"]
         let failing: Set<String> = ["Claude", "Gemini"]
         XCTAssertEqual(StatusRows.keepingFailures(ranked, limit: 3) { failing.contains($0) },
-                       ["Codex", "Cursor", "Grok", "Claude", "Gemini"])
+                       ["Codex", "Grok Build", "Grok", "Claude", "Gemini"])
     }
 
     /// The view is not part of Core; check its call-site contract as the existing saved-row
@@ -259,7 +259,7 @@ final class LiveFailureRegressionTests: XCTestCase {
         XCTAssertTrue(model.todayIsUnknown)
         XCTAssertFalse(model.isAvailable(.cursor))
         XCTAssertEqual(ProviderStatusLine.line(for: failed, now: now),
-                       ProviderStatusLine(text: "Couldn't reach Cursor", action: .retry))
+                       ProviderStatusLine(text: "Couldn't reach Grok Build", action: .retry))
         let source = try uiSource("MenuBar/MenuBarView.swift")
         let start = try XCTUnwrap(source.range(of: "private var rowSnapshots:")).upperBound
         let end = try XCTUnwrap(source.range(of: "/// Plan-value", range: start..<source.endIndex)).lowerBound
@@ -331,11 +331,11 @@ extension LiveFailureRegressionTests {
         let clock = OSAllocatedUnfairLock(initialState: start)
         let cursor = RefreshSequence(snapshots: dates.enumerated().map { index, date in
             ProviderSnapshot(
-                providerID: .cursor, displayName: "Cursor",
+                providerID: .cursor, displayName: "Grok Build",
                 authStatus: index == 0 ? .authenticated : .unauthenticated,
                 todayUsage: index == 0 ? TokenUsage(inputTokens: 500_000, confidence: .exact) : .unavailable,
                 weekUsage: .unavailable, lastSyncedAt: date,
-                accounts: [ProviderAccountUsage(id: "cursor", label: "Cursor", quotaWindows: [],
+                accounts: [ProviderAccountUsage(id: "cursor", label: "Grok Build", quotaWindows: [],
                     todayUsage: .unavailable, quotaStatus: index == 0 ? .eligible : .expiredCredentials)]
             )
         })
@@ -371,7 +371,7 @@ extension LiveFailureRegressionTests {
 
 private struct ThrowingRefresh: UsageProvider {
     let id: ProviderID = .cursor
-    let displayName = "Cursor"
+    let displayName = "Grok Build"
     let capabilities: ProviderCapabilities = [.quota]
 
     func detectAvailability() async -> ProviderAvailability { .installed }

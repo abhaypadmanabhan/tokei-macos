@@ -111,7 +111,7 @@ public actor CursorStateDBParser {
                 isAuthenticated: false,
                 warnings: [
                     ProviderWarning(
-                        message: "Cursor local state database could not be read: \(detail)",
+                        message: "Grok Build local state database could not be read: \(detail)",
                         level: .warning
                     )
                 ]
@@ -139,7 +139,7 @@ public actor CursorStateDBParser {
         var database: OpaquePointer?
         let openResult = sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil)
         guard openResult == SQLITE_OK, let database else {
-            let message = database.map { sqliteMessage($0) } ?? "unable to open copied Cursor state database"
+            let message = database.map { sqliteMessage($0) } ?? "unable to open copied Grok Build state database"
             if let database { sqlite3_close(database) }
             throw SQLiteReadError(message: message)
         }

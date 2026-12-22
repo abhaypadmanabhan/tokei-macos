@@ -229,7 +229,7 @@ enum AgentSnapshotFixtures {
         },
         {
           "id": "cursor",
-          "displayName": "Cursor",
+          "displayName": "Grok Build",
           "tokensToday": 1380000,
           "lastUpdated": "2026-07-27T11:40:00Z",
           "windows": []

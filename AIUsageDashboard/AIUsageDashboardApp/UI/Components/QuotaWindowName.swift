@@ -31,7 +31,7 @@ enum QuotaWindowName {
         return "\(type) window"
     }
 
-    /// "Claude Code · account-1", or just "Cursor" for a provider without accounts.
+    /// "Claude Code · account-1", or just "Grok Build" for a provider without accounts.
     static func owner(of reading: AccountPressureReading) -> String {
         reading.namesAccount ? "\(reading.providerName) · \(reading.accountLabel)" : reading.providerName
     }

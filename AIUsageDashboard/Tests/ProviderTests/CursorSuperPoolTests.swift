@@ -25,7 +25,7 @@ extension CursorProviderTests {
         XCTAssertTrue(messages.contains {
             $0.contains("encrypted in the macOS keychain") && $0.contains("SuperGrok pool")
         })
-        XCTAssertFalse(messages.contains { $0.contains("no Cursor session could be read") })
+        XCTAssertFalse(messages.contains { $0.contains("no Grok Build session could be read") })
     }
 
     func testEncryptedSignInOnOtherPlansDoesNotMentionThePool() async throws {

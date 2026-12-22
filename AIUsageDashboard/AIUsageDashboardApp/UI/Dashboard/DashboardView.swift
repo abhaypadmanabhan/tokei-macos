@@ -303,7 +303,7 @@ private func previewViewModel() -> DashboardViewModel {
             weekUsage: TokenUsage(inputTokens: 900_000, outputTokens: 300_000, confidence: .exact),
             warnings: []
         ),
-        ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+        ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                          quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
                          warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]),
     ]

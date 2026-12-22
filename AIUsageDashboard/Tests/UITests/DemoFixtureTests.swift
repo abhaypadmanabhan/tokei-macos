@@ -121,6 +121,7 @@ final class DemoFixtureTests: XCTestCase {
         let now = self.now
         let model = DashboardViewModel(calendar: calendar, now: { now }, burnDefaults: defaults)
         model.snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        XCTAssertEqual(model.snapshots.first { $0.providerID == .gemini }?.quotaWindows.first?.used, 0)
         XCTAssertEqual(model.overviewIdlePaidPlans.map(\.text),
                        ["Gemini: paid $20/month, not used in 6 days"])
     }
@@ -129,7 +130,7 @@ final class DemoFixtureTests: XCTestCase {
     /// plan to avoid, with no stale reading.
     func testTheRouteShowsARecommendationARunnerUpAndAPlanToAvoid() {
         let plan = RoutePlan.make(snapshots: DemoFixture.snapshots(now: now, calendar: calendar), now: now)
-        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .claudeCode, .gemini, .cursor])
+        XCTAssertEqual(plan.rows.map(\.providerID), [.codex, .gemini, .claudeCode, .cursor])
         XCTAssertEqual(plan.recommendation?.providerID, .codex)
         XCTAssertNotNil(plan.recommendation?.expiringAt)
         XCTAssertEqual(plan.rows.last?.disposition, .avoid)
@@ -199,8 +200,8 @@ final class DemoFixtureTests: XCTestCase {
             XCTAssertTrue(cursor.quotaWindows.isEmpty)
             XCTAssertTrue(cursor.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice })
             XCTAssertTrue(cursor.warnings.contains {
-                $0.level == .warning && $0.message == "Cursor keeps its sign-in encrypted in the macOS keychain, "
-                    + "so Tokei can't read Cursor usage online."
+                $0.level == .warning && $0.message == "Grok Build keeps its sign-in encrypted in the macOS keychain, "
+                    + "so Tokei can't read Grok Build usage online."
                     + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
             })
             XCTAssertEqual(DemoFixture.defaults["provider_hidden_grok"] as? Bool, false)
@@ -236,5 +237,42 @@ final class DemoFixtureTests: XCTestCase {
 
         XCTAssertEqual(store.double(forKey: "maxxer.planCost.claude_code"), 100)
         XCTAssertEqual(store.persistentDomain(forName: suite)?["maxxer.planCost.claude_code"] as? Double, 42)
+    }
+}
+
+extension DemoFixtureTests {
+    @MainActor
+    func testEmptyFixtureHasZeroActivityLiveQuotasAndFailureAfterRefresh() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiProofFixture"] = "empty"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        XCTAssertTrue(DemoFixture.isActive)
+        testTheFixtureHoldsNoHomePathNoAtSignAndNoUserName()
+        let model = DemoFixture.viewModel()
+        await model.refresh()
+        XCTAssertEqual(model.snapshots.map(\.providerID).sorted { $0.rawValue < $1.rawValue },
+                       [ProviderID.claudeCode, .codex, .cursor, .gemini, .antigravity]
+                        .sorted { $0.rawValue < $1.rawValue })
+        let burn = BurnBoard(viewModel: model).snapshot
+        XCTAssertEqual(burn.today.tokens, 0)
+        XCTAssertEqual(burn.today.valueUSD ?? 0, 0)
+        XCTAssertFalse(burn.today.goalHit)
+        XCTAssertEqual(burn.streak.current, 0)
+        XCTAssertFalse(burn.streak.todayHit)
+        XCTAssertTrue(burn.expiring.isEmpty)
+        XCTAssertTrue(burn.moments.isEmpty)
+        for snapshot in model.snapshots {
+            XCTAssertEqual(snapshot.todayUsage.totalTokens, 0)
+            XCTAssertTrue(snapshot.dailyTotals?.values.allSatisfy { $0 == 0 } ?? false)
+            if snapshot.providerID == .antigravity {
+                XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .requestFailed)
+            } else {
+                XCTAssertFalse(snapshot.quotaWindows.isEmpty)
+            }
+            XCTAssertEqual(DemoFixture.defaults["provider_hidden_\(snapshot.providerID.rawValue)"] as? Bool, false)
+        }
     }
 }

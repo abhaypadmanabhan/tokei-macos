@@ -13,7 +13,7 @@ extension CursorProviderTests {
 
         let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
 
-        XCTAssertFalse(snapshot.warnings.contains { $0.message.contains("Open Cursor and sign in") })
+        XCTAssertFalse(snapshot.warnings.contains { $0.message.contains("Open Grok Build and sign in") })
         XCTAssertEqual(defaults.liveUsageReadCount, 1)
         XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .disabled)
         XCTAssertNil(snapshot.todayUsage.totalTokens)
@@ -40,7 +40,7 @@ extension CursorProviderTests {
 
         XCTAssertEqual(online.todayUsage.totalTokens, 1500)
         XCTAssertEqual(online.accounts?.first?.quotaStatus, .eligible)
-        XCTAssertFalse(online.warnings.contains { $0.message.contains("Open Cursor and sign in") })
+        XCTAssertFalse(online.warnings.contains { $0.message.contains("Open Grok Build and sign in") })
         XCTAssertEqual(fileManager.cursorSnapshotDirectories.count, 2,
                        "Enabling live usage must not reuse the cached token-free parse")
     }

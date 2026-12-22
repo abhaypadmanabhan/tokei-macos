@@ -53,7 +53,7 @@ final class PopoverPaceTests: XCTestCase {
                 let data = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])!
                 try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("cursor-quota-row.png"))
             }
-            print("PASS real Cursor quota row renders with arrow.up.right, delta 18")
+            print("PASS real Grok Build quota row renders with arrow.up.right, delta 18")
             // Compare the production view's drawing inputs, not independently rasterized PNGs.
             // SwiftUI/SF Symbols may rasterize identical marks differently offscreen.
             for (used, expected, symbol) in [
@@ -103,6 +103,13 @@ final class PopoverPaceTests: XCTestCase {
     }
     """
 
+    func testCompactHeaderKeepsPaceInProviderRows() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        XCTAssertFalse(menu.contains("BurnStrip("))
+        let header = try declaration("private var compactStatusHeader:", in: menu)
+        XCTAssertFalse(header.contains("PaceMark("))
+    }
+
     func testRealQuotaRowKeepsCursorAheadMarkAndSharedStyleOffscreen() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let declarations = try [
@@ -110,14 +117,14 @@ final class PopoverPaceTests: XCTestCase {
             "private func tightestUtil(", "private func baseline(",
             "private func quotaBarColor(", "private func resetText("
         ].map { try declaration($0, in: menu) }.joined(separator: "\n")
-        let files = [
+        let production = try [
             "UI/Components/PadzyTheme.swift", "UI/Components/AgentTint.swift",
             "UI/Components/ProviderMetadata.swift", "UI/Components/ProviderIcon.swift",
             "UI/Components/SavedAgeCopy.swift", "UI/Components/PaceCopy.swift",
             "UI/Components/PaceViews.swift", "UI/Components/ProviderVisibility.swift",
-            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift", "App/DemoMorningProof.swift"
-        ]
-        let production = try files.map(source).joined(separator: "\n")
+            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift",
+            "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
+        ].map(source).joined(separator: "\n")
         let bar = try declaration("private struct MenuQuotaBar", in: menu)
         let program = production + "\n" + bar + "\n" + """
         @MainActor
@@ -149,7 +156,7 @@ final class PopoverPaceTests: XCTestCase {
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
         let output = try run([executable.path], folder: folder)
-        XCTAssertTrue(output.contains("PASS real Cursor quota row renders with arrow.up.right, delta 18"), output)
+        XCTAssertTrue(output.contains("PASS real Grok Build quota row renders with arrow.up.right, delta 18"), output)
         XCTAssertTrue(output.contains("PASS provider parity at both thresholds"), output)
         print(output)
         let tokenRow = try declaration("private func tokenRow(", in: menu)

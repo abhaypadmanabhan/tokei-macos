@@ -93,6 +93,8 @@ public final class DashboardViewModel: ObservableObject {
         burnTask?.cancel()
     }
 
+    @Published public var unusedPaidPlansSentence: String?
+
     /// Opens Settings at one provider's live-quota and sign-in rows.
     public func openSetup(for providerID: ProviderID) {
         settingsFocus = providerID
