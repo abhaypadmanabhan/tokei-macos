@@ -266,6 +266,9 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(retriedCalls, 2)
     }
 
+}
+
+extension CodexLiveQuotaTests {
     func testUserRefreshReprobesCodexInsideTheFiveMinuteWindow() async throws {
         let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
         try writeLog(at: clock.read())
