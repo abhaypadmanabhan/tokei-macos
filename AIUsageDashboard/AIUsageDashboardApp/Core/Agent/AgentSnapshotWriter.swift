@@ -56,6 +56,7 @@ public actor AgentSnapshotWriter {
         from snapshots: [ProviderSnapshot], generatedAt: Date, burn: BurnSnapshot? = nil,
         quotaSamples: [QuotaSample], excludedProviders: Set<ProviderID> = []
     ) -> AgentSnapshot {
+        let snapshots = SharedQuotaPool.deduplicated(snapshots, now: generatedAt)
         let headlineDecisions = Dictionary(
             uniqueKeysWithValues: snapshots.compactMap { snapshot -> (ProviderID, AccountQuotaDecision)? in
                 guard let accounts = snapshot.accounts,

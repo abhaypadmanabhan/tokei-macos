@@ -112,6 +112,19 @@ final class SharedQuotaPoolTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(agent.aggregateUtilizationPercent), 28.5, accuracy: 0.001)
     }
 
+    func testSnapshotBoundariesDoNotPublishDuplicatePool() {
+        let raw = bothReportThePool
+        let agent = AgentSnapshotWriter.buildSnapshot(from: raw, generatedAt: now, quotaSamples: [])
+        XCTAssertEqual(agent.providers.flatMap(\.windows).filter { $0.bucketKey == "supergrok_pool" }.count, 1)
+        // The widget publishes token usage only, never quota percentages or pool windows.
+        let widget = WidgetSnapshot.make(from: raw, hidden: [], previous: nil, showingSaved: false, now: now)
+        let canonical = WidgetSnapshot.make(
+            from: SharedQuotaPool.deduplicated(raw, now: now), hidden: [], previous: nil,
+            showingSaved: false, now: now
+        )
+        XCTAssertEqual(widget, canonical)
+    }
+
     func testTargetedGrokRefreshFallsBackToCursorAfterRestart() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
