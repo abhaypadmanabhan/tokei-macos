@@ -7,7 +7,8 @@ extension DashboardViewModel {
     /// off the main actor (92-day fixtures exceed the 5 ms budget).
     func recomputeBurn(
         saved: Bool,
-        unusedDollarsSentence: @escaping @Sendable ([ProviderSnapshot], [QuotaSample], [ProviderID: Double], Date) -> String?
+        unusedDollarsSentence: @escaping @Sendable
+            ([ProviderSnapshot], [QuotaSample], [ProviderID: Double], Date) -> String?
             = {
                 PaidCapacityUsed.unusedDollarsSentence(snapshots: $0, samples: $1, monthlyUSD: $2, now: $3)
             }
