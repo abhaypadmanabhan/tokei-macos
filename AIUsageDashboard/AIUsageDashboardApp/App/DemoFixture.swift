@@ -337,7 +337,8 @@ extension DemoFixture {
                         providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                         quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
                         warnings: [ProviderWarning(
-                            message: separate ? "Usage source: Grok billing." : "Usage source: Grok billing (unified plan).",
+                            message: separate ? "Usage source: Grok billing."
+                                : "Usage source: Grok billing (unified plan).",
                             level: .info
                         )],
                         lastSyncedAt: now
