@@ -66,17 +66,28 @@ public actor CursorProvider: UsageProvider {
 
     public func fetchSnapshot() async throws -> ProviderSnapshot {
         let networkUsageEnabled = userDefaultsReader.bool(forKey: "cursorNetworkUsageEnabled")
+        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var billingWarnings: [ProviderWarning] = []
-        if networkUsageEnabled, userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
-            if let unified = await unifiedBillingSnapshot(warnings: &billingWarnings) { return unified }
+        var unifiedWindows: [QuotaWindow]?
+        // A known Cursor-billed membership owns its quota even beside a unified Grok login.
+        // Migrated accounts are assumed to store "super" or no membership (Tier 2 verification).
+        let membership = state.membershipType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let canUseUnified = membership == nil || membership == ""
+            || CursorUsageSummary.isSuperGrokPlan(membership)
+        if networkUsageEnabled, canUseUnified,
+           userDefaultsReader.bool(forKey: GrokProvider.networkUsageEnabledKey) {
+            unifiedWindows = await unifiedBillingWindows(warnings: &billingWarnings)
         }
-        return await legacySnapshot(networkUsageEnabled: networkUsageEnabled, billingWarnings: billingWarnings)
+        return await legacySnapshot(
+            state: state, networkUsageEnabled: networkUsageEnabled,
+            billingWarnings: billingWarnings, unifiedWindows: unifiedWindows
+        )
     }
 
     private func legacySnapshot(
-        networkUsageEnabled: Bool, billingWarnings: [ProviderWarning]
+        state: CursorStateDBParser.OfflineState,
+        networkUsageEnabled: Bool, billingWarnings: [ProviderWarning], unifiedWindows: [QuotaWindow]?
     ) async -> ProviderSnapshot {
-        let state = await parser.parse(stateDatabaseURL: stateDatabaseURL, includeAccessToken: networkUsageEnabled)
         var warnings = state.warnings + billingWarnings
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
@@ -111,6 +122,10 @@ public actor CursorProvider: UsageProvider {
         await mergeCLILimits(
             networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
+        if let unifiedWindows {
+            quotaWindows = unifiedWindows
+            quotaState = QuotaFetchState(status: .eligible)
+        }
         let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
@@ -288,7 +303,7 @@ public actor CursorProvider: UsageProvider {
 
 extension CursorProvider {
     /// Both opt-ins are checked by the caller before the existing billing client reads a login.
-    private func unifiedBillingSnapshot(warnings: inout [ProviderWarning]) async -> ProviderSnapshot? {
+    private func unifiedBillingWindows(warnings: inout [ProviderWarning]) async -> [QuotaWindow]? {
         do {
             let payload = try await grokBillingClient.fetchBilling()
             guard let summary = GrokBillingSummary.decode(payload) else {
@@ -307,15 +322,8 @@ extension CursorProvider {
                 )
             }
             guard !windows.isEmpty else { throw GrokBillingError.unexpectedResponse }
-            return ProviderSnapshot(
-                providerID: id, displayName: displayName, authStatus: .authenticated, quotaWindows: windows,
-                todayUsage: .unavailable, weekUsage: .unavailable,
-                warnings: [ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info)],
-                lastSyncedAt: now(),
-                accounts: [QuotaFetchState(status: .eligible).account(
-                    provider: id, windows: windows, today: .unavailable
-                )]
-            )
+            warnings.append(ProviderWarning(message: "Usage source: Grok billing (unified plan).", level: .info))
+            return windows
         } catch {
             warnings.append(ProviderWarning(
                 message: "Grok billing unavailable. Usage source: legacy Cursor fallback.", level: .warning
