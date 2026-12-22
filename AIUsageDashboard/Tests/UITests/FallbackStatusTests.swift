@@ -48,11 +48,11 @@ final class FallbackStatusTests: XCTestCase {
     // MARK: Status lines and captions
 
     func testASingleAccountProviderWhoseSyncThrewCannotBeReached() {
-        let snapshot = ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .error,
+        let snapshot = ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .error,
                                         todayUsage: .unavailable, weekUsage: .unavailable)
         XCTAssertEqual(ProviderStatusLine.line(for: snapshot),
-                       ProviderStatusLine(text: "Couldn't reach Cursor", action: .retry))
-        let fine = ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                       ProviderStatusLine(text: "Couldn't reach Grok Build", action: .retry))
+        let fine = ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                                     todayUsage: .unavailable, weekUsage: .unavailable)
         XCTAssertNil(ProviderStatusLine.line(for: fine))
     }

@@ -99,7 +99,7 @@ enum SyncErrorCarryForward {
             unreadableDirectories: account.unreadableDirectories,
             quotaStatus: failure?.quotaStatus
                 ?? (keeps.contains(account.quotaStatus) ? account.quotaStatus : .requestFailed),
-            quotaStatusDetail: account.quotaStatusDetail,
+            quotaStatusDetail: failure?.quotaStatusDetail ?? account.quotaStatusDetail,
             quotaRetryAt: failure?.quotaRetryAt
         )
     }

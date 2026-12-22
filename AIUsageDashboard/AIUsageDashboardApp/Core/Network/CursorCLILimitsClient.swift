@@ -130,7 +130,7 @@ private struct CursorCLILimitsResponse: Decodable {
         return values.compactMap { key, label, percent in
             guard let percent, percent.isFinite else { return nil }
             return QuotaWindow(providerID: .cursor, type: .monthly, used: min(100, max(0, percent)),
-                               limit: 100, resetAt: reset, confidence: .providerReported, source: "Cursor CLI",
+                               limit: 100, resetAt: reset, confidence: .providerReported, source: "Grok Build CLI",
                                label: label, bucketKey: key, observedAt: observedAt, windowDuration: duration)
         }
     }

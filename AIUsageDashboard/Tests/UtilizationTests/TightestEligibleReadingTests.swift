@@ -72,7 +72,7 @@ final class TightestEligibleReadingTests: XCTestCase {
     /// No eligible reading at all reads as none, not as 0%.
     func testOnlyIneligibleReadingsGiveNoHeadline() {
         let viewModel = model([
-            snapshot(.cursor, "Cursor", windows: [window(.cursor, .monthly, used: 70, confidence: .estimated)])
+            snapshot(.cursor, "Grok Build", windows: [window(.cursor, .monthly, used: 70, confidence: .estimated)])
         ])
         XCTAssertNil(viewModel.tightestAccountPressure)
         XCTAssertNil(viewModel.tightestAccountPace)

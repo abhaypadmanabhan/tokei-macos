@@ -17,6 +17,22 @@ final class DashboardNavigator: ObservableObject {
     /// The tab a drill-in returns to, and the pane that stays rendered underneath one.
     /// Only a tab selection writes it, so drilling in and backing out is a round trip.
     @Published private(set) var homeTab: DashboardTab = .overview
+    /// Each notification click reveals the route suggestion, even when already on Overview.
+    @Published private(set) var notificationOverviewRequest = 0
+
+    private var notificationOverviewSequence = 0
+
+    func showNotificationOverview(viewModel: DashboardViewModel) {
+        select(.overview, viewModel: viewModel)
+        notificationOverviewSequence += 1
+        notificationOverviewRequest = notificationOverviewSequence
+    }
+
+    /// Ignore a cancelled task's completion if a newer click is already pending.
+    func handledNotificationOverview(_ request: Int) {
+        guard notificationOverviewRequest == request else { return }
+        notificationOverviewRequest = 0
+    }
 
     var canGoBack: Bool { section.isDrillIn }
     let syncAnnouncer = SyncAnnouncer()

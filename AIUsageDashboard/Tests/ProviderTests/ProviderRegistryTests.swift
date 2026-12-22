@@ -22,7 +22,7 @@ final class ProviderRegistryTests: XCTestCase {
 
     func testSnapshotDefaultsToInstalledForFixturesAndSavedSnapshots() {
         XCTAssertEqual(ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .unknown,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .unknown,
             todayUsage: .unavailable, weekUsage: .unavailable
         ).availability, .installed)
     }
@@ -30,13 +30,13 @@ final class ProviderRegistryTests: XCTestCase {
     func testSnapshotCopiesKeepAvailabilityAndCarryForwardUsesLatestDetection() throws {
         let now = Date()
         let previous = ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: TokenUsage(inputTokens: 100, confidence: .exact), weekUsage: .unavailable,
             lastSyncedAt: now
         )
         for availability in [ProviderAvailability.notInstalled, .unknown] {
             let failure = ProviderSnapshot(
-                providerID: .cursor, displayName: "Cursor", authStatus: .error,
+                providerID: .cursor, displayName: "Grok Build", authStatus: .error,
                 todayUsage: .unavailable, weekUsage: .unavailable, availability: availability
             )
             let merged = SyncErrorCarryForward.merge(refreshed: [failure], previous: [previous], now: now)
@@ -54,7 +54,7 @@ final class ProviderRegistryTests: XCTestCase {
         let cursor = try XCTUnwrap(providers.first { $0.id == .cursor })
         let client = try XCTUnwrap(Mirror(reflecting: cursor).children.first { $0.label == "usageClient" })
         XCTAssertFalse(Mirror(reflecting: client.value).children.isEmpty,
-                       "Default Cursor provider must have an online usage client")
+                       "Default Grok Build provider must have an online usage client")
     }
 
     func testDefaultProviderDataClientsAreWired() async {

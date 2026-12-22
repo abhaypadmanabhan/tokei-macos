@@ -69,6 +69,13 @@ struct DashboardView: View {
         }
         .frame(minWidth: 640, minHeight: 480)
         .preferredColorScheme(.dark)
+        .onAppear {
+            let action = openWindow
+            AppDelegate.shared?.openDashboard = { action(id: DashboardWindow.id) }
+        }
+        .onChange(of: navigator.notificationOverviewRequest) { _, _ in
+            showingAddAgent = false
+        }
         // Slide/fade the drawers in and out; static under Reduce Motion.
         .animation(reduceMotion ? nil : PadzyMotion.navigate, value: viewModel.showingSettings)
         .animation(reduceMotion ? nil : PadzyMotion.navigate, value: showingAddAgent)
@@ -198,6 +205,8 @@ struct DashboardView: View {
         switch homeTab {
         case .overview:
             OverviewView(
+                routeRequest: navigator.notificationOverviewRequest,
+                onRouteRequestHandled: navigator.handledNotificationOverview,
                 onSelectProvider: { openProvider($0) },
                 onAddAgent: { showingAddAgent = true },
                 onOpenSettings: { openSettings() },
@@ -294,7 +303,7 @@ private func previewViewModel() -> DashboardViewModel {
             weekUsage: TokenUsage(inputTokens: 900_000, outputTokens: 300_000, confidence: .exact),
             warnings: []
         ),
-        ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+        ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                          quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
                          warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]),
     ]

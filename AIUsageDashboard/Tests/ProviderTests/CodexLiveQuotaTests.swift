@@ -92,7 +92,9 @@ final class CodexLiveQuotaTests: XCTestCase {
         XCTAssertEqual(first.accounts?.first?.quotaWindows.first?.used, 30)
         XCTAssertEqual(first.accounts?.first?.quotaStatus, .eligible)
         XCTAssertEqual(first.quotaWindows.first?.source, "Codex app-server account/rateLimits/read")
-        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(from: [first], generatedAt: clock.read())
+        let publicSnapshot = AgentSnapshotWriter.buildSnapshot(
+            from: [first], generatedAt: clock.read(), quotaSamples: []
+        )
         XCTAssertEqual(publicSnapshot.providers.first?.accounts?.first?.quota?.status, "eligible")
         await probe.set(nil)
         clock.advance(301)
@@ -201,6 +203,31 @@ final class CodexLiveQuotaTests: XCTestCase {
         _ = try await provider.fetchSnapshot()
         let retriedCalls = await probe.calls
         XCTAssertEqual(retriedCalls, 2)
+    }
+
+    func testUserRefreshReprobesCodexInsideTheFiveMinuteWindow() async throws {
+        let clock = LiveQuotaClock(Date(timeIntervalSince1970: 1800000000))
+        try writeLog(at: clock.read())
+        let probe = LiveQuotaProbe()
+        await probe.set(live())
+        let provider = provider(probe: probe, clock: clock)
+        let root = directory.appendingPathComponent("sync")
+        let engine = SyncEngine(
+            registry: ProviderRegistry(providers: [provider]), store: UsageStore(directory: root),
+            quotaSeriesStore: QuotaSeriesStore(directory: root),
+            agentSnapshotWriter: AgentSnapshotWriter(directory: root),
+            watcher: FileWatcher(paths: []), evaluateThresholds: { _ in }, now: { clock.read() }
+        )
+        _ = await engine.refreshAll()
+        clock.advance(10)
+        _ = await engine.refreshAll()
+        let automaticCalls = await probe.calls
+        XCTAssertEqual(automaticCalls, 1, "automatic refresh keeps the five-minute cadence")
+        await probe.set(live(used: 44))
+        let retried = await engine.refreshFromUser()
+        let userCalls = await probe.calls
+        XCTAssertEqual(userCalls, 2, "Retry must re-probe live quota inside the cadence window")
+        XCTAssertEqual(retried.first?.accounts?.first?.quotaWindows.first?.used, 44)
     }
 
 }

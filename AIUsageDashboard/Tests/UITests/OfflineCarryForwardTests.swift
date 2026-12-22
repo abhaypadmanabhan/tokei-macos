@@ -12,16 +12,16 @@ final class OfflineCarryForwardTests: XCTestCase {
                                  resetAt: Self.now.addingTimeInterval(86_400), confidence: .providerReported,
                                  source: "fixture", observedAt: syncedAt)
         return ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated, quotaWindows: [window],
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated, quotaWindows: [window],
             todayUsage: TokenUsage(inputTokens: 800_000, outputTokens: 200_000, confidence: .exact),
             weekUsage: .unavailable, lastSyncedAt: syncedAt,
-            accounts: [ProviderAccountUsage(id: "c", label: "Cursor", quotaWindows: [window],
+            accounts: [ProviderAccountUsage(id: "c", label: "Grok Build", quotaWindows: [window],
                                             todayUsage: .unavailable, quotaStatus: .eligible)]
         )
     }
 
     private func thrown() -> ProviderSnapshot {
-        ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .error,
+        ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .error,
                          todayUsage: .unavailable, weekUsage: .unavailable,
                          warnings: [ProviderWarning(message: "Sync error: offline", level: .error)])
     }
@@ -41,10 +41,42 @@ final class OfflineCarryForwardTests: XCTestCase {
         XCTAssertEqual(cursor.quotaWindows.count, 1)
         XCTAssertEqual(cursor.lastSyncedAt, earlier, "the carried numbers keep their own age")
         XCTAssertEqual(cursor.accounts?.first?.quotaStatus, .requestFailed)
-        XCTAssertEqual(ProviderStatusLine.line(for: cursor, now: Self.now)?.text, "Couldn't reach Cursor")
+        XCTAssertEqual(ProviderStatusLine.line(for: cursor, now: Self.now)?.text, "Couldn't reach Grok Build")
         let dataAt = SavedAgeCopy.dataAt(lastSyncedAt: Self.now, snapshots: merged)
         XCTAssertEqual(dataAt, earlier, "an offline sync never marks the numbers fresh")
         XCTAssertTrue(SavedAgeCopy.isStale(dataAt: dataAt, now: Self.now, refreshWindow: 300))
+    }
+
+    func testCarryForwardKeepsTheLatestAccountQuotaDetail() throws {
+        let earlier = Self.now.addingTimeInterval(-1800)
+        var previous = good(syncedAt: earlier)
+        previous = ProviderSnapshot(
+            providerID: previous.providerID, displayName: previous.displayName, authStatus: previous.authStatus,
+            quotaWindows: previous.quotaWindows, todayUsage: previous.todayUsage, weekUsage: previous.weekUsage,
+            lastSyncedAt: previous.lastSyncedAt,
+            accounts: [ProviderAccountUsage(
+                id: "c", label: "Grok Build", quotaWindows: previous.quotaWindows,
+                todayUsage: .unavailable, quotaStatus: .eligible,
+                quotaStatusDetail: "Old reading"
+            )]
+        )
+        let failed = ProviderSnapshot(
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
+            quotaWindows: previous.quotaWindows, todayUsage: previous.todayUsage, weekUsage: .unavailable,
+            lastSyncedAt: Self.now,
+            accounts: [ProviderAccountUsage(
+                id: "c", label: "Grok Build", quotaWindows: [],
+                todayUsage: previous.todayUsage, quotaStatus: .requestFailed,
+                quotaStatusDetail: "Codex app-server did not return rate limits."
+            )]
+        )
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let merged = SyncErrorCarryForward.merge(refreshed: [failed], previous: [previous],
+                                                 now: Self.now, calendar: utc)
+        XCTAssertEqual(merged.first?.quotaWindows.count, 1, "the failed row must keep the last reading")
+        XCTAssertEqual(merged.first?.accounts?.first?.quotaStatusDetail,
+                       "Codex app-server did not return rate limits.")
     }
 
     func testASyncThatThrewWithNothingSavedStaysAnError() {
@@ -120,7 +152,7 @@ final class OfflineCarryForwardTests: XCTestCase {
 /// Answers once, then throws like an offline provider.
 private actor GoesOffline: UsageProvider {
     nonisolated let id: ProviderID = .cursor
-    nonisolated let displayName = "Cursor"
+    nonisolated let displayName = "Grok Build"
     nonisolated let capabilities: ProviderCapabilities = [.quota]
     private var first: ProviderSnapshot?
     init(first: ProviderSnapshot) { self.first = first }
@@ -206,16 +238,16 @@ extension OfflineCarryForwardTests {
                                  resetAt: Self.now.addingTimeInterval(86_400), confidence: .providerReported,
                                  source: "fixture", observedAt: syncedAt)
         return ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated, quotaWindows: [window],
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated, quotaWindows: [window],
             todayUsage: TokenUsage(inputTokens: 800_000, outputTokens: 200_000, confidence: .exact),
             weekUsage: .unavailable, lastSyncedAt: syncedAt,
-            accounts: [ProviderAccountUsage(id: "c", label: "Cursor", quotaWindows: [window],
+            accounts: [ProviderAccountUsage(id: "c", label: "Grok Build", quotaWindows: [window],
                                             todayUsage: .unavailable, quotaStatus: .eligible)]
         )
     }
 
     private func thrownSnapshot() -> ProviderSnapshot {
-        ProviderSnapshot(providerID: .cursor, displayName: "Cursor", authStatus: .error,
+        ProviderSnapshot(providerID: .cursor, displayName: "Grok Build", authStatus: .error,
                          todayUsage: .unavailable, weekUsage: .unavailable,
                          warnings: [ProviderWarning(message: "Sync error: offline", level: .error)])
     }

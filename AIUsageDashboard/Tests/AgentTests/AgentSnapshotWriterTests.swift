@@ -73,7 +73,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
             lastSyncedAt: generatedAt
         )
 
-        let result = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt)
+        let result = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: [])
 
         XCTAssertEqual(result.schemaVersion, AgentSnapshot.currentSchemaVersion)
         XCTAssertEqual(result.generatedAt, generatedAt)
@@ -96,7 +96,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
             let win = window(.weekly, used: 10, confidence: confidence)
             return AgentSnapshotWriter.buildSnapshot(
                 from: [snapshot(.codex, displayName: "Codex", windows: [win])],
-                generatedAt: generatedAt
+                generatedAt: generatedAt, quotaSamples: []
             ).providers[0].windows.first?.confidence
         }
         XCTAssertEqual(label(.exact), "official")
@@ -117,7 +117,9 @@ final class AgentSnapshotWriterTests: XCTestCase {
                 window(.monthly, used: 55) // kept
             ]
         )
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
         XCTAssertEqual(provider.windows.count, 2)
         XCTAssertEqual(provider.windows.map(\.type).sorted(), ["daily", "monthly"])
         XCTAssertEqual(provider.windows.first(where: { $0.type == "daily" })?.usedPercent, 70)
@@ -147,7 +149,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
         )
 
         let emitted = try XCTUnwrap(
-            AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt)
+            AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: [])
                 .providers.first?.accounts?.first
         )
 
@@ -166,7 +168,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
             displayName: "Claude Code",
             windows: [window(.weekly, used: 0, confidence: .estimated, observedAt: observed)]
         )
-        let built = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt)
+        let built = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: [])
         XCTAssertEqual(built.providers[0].windows[0].observedAt, observed)
         XCTAssertEqual(built.schemaVersion, 1)
     }
@@ -196,7 +198,9 @@ final class AgentSnapshotWriterTests: XCTestCase {
             ]
         )
 
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
 
         XCTAssertEqual(provider.accounts?.map(\.label), ["default", "account-1"])
         XCTAssertEqual(provider.accounts?.first?.windows.first?.usedPercent, 90)
@@ -207,13 +211,15 @@ final class AgentSnapshotWriterTests: XCTestCase {
     /// absent, not empty, so existing readers see no change at all.
     func testSingleAccountProvidersOmitTheAccountsField() {
         let snap = snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 55)])
-        let provider = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt).providers[0]
+        let provider = AgentSnapshotWriter.buildSnapshot(
+            from: [snap], generatedAt: generatedAt, quotaSamples: []
+        ).providers[0]
         XCTAssertNil(provider.accounts)
     }
 
     func testUsedPercentClampsToHundred() {
         let snap = snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 150, limit: 100)])
-        let percent = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt)
+        let percent = AgentSnapshotWriter.buildSnapshot(from: [snap], generatedAt: generatedAt, quotaSamples: [])
             .providers[0].windows[0].usedPercent
         XCTAssertEqual(percent, 100)
     }
@@ -226,7 +232,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
             snapshot(.antigravity, displayName: "Antigravity",
                      windows: [window(.weekly, used: 92)], todayTokens: 250, lastSyncedAt: generatedAt)
         ]
-        let built = AgentSnapshotWriter.buildSnapshot(from: snaps, generatedAt: generatedAt)
+        let built = AgentSnapshotWriter.buildSnapshot(from: snaps, generatedAt: generatedAt, quotaSamples: [])
 
         let data = try AgentSnapshot.makeEncoder().encode(built)
         let decoded = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: data)
@@ -237,7 +243,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
     func testEncodedSnapshotContainsNoSecretShapedFields() throws {
         let snaps = [snapshot(.claudeCode, displayName: "Claude Code",
                               windows: [window(.fiveHour, used: 42, source: "oauth_usage_api")], todayTokens: 1000)]
-        let built = AgentSnapshotWriter.buildSnapshot(from: snaps, generatedAt: generatedAt)
+        let built = AgentSnapshotWriter.buildSnapshot(from: snaps, generatedAt: generatedAt, quotaSamples: [])
         let data = try AgentSnapshot.makeEncoder().encode(built)
         let json = try XCTUnwrap(String(bytes: data, encoding: .utf8)).lowercased()
 
@@ -256,7 +262,7 @@ final class AgentSnapshotWriterTests: XCTestCase {
         let writer = AgentSnapshotWriter(directory: tempDirectory)
         let succeeded = await writer.write(
             from: [snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 31)], todayTokens: 500)],
-            generatedAt: generatedAt
+            generatedAt: generatedAt, quotaSamples: []
         )
         XCTAssertTrue(succeeded)
 
@@ -276,11 +282,11 @@ final class AgentSnapshotWriterTests: XCTestCase {
         let writer = AgentSnapshotWriter(directory: tempDirectory)
         await writer.write(
             from: [snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 10)])],
-            generatedAt: generatedAt
+            generatedAt: generatedAt, quotaSamples: []
         )
         await writer.write(
             from: [snapshot(.codex, displayName: "Codex", windows: [window(.weekly, used: 80)])],
-            generatedAt: generatedAt
+            generatedAt: generatedAt, quotaSamples: []
         )
 
         let location = await writer.location

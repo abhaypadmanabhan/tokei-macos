@@ -152,7 +152,7 @@ public actor SyncEngine {
         // Last: nothing in-process reads this back (only the external `tokei` CLI/MCP
         // helper does), so it shouldn't gate notification delivery or the UI-facing yield.
         lastProviderSnapshots = snapshots
-        await agentSnapshotWriter.write(from: published, burn: lastBurn)
+        await publishAgentSnapshot(published, burn: lastBurn)
         return published
     }
 
@@ -162,14 +162,14 @@ public actor SyncEngine {
         lastBurn = burn
         guard let lastProviderSnapshots else { return }
         let published = SharedQuotaPool.deduplicated(lastProviderSnapshots, now: now())
-        await agentSnapshotWriter.write(from: published, burn: burn)
+        await publishAgentSnapshot(published, burn: burn)
     }
 
     /// Rewrites the helper snapshot immediately without fetching provider accounts.
     public func publishRoutingPreferences() async {
         guard let lastProviderSnapshots else { return }
         let published = SharedQuotaPool.deduplicated(lastProviderSnapshots, now: now())
-        await agentSnapshotWriter.write(from: published, burn: lastBurn)
+        await publishAgentSnapshot(published, burn: lastBurn)
     }
 
     public func startAutoSync() {
@@ -283,5 +283,13 @@ public actor SyncEngine {
         Task {
             await watcher.stop()
         }
+    }
+}
+
+extension SyncEngine {
+    private func publishAgentSnapshot(_ snapshots: [ProviderSnapshot], burn: BurnSnapshot?) async {
+        let timestamp = now()
+        let samples = await quotaSeriesStore.allSamples(since: timestamp.addingTimeInterval(-PaidCapacityUsed.lookback))
+        await agentSnapshotWriter.write(from: snapshots, generatedAt: timestamp, burn: burn, quotaSamples: samples)
     }
 }

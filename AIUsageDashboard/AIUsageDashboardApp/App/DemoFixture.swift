@@ -18,17 +18,10 @@ private func demoReadingTime() -> Date {
 /// set, so a capture is safe to publish. Nothing here comes from this Mac: no account names,
 /// e-mail addresses, paths or plan prices. The app does not read logs, the saved store, the
 /// quota series or the burn history while it is on, and writes none of them.
-///
-///     Tokei -TokeiProofFixture demo -TokeiProofRoute overview.quota
-///
 /// Every value is relative to launch time, so countdowns and "today" read the same on any day.
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
-    static var isActive: Bool {
-        UserDefaults.standard.string(forKey: "TokeiProofFixture") == launchValue
-    }
-
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -137,6 +130,7 @@ enum DemoFixture {
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
     static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
+        if isEmpty { return emptySnapshots(now: now, calendar: calendar) }
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
             UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
@@ -160,13 +154,13 @@ enum DemoFixture {
             windows: [
                 window(.codex, .fiveHour, used: 23, resetIn: 41 * 60, duration: 5 * 3_600,
                        observed: observed, now: now, bucket: "codex_primary"),
-                window(.codex, .weekly, used: 36, resetIn: 4 * 86_400 + 2 * 3_600, duration: 7 * 86_400,
+                window(.codex, .weekly, used: 36, resetIn: 86_400, duration: 7 * 86_400,
                        observed: observed, now: now, bucket: "codex_secondary")
             ],
             warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
         )
         let cursor = provider(
-            .cursor, "Cursor", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
+            .cursor, "Grok Build", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
                 window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
@@ -178,7 +172,7 @@ enum DemoFixture {
             .gemini, "Gemini", now: now, calendar: calendar, dailyScale: 1_100_000, seed: 5,
             models: [("gemini-3.5-flash", 1)],
             windows: [
-                window(.gemini, .daily, used: 47, resetIn: 14 * 3_600, duration: 86_400,
+                window(.gemini, .daily, used: 0, resetIn: 14 * 3_600, duration: 86_400,
                        observed: observed, now: now, bucket: "gemini_daily")
             ],
             warnings: []
@@ -326,6 +320,7 @@ extension DemoFixture {
 
     private enum ProviderOrder {
         static var demo: [ProviderID] {
+            if isEmpty { return [.claudeCode, .codex, .cursor, .gemini, .antigravity] }
             let base: [ProviderID] = [.claudeCode, .codex, .cursor, .gemini]
             if UserDefaults.standard.string(forKey: "TokeiDemoChartProviders") == "all" {
                 return base + [.copilot, .grok]
@@ -343,7 +338,7 @@ extension DemoFixture {
             switch snapshot.providerID {
             case .cursor:
                 return ProviderSnapshot(
-                    providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+                    providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                     quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
                     warnings: [
                         ProviderWarning(message: "Plan: Super (active)", level: .info),

@@ -83,7 +83,7 @@ public enum PlanDetector {
             .first(where: { $0.label.caseInsensitiveCompare(tierName) == .orderedSame })
         else { return nil }
 
-        return DetectedPlan(presetID: preset.id, monthlyUSD: preset.monthlyUSD, source: "Cursor's reported plan")
+        return DetectedPlan(presetID: preset.id, monthlyUSD: preset.monthlyUSD, source: "Grok Build's reported plan")
     }
 
     // Research stubs (#51) — no cheap local/API signal wired up yet:

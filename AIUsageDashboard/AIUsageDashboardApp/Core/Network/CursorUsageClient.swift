@@ -27,13 +27,13 @@ public enum CursorUsageError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .unexpectedResponse:
-            "Cursor usage returned an unexpected response."
+            "Grok Build usage returned an unexpected response."
         case .httpStatus(let statusCode):
-            "Cursor usage returned HTTP \(statusCode)."
+            "Grok Build usage returned HTTP \(statusCode)."
         case .cooldownActive:
-            "Cursor usage is cooling down after a rate limit."
+            "Grok Build usage is cooling down after a rate limit."
         case .rateLimited:
-            "Cursor usage is rate limited."
+            "Grok Build usage is rate limited."
         }
     }
 }

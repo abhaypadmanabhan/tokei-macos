@@ -91,7 +91,7 @@ final class CacheReadHeadlineTests: XCTestCase {
                                cacheCreationTokens: 2_000, confidence: .localParsed)
         let provider = ProviderSnapshot(providerID: .claudeCode, displayName: "Claude",
                                         authStatus: .authenticated, todayUsage: today, weekUsage: today)
-        let agent = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now)
+        let agent = AgentSnapshotWriter.buildSnapshot(from: [provider], generatedAt: now, quotaSamples: [])
         let row = try XCTUnwrap(agent.providers.first)
         XCTAssertEqual(row.tokensToday, 3_500)
         XCTAssertEqual(row.cacheReadTokensToday, 100_000)
@@ -162,7 +162,7 @@ final class CacheReadHeadlineTests: XCTestCase {
             dailyModelUsage: [day: ["priced": TokenUsage(inputTokens: 100, confidence: .localParsed)]]
         )
         let cursor = ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: .unavailable, weekUsage: .unavailable,
             dailyTotals: [day: 0], dailyCacheReadTotals: [day: 300]
         )
@@ -178,7 +178,7 @@ final class CacheReadHeadlineTests: XCTestCase {
     func testLegacyCursorHistoryWithoutBreakdownIsKeptOnlyForAllKindMath() throws {
         let day = utc.startOfDay(for: now)
         let legacy = ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: .unavailable, weekUsage: .unavailable,
             dailyTotals: [day: 1_100], hourlyTotals: [day: 1_100]
         )
@@ -253,7 +253,7 @@ extension CacheReadHeadlineTests {
     func testCacheReadTotalsSurviveSavedSnapshotRoundTrip() throws {
         let day = utc.startOfDay(for: now)
         let snapshot = ProviderSnapshot(
-            providerID: .cursor, displayName: "Cursor", authStatus: .authenticated,
+            providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             todayUsage: .unavailable, weekUsage: .unavailable, dailyCacheReadTotals: [day: 42]
         )
         let decoded = try JSONDecoder().decode(ProviderSnapshot.self, from: JSONEncoder().encode(snapshot))

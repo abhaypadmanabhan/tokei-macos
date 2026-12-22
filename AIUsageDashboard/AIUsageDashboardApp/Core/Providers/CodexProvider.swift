@@ -266,6 +266,12 @@ public actor CodexProvider: UsageProvider, LocalLogProvider {
         await parser.updateCalendar(calendar)
     }
 
+    /// Retry must re-read live quota even inside the five-minute automatic cadence,
+    /// including after a failed probe that already stamped `lastProbeAt`.
+    public func prepareForUserRefresh() async {
+        lastProbeAt.removeAll()
+    }
 }
 
 extension CodexProvider: CalendarAwareProvider {}
+extension CodexProvider: UserRefreshAwareProvider {}

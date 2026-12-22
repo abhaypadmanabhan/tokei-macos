@@ -9,10 +9,10 @@ extension CursorProviderTests {
             switch self {
             case .success: return nil
             case .encrypted:
-                return "Cursor keeps its sign-in encrypted in the macOS keychain, so Tokei "
-                    + "can't read Cursor usage online."
-            case .missing: return "Open Cursor and sign in to see usage."
-            case .failure: return "Could not read Cursor online usage. Falling back to offline data."
+                return "Grok Build keeps its sign-in encrypted in the macOS keychain, so Tokei "
+                    + "can't read Grok Build usage online."
+            case .missing: return "Open Grok Build and sign in to see usage."
+            case .failure: return "Could not read Grok Build online usage. Falling back to offline data."
             }
         }
 
@@ -42,9 +42,9 @@ extension CursorProviderTests {
         var warning: String? {
             switch self {
             case .available, .noCredentials: return nil
-            case .rejected: return "Cursor CLI credentials were rejected. Sign in to the Cursor CLI again."
-            case .unsupported: return "This Cursor account does not report plan limits."
-            case .unavailable: return "Cursor could not read plan limits."
+            case .rejected: return "Grok Build CLI credentials were rejected. Sign in to the Grok Build CLI again."
+            case .unsupported: return "This Grok Build account does not report plan limits."
+            case .unavailable: return "Grok Build could not read plan limits."
             }
         }
 
@@ -187,8 +187,8 @@ extension CursorProviderTests {
             XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expected)
             XCTAssertEqual(snapshot.warnings.map(\.message), [
                 "Plan: Pro (active)",
-                "Could not read Cursor online usage. Falling back to offline data.",
-                "Cursor could not read plan limits."
+                "Could not read Grok Build online usage. Falling back to offline data.",
+                "Grok Build could not read plan limits."
             ])
         }
     }
@@ -199,9 +199,9 @@ extension CursorProviderTests {
         userDefaults.set(true, forKey: "cursorNetworkUsageEnabled")
         let snapshot = try await makeProvider(stateDB: stateDB).fetchSnapshot()
         XCTAssertTrue(snapshot.warnings.contains {
-            $0.level == .warning && $0.message.hasPrefix("Cursor local state database could not be read:")
+            $0.level == .warning && $0.message.hasPrefix("Grok Build local state database could not be read:")
         })
-        XCTAssertEqual(snapshot.warnings.last?.message, "Open Cursor and sign in to see usage.")
+        XCTAssertEqual(snapshot.warnings.last?.message, "Open Grok Build and sign in to see usage.")
         XCTAssertEqual(snapshot.warnings.count, 2)
     }
 
@@ -244,12 +244,12 @@ extension CursorProviderTests {
 /// Offline fixtures must never silently acquire the production network client.
 struct UnexpectedCursorUsageClient: CursorUsageClient {
     func fetchUsageEventsCSV(cookie: String) async throws -> String {
-        XCTFail("Unexpected Cursor online CSV request")
+        XCTFail("Unexpected Grok Build online CSV request")
         throw CursorUsageError.unexpectedResponse
     }
 
     func fetchUsageSummary(cookie: String) async throws -> Data {
-        XCTFail("Unexpected Cursor online summary request")
+        XCTFail("Unexpected Grok Build online summary request")
         throw CursorUsageError.unexpectedResponse
     }
 }

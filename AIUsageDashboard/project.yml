@@ -87,6 +87,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: ai.padzy.tokei.dev
         Release:
           CODE_SIGN_IDENTITY: "Developer ID Application: Abhay Padmanabhan (A47GG9FV27)"
           CODE_SIGN_STYLE: Manual
@@ -140,6 +142,7 @@ targets:
       - path: AIUsageDashboardApp/UI/Burn/BurnBoard.swift
       # Debug-only demo data for publishable captures; tested for no home path and no `@`.
       - path: AIUsageDashboardApp/App/DemoFixture.swift
+      - path: AIUsageDashboardApp/App/DemoFixture+Empty.swift
       - path: AIUsageDashboardApp/App/DemoMorningProof.swift
       # "Send work here next" words and states, read off RoutePlan (WP-C 2026-11-15).
       - path: AIUsageDashboardApp/UI/Components/RouteCopy.swift
@@ -198,6 +201,7 @@ targets:
     sources:
       - path: TokeiCLI
       - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot.swift
+      - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot+Support.swift
       - path: AIUsageDashboardApp/Core/Agent/AgentRoute.swift
       - path: AIUsageDashboardApp/Core/Connect
     settings:

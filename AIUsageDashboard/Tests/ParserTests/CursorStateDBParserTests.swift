@@ -63,7 +63,7 @@ final class CursorStateDBParserTests: XCTestCase {
 
         XCTAssertEqual(state.warnings.count, 1)
         let warning = try XCTUnwrap(state.warnings.first)
-        XCTAssertEqual(warning.message, "Cursor local state database could not be read: corrupt-state.vscdb")
+        XCTAssertEqual(warning.message, "Grok Build local state database could not be read: corrupt-state.vscdb")
         XCTAssertFalse(warning.message.contains(tempDirectory.path))
     }
 

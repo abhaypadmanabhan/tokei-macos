@@ -7,14 +7,17 @@ extension DashboardViewModel {
     public var todayIsUnknown: Bool {
         let visible = visibleSnapshots
         if !visible.isEmpty && visible.allSatisfy({ $0.todayUsage.totalTokens == nil }) { return true }
+        // Hide the headline only when a displayed today count is itself from another day.
+        // A sibling whose overnight failure already dropped yesterday's count must not
+        // blank a live provider's today total.
         if visible.contains(where: { snapshot in
-            snapshot.authStatus == .error && snapshot.lastSyncedAt.map {
-                !analyticsCalendar.isDate($0, inSameDayAs: now())
-            } ?? true
+            guard snapshot.todayUsage.totalTokens != nil else { return false }
+            guard let synced = snapshot.lastSyncedAt else {
+                return snapshot.authStatus == .error || showingSavedSnapshots
+            }
+            return !analyticsCalendar.isDate(synced, inSameDayAs: now())
         }) { return true }
-        guard showingSavedSnapshots else { return false }
-        guard let saved = savedSnapshotsDate else { return true }
-        return !analyticsCalendar.isDate(saved, inSameDayAs: now())
+        return false
     }
 }
 

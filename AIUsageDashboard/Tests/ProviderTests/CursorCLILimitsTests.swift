@@ -24,7 +24,7 @@ final class CursorCLILimitsTests: XCTestCase {
         XCTAssertEqual(snapshot.quotaWindows.map(\.resetAt),
                        Array(repeating: Date(timeIntervalSince1970: 1_802_592_000), count: 3))
         XCTAssertEqual(snapshot.quotaWindows.map(\.observedAt), Array(repeating: now, count: 3))
-        let export = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: now)
+        let export = AgentSnapshotWriter.buildSnapshot(from: [snapshot], generatedAt: now, quotaSamples: [])
         XCTAssertEqual(export.providers.first?.windows.map(\.usedPercent), [12.5, 43, 100])
     }
 
@@ -52,7 +52,8 @@ final class CursorCLILimitsTests: XCTestCase {
             XCTAssertTrue(snapshot.quotaWindows.isEmpty)
             let warnings = snapshot.warnings.filter { $0.level == .warning }
             XCTAssertEqual(warnings.count, environment.isEmpty ? 2 : 3)
-            XCTAssertTrue(warnings.first?.message.hasPrefix("Cursor local state database could not be read:") == true)
+            XCTAssertTrue(warnings.first?.message
+                .hasPrefix("Grok Build local state database could not be read:") == true)
         }
     }
 
@@ -103,7 +104,7 @@ final class CursorLimitsFixtureProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         default:
-            XCTFail("Unexpected Cursor CLI fixture request")
+            XCTFail("Unexpected Grok Build CLI fixture request")
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
@@ -124,7 +125,7 @@ final class UnexpectedCursorRequestProtocol: URLProtocol {
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        XCTFail("Unexpected Cursor HTTP request")
+        XCTFail("Unexpected Grok Build HTTP request")
         client?.urlProtocol(self, didFailWithError: URLError(.badURL))
     }
     override func stopLoading() {}
