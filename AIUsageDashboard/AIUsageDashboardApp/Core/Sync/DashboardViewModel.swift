@@ -95,16 +95,6 @@ public final class DashboardViewModel: ObservableObject {
 
     @Published public var unusedPaidPlansSentence: String?
 
-    /// Opens Settings at one provider's live-quota and sign-in rows.
-    public func openSetup(for providerID: ProviderID) {
-        settingsCostFocus = nil
-        settingsFocus = providerID
-        settingsAccountID = snapshot(for: providerID)?.accounts?.first {
-            $0.quotaStatus == .expiredCredentials
-        }?.id
-        showingSettings = true
-    }
-
     /// One sync at a time: a second Retry click while one runs does not start another. A
     /// settings change (`afterSettingsChange`) is different: the running sync may have read
     /// the old setting (a live-quota switch just turned off), so one more sync follows it.
@@ -355,6 +345,16 @@ public struct AccountPressureReading: Equatable, Sendable {
 }
 
 extension DashboardViewModel {
+    /// Opens Settings at one provider's live-quota and sign-in rows.
+    public func openSetup(for providerID: ProviderID) {
+        settingsCostFocus = nil
+        settingsFocus = providerID
+        settingsAccountID = snapshot(for: providerID)?.accounts?.first {
+            $0.quotaStatus == .expiredCredentials
+        }?.id
+        showingSettings = true
+    }
+
     public func openPlanCost(for providerID: ProviderID) {
         settingsFocus = nil
         settingsAccountID = nil
