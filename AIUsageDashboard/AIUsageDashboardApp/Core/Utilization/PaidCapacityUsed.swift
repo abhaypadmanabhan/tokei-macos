@@ -57,6 +57,11 @@ public enum PaidCapacityUsed {
                                      excluded: excluded)
     }
 
+    /// The same window weighting used by the overall metric, for one account plan.
+    public static func usedPercent(forPlan plan: String, in metric: AgentPaidCapacityUsed) -> Double? {
+        mean(metric.windows.filter { $0.plan == plan }.compactMap(\.usedPercent))
+    }
+
     /// Uses the same observed seven-day utilization as the capacity metric. Prices
     /// are provider-level settings, applied once to each observed account plan.
     public static func unusedDollarsSentence(snapshots: [ProviderSnapshot], samples: [QuotaSample],

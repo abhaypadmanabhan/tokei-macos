@@ -30,14 +30,16 @@ extension DashboardViewModel {
             let state = await self.burnStateStore.load()
             let samples = await self.burnQuotaSeriesStore.allSamples()
             let pricingSource = self.burnPricing
-            let (unusedSentence, evaluation) = await Task.detached(priority: .utility) {
+            let (capacity, unusedSentence, evaluation) = await Task.detached(priority: .utility) {
+                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
                 let unusedSentence = unusedDollarsSentence(snapshots, samples, plans, now)
                 let evaluation = BurnEngine.evaluate(snapshots: snapshots, monthlyPlanUSD: plans, quotaSamples: samples,
                                     state: state, now: now, calendar: calendar, pricing: pricingSource(),
                                     hiddenProviders: hiddenProviders, emitMoments: !saved)
-                return (unusedSentence, evaluation)
+                return (capacity, unusedSentence, evaluation)
             }.value
             guard !Task.isCancelled, self.burnGeneration == generation else { return }
+            self.overviewCapacity = capacity
             self.unusedPaidPlansSentence = unusedSentence
             if !self.burn.hasSameContent(as: evaluation.snapshot) {
                 self.burn = evaluation.snapshot

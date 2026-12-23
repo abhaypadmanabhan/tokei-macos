@@ -95,6 +95,7 @@ struct OverviewView: View {
                         }
                         .animation(reduceMotion ? nil : PadzyMotion.settle, value: metric)
                         mainChart(trendHeight: trendHeight(viewport.height), cost: cost)
+                        capacitySection
                     }
 
                     switch metric {

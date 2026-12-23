@@ -4,6 +4,7 @@ Core verification uses the existing XcodeGen `AIUsageDashboardCore` scheme (`.cl
 
 | Feature | How to reach it | Expected result | Key files | Verification |
 | --- | --- | --- | --- | --- |
+| Paid capacity in Overview | Overview, all lenses | Per-plan and total observed capacity used and unused over the trailing seven days, from PaidCapacityUsed and stored quota windows. Missing readings say “not enough readings”. No provider calls or settings. | `Core/Utilization/OverviewCapacity.swift`, `UI/Overview/OverviewCapacitySection.swift` | `OverviewCapacityTests`; demo Overview dark screenshots at 1100x760. |
 | Account setup | Settings → Add account | Discover Claude profiles, track or remove local Codex and Antigravity histories. Only the original Codex roots may run live probes. | AccountSetupSection, CodexProvider, AntigravityConversationParser | CodexLiveQuotaTests, AntigravityConversationParserTests |
 | Grok offline | Open Grok with online quota disabled | Completed turns count locally without creating a quota reading. | GrokProvider | GrokProviderTests |
 | Parallel routing | Call get_route with workers set to 3 | At most one ready plan per provider. Queue unmatched tasks. | MCPServer, RouteFormatting | RouteMCPTests |
