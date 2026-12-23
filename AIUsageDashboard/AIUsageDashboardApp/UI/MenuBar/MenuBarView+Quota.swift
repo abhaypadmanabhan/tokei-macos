@@ -124,6 +124,7 @@ extension MenuBarView {
             ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.tokenIconSize)
                 .accessibilityHidden(true)
             Text(status.text)
+                .accessibilityLabel("\(snapshot.displayName), \(status.text)")
                 .font(.sans(size: 12.5))
                 .foregroundColor(PadzyTheme.ink2)
                 // The wording is the state (#96): wrap rather than cut the provider's name
