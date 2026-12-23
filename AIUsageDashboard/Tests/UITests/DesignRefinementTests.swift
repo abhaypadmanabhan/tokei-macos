@@ -90,8 +90,12 @@ final class DesignRefinementTests: XCTestCase {
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
         let overview = try source("UI/Overview/OverviewView.swift")
-        let start = try XCTUnwrap(overview.range(of: "// MARK: Quota empty state"))
-        let emptyState = String(overview[start.lowerBound...])
+        let start = try XCTUnwrap(overview.range(of: "// MARK: Quota empty state"),
+                                  "Missing quota empty state start marker in OverviewView.swift")
+        let end = try XCTUnwrap(overview.range(of: "// MARK: End quota empty state",
+                                               range: start.upperBound..<overview.endIndex),
+                                "Missing quota empty state end marker in OverviewView.swift")
+        let emptyState = String(overview[start.upperBound..<end.lowerBound])
         return theme + "\n" + style + buttonFocusScript + emptyState
     }
 
