@@ -44,7 +44,7 @@ extension DemoFixture {
             let windows: [QuotaWindow] = failed ? [] : [QuotaWindow(
                 providerID: id, type: .weekly, used: 0, limit: 100, remaining: 100,
                 resetAt: now.addingTimeInterval(6 * 86_400), confidence: .providerReported,
-                source: "demo fixture", label: "Grok Build credits", bucketKey: "empty_weekly", observedAt: now,
+                source: "demo fixture", bucketKey: "empty_weekly", observedAt: now,
                 windowDuration: 7 * 86_400
             )]
             return ProviderSnapshot(

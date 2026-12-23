@@ -279,6 +279,17 @@ final class DemoFixtureTests: XCTestCase {
 }
 
 extension DemoFixtureTests {
+    func testEmptyFixtureNeverLabelsProviderWindowsAsGrokBuildCredits() {
+        let snapshots = DemoFixture.emptySnapshots(now: now, calendar: calendar)
+        XCTAssertFalse(snapshots.isEmpty)
+        for snapshot in snapshots {
+            let windows = snapshot.quotaWindows + (snapshot.accounts ?? []).flatMap(\.quotaWindows)
+            for window in windows {
+                XCTAssertNotEqual(window.label, "Grok Build credits", "Provider: \(snapshot.providerID)")
+            }
+        }
+    }
+
     @MainActor
     func testEmptyFixtureHasZeroActivityLiveQuotasAndFailureAfterRefresh() async throws {
         let store = UserDefaults.standard
