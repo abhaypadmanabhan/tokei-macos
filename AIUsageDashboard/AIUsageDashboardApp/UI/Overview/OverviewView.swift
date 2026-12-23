@@ -222,6 +222,24 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading(RouteSuggestion.heading)
             RouteNextView(suggestion: viewModel.routeSuggestion)
+            ForEach(viewModel.overviewUnpricedPlans) { plan in
+                Button { viewModel.openPlanCost(for: plan.providerID) } label: {
+                    HStack(spacing: PadzySpace.s) {
+                        Text(plan.text)
+                            .foregroundColor(PadzyTheme.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text("Add price")
+                            .foregroundColor(PadzyTheme.accent)
+                    }
+                    .font(.sans(size: 15))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(plan.text)
+                .accessibilityHint("Opens this plan's monthly price in Settings")
+            }
             ForEach(viewModel.overviewIdlePaidPlans) { plan in
                 HStack(spacing: PadzySpace.s) {
                     ProviderIcon(provider: plan.providerID, size: 16)

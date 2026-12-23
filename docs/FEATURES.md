@@ -134,6 +134,8 @@ and `UI/Overview/OverviewView.swift`.
 | Proof exports (Debug only) | Demo proof routes | `-TokeiProofSnapshotOut /path.png` renders the visible window content to PNG; `-TokeiProofClipOut /path.mov -TokeiProofClipSeconds 5` records the same content at 10 fps (1–60 seconds). Use `-TokeiProofFixture demo -TokeiProofVisible YES -TokeiProofRoute popover` or `overview.quota`. Output parent must exist; MOV destination must be new. Wait three seconds for layout, then export. Errors print to stderr. No Screen Recording grant; Release excludes the exporter. | `App/ProofCapture.swift`, `App/ProofRoute.swift` | `ProofCaptureTests`; pending Verifier: exported demo PNG and five-second Overview clip, then PR #218 |
 
 
+Overview asks for missing monthly prices on up to two visible subscription plans, highest usage first. “Add price” opens and focuses that plan’s existing Settings field; saving a price removes the prompt.
+
 The popover shows last week’s unused paid-plan dollars from observed seven-day capacity, prorating monthly prices by 7/30. Missing prices or readings qualify the total as “of priced plans”; totals below $1 are hidden.
 
 | Waste-first routing (TOK-375) | Popover / Overview › Send work here next; `tokei route`; MCP `get_route` | Fresh morning-briefing waste candidates precede ordinary headroom; binding exhausted windows and exclusions still apply. No waste preserves existing ranking and copy. | `Core/Utilization/RoutePlan.swift`, `UI/Components/RouteCopy.swift` | `RoutePlanTests`: waste vs roomier, no waste, exhausted short window, stale and excluded; demo popover waste line agrees with route; route JSON. |

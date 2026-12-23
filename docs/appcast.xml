@@ -3,13 +3,13 @@
   <channel>
     <title>Tokei</title>
     <item>
-      <title>Tokei 0.16.0</title>
-      <pubDate>Sat, 19 Dec 2026 18:38:06 +0000</pubDate>
-      <sparkle:version>16</sparkle:version>
-      <sparkle:shortVersionString>0.16.0</sparkle:shortVersionString>
+      <title>Tokei 0.17.0</title>
+      <pubDate>Wed, 23 Dec 2026 04:35:25 +0000</pubDate>
+      <sparkle:version>17</sparkle:version>
+      <sparkle:shortVersionString>0.17.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/abhaypadmanabhan/tokei-macos/releases/tag/v0.16.0</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/abhaypadmanabhan/tokei-macos/releases/download/v0.16.0/Tokei-0.16.0-arm64.dmg" type="application/octet-stream" sparkle:edSignature="u5yAGk81MMVbTRGQNQeCDwAYwOaeG9cKDk8echSHs/PmkkQOeKaei4s1dR6BkdscCfSZOg3Ztc1ui7ZWdHK5BA==" length="10259870" />
+      <sparkle:releaseNotesLink>https://github.com/abhaypadmanabhan/tokei-macos/releases/tag/v0.17.0</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/abhaypadmanabhan/tokei-macos/releases/download/v0.17.0/Tokei-0.17.0-arm64.dmg" type="application/octet-stream" sparkle:edSignature="PLLpFx2VliuATZvc62CIpkg2JRNg1wnF2s7/gL87k97FEm+m3zYI0hH5BhPXmAe/UUXlcVD+hNGqjz3nP+W2Bw==" length="10316227" />
     </item>
   </channel>
 </rss>
