@@ -85,7 +85,6 @@ final class DesignRefinementTests: XCTestCase {
     func testFocusRingScriptTypeChecksInEverySession() throws {
         _ = try runSwift(focusRingScript(), typeCheck: true)
     }
-
     private func focusRingScript() throws -> String {
         let theme = try source("UI/Components/PadzyTheme.swift")
         let style = try source("UI/Components/PrimaryButton.swift")
@@ -98,7 +97,6 @@ final class DesignRefinementTests: XCTestCase {
         let emptyState = String(overview[start.upperBound..<end.lowerBound])
         return theme + "\n" + style + buttonFocusScript + emptyState
     }
-
     func testFocusRingSessionRequirementRejectsBackgroundAndAllowsAqua() throws {
         // SSH can reach the window server, so a non-nil CGSession dictionary
         // does not imply that the focus-rendering assertions can run (#180).
