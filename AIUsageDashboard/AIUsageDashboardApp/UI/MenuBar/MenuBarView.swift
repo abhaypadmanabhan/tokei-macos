@@ -159,6 +159,37 @@ struct MenuBarView: View {
         ProviderStatusLine.line(for: snapshot, now: clock)
     }
 
+    /// One line only; the full explanation stays on Overview.
+    @ViewBuilder
+    private var compactActionLine: some View {
+        let suggestion = viewModel.routeSuggestion
+        let route = suggestion.compactSummary
+        // The published sentence is already computed off the main actor. Reuse its
+        // formatted dollar token, preserving the same rounding and coverage.
+        let dollars = viewModel.unusedPaidPlansSentence?
+            .split(separator: " ").first { $0.hasPrefix("$") }.map(String.init)
+        if route != nil || dollars != nil {
+            HStack(spacing: 8) {
+                if let route {
+                    Text(route)
+                        .accessibilityLabel(suggestion.spoken)
+                }
+                Spacer(minLength: 0)
+                if let dollars {
+                    Text("\(dollars) unused")
+                        .help(viewModel.unusedPaidPlansSentence ?? "")
+                        .accessibilityLabel(viewModel.unusedPaidPlansSentence ?? "")
+                }
+            }
+            .font(.mono(size: 11))
+            .foregroundColor(PadzyTheme.ink2)
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            HairlineDivider()
+        }
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -198,31 +229,7 @@ struct MenuBarView: View {
             } else {
                 compactStatusHeader
                 HairlineDivider()
-                VStack(alignment: .leading, spacing: PadzySpace.s) {
-                    TimelineView(.periodic(from: .now, by: 60)) { context in
-                        if let sentence = MorningBriefing.make(
-                            snapshots: activeSnapshots, now: context.date, planCosts: MaxxerPlanCostStore(),
-                            excludedProviders: RoutingPreferences.excludedProviders(in: .standard)
-                        )?.wasteSentence {
-                            Text(sentence)
-                                .font(.sans(size: 12.5))
-                                .foregroundColor(PadzyTheme.ink2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(sentence)
-                        }
-                    }
-                    if let sentence = viewModel.unusedPaidPlansSentence {
-                        Text(sentence)
-                            .font(.sans(size: 12.5))
-                            .foregroundColor(PadzyTheme.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    RouteNextView(suggestion: viewModel.routeSuggestion, compact: true, showsHeading: true)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                HairlineDivider()
+                compactActionLine
                 metricToggle
                 agents
                 HairlineDivider()

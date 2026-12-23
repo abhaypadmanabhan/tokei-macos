@@ -222,6 +222,12 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading(RouteSuggestion.heading)
             RouteNextView(suggestion: viewModel.routeSuggestion)
+            if let sentence = viewModel.unusedPaidPlansSentence {
+                Text(sentence)
+                    .font(.sans(size: 15))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(viewModel.overviewUnpricedPlans) { plan in
                 Button { viewModel.openPlanCost(for: plan.providerID) } label: {
                     HStack(spacing: PadzySpace.s) {
