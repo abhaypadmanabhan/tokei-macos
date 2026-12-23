@@ -10,7 +10,8 @@ import CoreFoundation
 /// provider readings so a targeted refresh can still fall back to another provider.
 public enum SharedQuotaPool {
     public static let grokFamilyMembers = ["Grok", "Grok Bot", "Grok Build"]
-    public static let unknownGrokFamilyNotice = "Tokei can't tell whether these share one allowance, so they are shown separately."
+    public static let unknownGrokFamilyNotice = "Tokei can't tell whether these share one allowance, "
+        + "so they are shown separately."
 
     /// Only a JSON boolean establishes sharing. Foundation also bridges 0/1 to Bool,
     /// so check the CF type before casting. nil represents unknown, false separate.
