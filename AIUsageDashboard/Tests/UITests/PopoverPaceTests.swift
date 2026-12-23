@@ -155,7 +155,8 @@ final class PopoverPaceTests: XCTestCase {
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
         let output = try run([executable.path], folder: folder)
-        XCTAssertTrue(output.contains("PASS real Grok Build quota row renders without arrow, spoken pace delta 18"), output)
+        let rendered = "PASS real Grok Build quota row renders without arrow, spoken pace delta 18"
+        XCTAssertTrue(output.contains(rendered), output)
         XCTAssertTrue(output.contains("PASS provider parity at both thresholds"), output)
         print(output)
         let tokenRow = try declaration("func tokenRow(", in: menu)
