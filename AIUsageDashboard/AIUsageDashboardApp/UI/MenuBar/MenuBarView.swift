@@ -3,7 +3,7 @@ import AIUsageDashboardCore
 
 /// Menu-bar popover (WP-5 rebuild to the "Tokei Dashboard" mockup, outline
 /// L566-606): one cohesive panel — TOKENS·TODAY hero with Δ, a plan-value +
-/// routing quota reading, the three busiest agents, and the two primary actions
+/// routing quota reading, the four busiest agents, and the two primary actions
 /// (Open Tokei / Quit). Dense tier, all real published snapshot/scorecard state,
 /// honest "—" whenever a baseline is missing. The compact status-bar label
 /// (`MenuBarLabel`) and `MaxxerMath` are untouched (Round-2 contract).
@@ -106,9 +106,16 @@ struct MenuBarView: View {
 
     /// The cap never conceals a warning or failed reading, even after collapsing.
     var collapsedQuotaAgents: [ProviderSnapshot] {
-        rankedAgents.enumerated().filter { index, snapshot in
-            index < 4 || statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil
-        }.map(\.element)
+        let attention = rankedAgents.filter {
+            statusLine(for: $0) != nil || providerRunOutWarning($0) != nil
+        }.count
+        var remaining = max(0, 4 - attention)
+        return rankedAgents.filter { snapshot in
+            if statusLine(for: snapshot) != nil || providerRunOutWarning(snapshot) != nil { return true }
+            guard remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
     }
 
     var quotaHiddenCount: Int { rankedAgents.count - collapsedQuotaAgents.count }
@@ -117,8 +124,8 @@ struct MenuBarView: View {
         if agentMetric == .quota {
             return quotaExpanded ? rankedAgents : collapsedQuotaAgents
         }
-        // Failures follow the top three healthy rows, keeping every status line reachable.
-        return StatusRows.keepingFailures(rankedAgents, limit: 4) { statusLine(for: $0) != nil }
+        let failures = rankedAgents.filter { statusLine(for: $0) != nil }.count
+        return StatusRows.keepingFailures(rankedAgents, limit: max(0, 4 - failures)) { statusLine(for: $0) != nil }
     }
 
     // MARK: Freshness and provider status (issue #96)

@@ -49,8 +49,8 @@ extension MenuBarView {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
     }
 
     var summary: some View {
@@ -145,7 +145,7 @@ extension MenuBarView {
             .accessibilityLabel("Quit Tokei")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 
     // MARK: Building blocks

@@ -28,7 +28,9 @@ extension MenuBarView {
                 .accessibilityValue(agentMetric == metric ? "selected" : "not selected")
                 .accessibilityAddTraits(agentMetric == metric ? [.isSelected, .isButton] : .isButton)
             }
-            Spacer(minLength: 0)
+            if agentMetric == .quota && quotaHiddenCount > 0 {
+                quotaDisclosure
+            }
         }
         .padding(2)
         .background(
@@ -51,7 +53,7 @@ extension MenuBarView {
                         HStack(spacing: 4) {
                             providerRow(snapshot)
                             if let warning = providerRunOutWarning(snapshot) {
-                                Text(warning)
+                                Text(compactRunOut(snapshot))
                                     .font(.sans(size: 10))
                                     .foregroundColor(PadzyTheme.ink2)
                                     .lineLimit(1)
@@ -70,15 +72,18 @@ extension MenuBarView {
                     .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
                 }
             }
-            if agentMetric == .quota && quotaHiddenCount > 0 {
-                quotaDisclosure.padding(.vertical, 5)
-            }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
     }
 
     /// Same native disclosure as “Show 2 more” above: Tab focus and Space activation.
+    func compactRunOut(_ snapshot: ProviderSnapshot) -> String {
+        guard let util = tightestUtil(snapshot.providerID),
+              let pace = viewModel.pace(for: util), case .runsOut(let date) = pace.forecast else { return "" }
+        return "out " + date.formatted(.dateTime.weekday(.abbreviated))
+    }
+
     var quotaDisclosure: some View {
         Button {
             withAnimation(reduceMotion ? nil : PadzyMotion.quick) { quotaExpanded.toggle() }
@@ -175,7 +180,6 @@ extension MenuBarView {
                 reduceMotion: reduceMotion
             )
             .frame(maxWidth: .infinity)
-            PaceMark(pace: pace)
             // ink3, not ink4: the countdown is a number and stays readable (4.5:1) when stale.
             Text(resetText(util?.resetAt))
                 .font(.mono(size: 10.5))

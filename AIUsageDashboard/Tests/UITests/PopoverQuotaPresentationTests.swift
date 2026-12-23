@@ -66,7 +66,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let rows = try declaration("var agents:", in: menu)
         XCTAssertTrue(rows.contains("if let warning = providerRunOutWarning(snapshot)"))
-        XCTAssertTrue(rows.contains(#"Text(warning)"#))
+        XCTAssertTrue(rows.contains(#"Text(compactRunOut(snapshot))"#))
         let spoken = try declaration("func rowAccessibilityValue(", in: menu)
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
@@ -206,9 +206,9 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                         confidence: .providerReported, source: "test",
                             observedAt: now, windowDuration: 30 * 86400)],
                     todayUsage: .unavailable, weekUsage: .unavailable))
-                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(4)) + [.antigravity, .cline],
+                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(2)) + [.antigravity, .cline],
                     "Warning and failure rows must survive below top three, without quiet extra rows")
-                precondition(probe.hidden == 1, "Attention rows are visible, never counted as hidden")
+                precondition(probe.hidden == 3, "Attention rows are visible, never counted as hidden")
                 expanded.quotaExpanded = true
                 precondition(expanded.shown().count == 7, "Expanded rows keep warnings and failures once each")
                 expanded.quotaExpanded = false
