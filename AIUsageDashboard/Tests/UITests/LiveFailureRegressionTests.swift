@@ -275,9 +275,6 @@ final class LiveFailureRegressionTests: XCTestCase {
     private func uiSource(_ path: String) throws -> String {
         let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp/UI")
-        if path == "MenuBar/MenuBarView.swift" {
-            return try menuBarSource(at: app.appendingPathComponent(path))
-        }
         return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 }

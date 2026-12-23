@@ -9,11 +9,7 @@ final class PopoverQuotaPresentationTests: XCTestCase {
 
     private func source(_ path: String) throws -> String {
         if path == "UI/MenuBar/MenuBarView.swift" {
-            let folder = app.appendingPathComponent("UI/MenuBar")
-            return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-                .filter { $0.lastPathComponent.hasPrefix("MenuBarView") && $0.pathExtension == "swift" }
-                .sorted { $0.path < $1.path }
-                .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+            return try menuBarSource(at: app.appendingPathComponent(path))
         }
         return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }

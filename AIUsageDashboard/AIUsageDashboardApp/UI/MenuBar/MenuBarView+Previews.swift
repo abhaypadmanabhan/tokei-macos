@@ -33,7 +33,7 @@ struct MenuQuotaBar: View {
                     Rectangle()
                         .fill(PadzyTheme.danger)
                         .frame(width: 2, height: 10)
-                        .offset(position: min(max(0, position - 1), geo.size.width - 2))
+                        .offset(x: min(max(0, position - 1), geo.size.width - 2))
                         .help("Last period: \(Int((100 - baseline).rounded()))% left")
                         .accessibilityHidden(true)
                 }

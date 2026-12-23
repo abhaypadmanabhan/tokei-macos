@@ -255,7 +255,8 @@ final class ProviderIconTests: XCTestCase {
         }
         let failingStart = try XCTUnwrap(source.range(of: "var failingRows:"))
         let failingEnd = try XCTUnwrap(source.range(of: "func tokenRow("))
-        XCTAssertTrue(source[failingStart.lowerBound..<failingEnd.lowerBound].contains("statusRow(status, provider: snapshot)"))
+        let failing = source[failingStart.lowerBound..<failingEnd.lowerBound]
+        XCTAssertTrue(failing.contains("statusRow(status, provider: snapshot)"))
         XCTAssertTrue(source.contains("static let minHeight: CGFloat = 18"))
     }
 
