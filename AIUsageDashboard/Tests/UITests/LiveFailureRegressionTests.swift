@@ -261,7 +261,7 @@ final class LiveFailureRegressionTests: XCTestCase {
         XCTAssertEqual(ProviderStatusLine.line(for: failed, now: now),
                        ProviderStatusLine(text: "Couldn't reach Grok Build", action: .retry))
         let source = try uiSource("MenuBar/MenuBarView.swift")
-        let start = try XCTUnwrap(source.range(of: "private var rowSnapshots:")).upperBound
+        let start = try XCTUnwrap(source.range(of: "var rowSnapshots:")).upperBound
         let end = try XCTUnwrap(source.range(of: "/// Plan-value", range: start..<source.endIndex)).lowerBound
         XCTAssertTrue(source[start..<end].contains("|| statusLine"), "the failure row must explain the unknown hero")
     }

@@ -14,4 +14,17 @@ final class MenuBarDisplayModeAccessibilityTests: XCTestCase {
             MenuBarDisplayMode.allCases.map(\.rawValue), ["todayTokens", "tightestPercent", "lifetime", "iconOnly"]
         )
     }
+
+    func testPopoverFooterKeepsKeyboardAndSpokenActions() throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AIUsageDashboardApp/UI/MenuBar")
+        let source = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("MenuBarView") }
+            .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+        XCTAssertTrue(source.contains(".keyboardActivation(action: openDashboard)"))
+        XCTAssertTrue(source.contains(".keyboardShortcut(\"q\")"))
+        XCTAssertTrue(source.contains(".accessibilityLabel(\"Quit Tokei\")"))
+        XCTAssertTrue(source.contains(".accessibilityValue(\"Opens the dashboard\")"))
+    }
 }
