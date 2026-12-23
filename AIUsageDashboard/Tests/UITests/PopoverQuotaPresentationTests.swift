@@ -39,7 +39,11 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
         XCTAssertFalse(menu.contains("Text(\"Tightest quota\")"),
                        "The route is the quota reading; do not repeat a second summary percentage")
-        XCTAssertEqual(menu.components(separatedBy: "RouteNextView(").count - 1, 1)
+        XCTAssertEqual(suggestion.compactSummary, "Next Codex 64% left")
+        XCTAssertFalse(menu.contains("RouteNextView("))
+        XCTAssertTrue(menu.contains("let route = suggestion.compactSummary"))
+        let empty = RouteSuggestion.make(RoutePlan.make(snapshots: [], now: now), now: now)
+        XCTAssertNil(empty.compactSummary)
         XCTAssertFalse(menu.contains("PaceLine("),
                        "Removing the duplicate reading also removes its orphaned pace and owner block")
         XCTAssertTrue(menu.contains("Text(\"plan value\")"))
