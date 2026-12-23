@@ -12,7 +12,7 @@ final class ConnectionsListTests: XCTestCase {
                            "Plan only until online is on")
         }
         XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: superCursor, liveEnabled: true),
-                       "Encrypted sign-in · SuperGrok pool")
+                       "Encrypted sign-in · Grok family pool")
         let cursor = snapshot(.cursor, warnings: [encrypted])
         XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: cursor, liveEnabled: true), "Encrypted sign-in")
         for agent in [snapshot(.cursor), snapshot(.cursor, warnings: [pool]), snapshot(.grok, warnings: [encrypted])] {
@@ -24,10 +24,10 @@ final class ConnectionsListTests: XCTestCase {
     func testEncryptedWarningSuffixAndOtherCapabilityLabels() {
         let agent = snapshot(.cursor, warnings: [ProviderWarning(
             message: CursorProvider.encryptedSignInWarning
-                + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it.", level: .warning
+                + " Your Super plan uses the shared Grok family pool; turn on Grok usage to see it.", level: .warning
         ), ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info)])
         XCTAssertEqual(ProviderCapabilityTier.planOnly.label(for: agent, liveEnabled: true),
-                       "Encrypted sign-in · SuperGrok pool")
+                       "Encrypted sign-in · Grok family pool")
         for enabled: Bool? in [true, false, nil] {
             XCTAssertEqual(ProviderCapabilityTier.fullMetrics.label(for: agent, liveEnabled: enabled), "Full metrics")
             XCTAssertEqual(ProviderCapabilityTier.detectionOnly.label(for: agent, liveEnabled: enabled),

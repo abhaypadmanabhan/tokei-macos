@@ -240,7 +240,7 @@ final class DemoFixtureTests: XCTestCase {
             XCTAssertTrue(cursor.warnings.contains {
                 $0.level == .warning && $0.message == "Grok Build keeps its sign-in encrypted in the macOS keychain, "
                     + "so Tokei can't read Grok Build usage online."
-                    + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+                    + " Your Super plan uses the shared Grok family pool; turn on Grok usage to see it."
             })
             XCTAssertEqual(DemoFixture.defaults["provider_hidden_grok"] as? Bool, false)
             let model = DashboardViewModel(now: { self.now })

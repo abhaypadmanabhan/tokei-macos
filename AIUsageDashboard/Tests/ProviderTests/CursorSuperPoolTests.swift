@@ -1,7 +1,7 @@
 import XCTest
 @testable import AIUsageDashboardCore
 
-/// Cursor 3.x encrypts its sign-in at rest, and a Super plan spends the SuperGrok pool.
+/// Cursor 3.x encrypts its sign-in at rest, and a Super plan spends the Grok family pool.
 extension CursorProviderTests {
     /// Shape of a Cursor 3.31 `cursorAuth/accessToken` (fake body).
     static let encryptedToken = "cursor-safe-storage:v1:" + String(repeating: "QUJD", count: 40)
@@ -23,7 +23,7 @@ extension CursorProviderTests {
         let messages = snapshot.warnings.map(\.message)
         XCTAssertTrue(messages.contains("Plan: Super (active)"))
         XCTAssertTrue(messages.contains {
-            $0.contains("encrypted in the macOS keychain") && $0.contains("SuperGrok pool")
+            $0.contains("encrypted in the macOS keychain") && $0.contains("Grok family pool")
         })
         XCTAssertFalse(messages.contains { $0.contains("no Grok Build session could be read") })
     }
