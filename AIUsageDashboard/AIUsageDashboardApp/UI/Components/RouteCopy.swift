@@ -42,7 +42,7 @@ struct RouteSuggestion: Equatable {
     let target: ProviderID?
     /// The next plans in order (at most two).
     let others: [Line]
-    var compactSummary: String? = nil
+    var compactSummary: String?
 
     /// What VoiceOver reads for the whole row: the heading, the plan and its reason.
     var spoken: String {
@@ -127,8 +127,7 @@ struct RouteSuggestion: Equatable {
         let resetReason = reasonSpellingOutDuration(pick, now: now)
         let reason = expiringWindow.map {
             $0 == window ? resetReason : resetReason.replacingOccurrences(
-                of: "Use this plan", with: "Use its \($0.lowercased()) window"
-            )
+                of: "Use this plan", with: "Use its \($0.lowercased()) window")
         } ?? resetReason
         let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(reason)" : reason
         return RouteSuggestion(
