@@ -250,7 +250,6 @@ final class RouteSuggestionTests: XCTestCase {
     }
 }
 
-
 extension RouteSuggestionTests {
     func testRouteCardPreservesGrokFamilyPoolCapitals() {
         let now = Date(timeIntervalSince1970: 1_794_582_000)
