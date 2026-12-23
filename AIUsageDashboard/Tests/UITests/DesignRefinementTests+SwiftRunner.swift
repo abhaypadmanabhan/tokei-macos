@@ -13,8 +13,8 @@ extension DesignRefinementTests {
         let handle = try FileHandle(forWritingTo: log)
         defer { try? handle.close() }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
-        process.arguments = typeCheck ? ["-frontend", "-typecheck", main.path] : [main.path]
+        process.executableURL = URL(fileURLWithPath: typeCheck ? "/usr/bin/swiftc" : "/usr/bin/swift")
+        process.arguments = typeCheck ? ["-typecheck", main.path] : [main.path]
         process.standardOutput = handle
         process.standardError = handle
         try process.run()
