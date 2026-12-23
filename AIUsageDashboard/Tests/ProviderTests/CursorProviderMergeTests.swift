@@ -132,7 +132,7 @@ extension CursorProviderTests {
             quotaWindows: [QuotaWindow(
                 providerID: .grok, type: .weekly, used: 33, limit: 100,
                 resetAt: now.addingTimeInterval(86_400), confidence: .providerReported, source: "fixture",
-                label: "SuperGrok pool", bucketKey: "supergrok_pool", observedAt: now
+                label: "Grok family pool", bucketKey: "supergrok_pool", observedAt: now
             )], todayUsage: .unavailable, weekUsage: .unavailable
         )
         let snapshots = SharedQuotaPool.deduplicated([cursor, grok], now: now)

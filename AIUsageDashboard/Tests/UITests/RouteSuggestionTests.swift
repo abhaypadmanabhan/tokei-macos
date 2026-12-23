@@ -249,3 +249,31 @@ final class RouteSuggestionTests: XCTestCase {
         XCTAssertEqual(RouteSuggestion.duration(20), "under a minute")
     }
 }
+
+extension RouteSuggestionTests {
+    func testRouteCardPreservesGrokFamilyPoolCapitals() {
+        let now = Date(timeIntervalSince1970: 1_794_582_000)
+        func window(_ type: QuotaWindowType, used: Double, resetIn: TimeInterval, label: String?) -> QuotaWindow {
+            QuotaWindow(
+                providerID: .grok, type: type, used: used, limit: 100, remaining: 100 - used,
+                resetAt: now.addingTimeInterval(resetIn), confidence: .providerReported, source: "test",
+                label: label, observedAt: now.addingTimeInterval(-60), windowDuration: 7 * 86_400
+            )
+        }
+        let grok = ProviderSnapshot(
+            providerID: .grok, displayName: "Grok", authStatus: .authenticated,
+            quotaWindows: [
+                window(.fiveHour, used: 20, resetIn: 41 * 60, label: nil),
+                window(.weekly, used: 36, resetIn: 3 * 86_400, label: "Grok family pool")
+            ], todayUsage: .unavailable, weekUsage: .unavailable
+        )
+        let other = snapshot(.claudeCode, used: 40)
+        let snapshots = [grok, other]
+        let plan = RoutePlan.make(snapshots: snapshots, now: now)
+        let route = RouteSuggestion.make(plan, snapshots: snapshots, now: now)
+        XCTAssertEqual(route.target, .grok)
+        XCTAssertEqual(route.window, "Grok family pool")
+        XCTAssertTrue(route.detail.contains("64% left in its Grok family pool window."), route.detail)
+        XCTAssertTrue(route.spoken.contains("Grok family pool window"), route.spoken)
+    }
+}

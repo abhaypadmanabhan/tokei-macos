@@ -350,8 +350,8 @@ extension DemoFixture {
                         ProviderWarning(message: "Plan: Super (active)", level: .info),
                         ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info),
                         ProviderWarning(message: CursorProvider.encryptedSignInWarning
-                            + " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it.",
-                                        level: .warning)
+                            + " Your Super plan uses the shared \(SharedQuotaPool.superGrokLabel);"
+                            + " turn on Grok usage to see it.", level: .warning)
                     ], lastSyncedAt: now
                 )
             case .grok:

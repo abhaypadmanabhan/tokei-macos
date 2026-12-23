@@ -29,7 +29,7 @@ enum ProviderCapabilityTier {
                   $0.level == .warning && $0.message.hasPrefix(CursorProvider.encryptedSignInWarning)
               }) else { return "Plan only" }
         return snapshot.warnings.contains { $0.message == SharedQuotaPool.superGrokNotice }
-            ? "Encrypted sign-in · SuperGrok pool" : "Encrypted sign-in"
+            ? "Encrypted sign-in · \(SharedQuotaPool.superGrokLabel)" : "Encrypted sign-in"
     }
 
     static func classify(_ snapshot: ProviderSnapshot?) -> ProviderCapabilityTier {

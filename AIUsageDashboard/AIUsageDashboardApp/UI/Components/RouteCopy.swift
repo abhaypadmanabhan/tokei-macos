@@ -122,12 +122,12 @@ struct RouteSuggestion: Equatable {
         let window = windowName(pick)
         let expiringWindow = expiringWindowName(pick, in: snapshots)
         let differentWindow = expiringWindow.map { $0 != window } ?? false
-        let quotaWindow = differentWindow ? window.lowercased() : "tightest"
+        let quotaWindow = differentWindow ? sentenceWindowName(window) : "tightest"
         let quota = "\(percent(pick.remainingPercent)) left in its \(quotaWindow) window."
         let resetReason = reasonSpellingOutDuration(pick, now: now)
         let reason = expiringWindow.map {
             $0 == window ? resetReason : resetReason.replacingOccurrences(
-                of: "Use this plan", with: "Use its \($0.lowercased()) window")
+                of: "Use this plan", with: "Use its \(sentenceWindowName($0)) window")
         } ?? resetReason
         let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(reason)" : reason
         return RouteSuggestion(
@@ -194,6 +194,10 @@ struct RouteSuggestion: Equatable {
 
     private static func staleSentence(_ count: Int) -> String {
         count == 1 ? "One other plan has no fresh reading." : "\(count) other plans have no fresh reading."
+    }
+
+    static func sentenceWindowName(_ name: String) -> String {
+        name == SharedQuotaPool.superGrokLabel ? name : name.lowercased()
     }
 
     static func percent(_ value: Double) -> String { "\(Int(value.rounded()))%" }

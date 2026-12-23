@@ -1,7 +1,7 @@
 import XCTest
 @testable import AIUsageDashboardCore
 
-/// SuperGrok pool via the Grok CLI's billing call. Fixtures are the shapes from
+/// Grok family pool via the Grok CLI's billing call. Fixtures are the shapes from
 /// xai-org/grok-build `extensions/billing.rs` tests; every key and id here is fake.
 final class GrokProviderTests: XCTestCase {
     var home: URL!

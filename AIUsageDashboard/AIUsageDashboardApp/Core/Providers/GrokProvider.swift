@@ -57,7 +57,8 @@ public actor GrokProvider: UsageProvider, CalendarAwareProvider {
         }
         guard userDefaultsReader.bool(forKey: Self.networkUsageEnabledKey) else {
             return snapshot(.authenticated, warnings: [ProviderWarning(
-                message: "Grok online quota is off. Turn it on in Settings to show the SuperGrok pool.", level: .info
+                message: "Grok online quota is off. Turn it on in Settings to show the "
+                    + "\(SharedQuotaPool.superGrokLabel).", level: .info
             )])
         }
         do {
@@ -98,7 +99,8 @@ public actor GrokProvider: UsageProvider, CalendarAwareProvider {
     private static let noReading = "Grok usage returned no credit usage reading."
 
     private static let notSignedIn = ProviderWarning(
-        message: "Grok CLI isn't signed in on this Mac. Run `grok login` to show the SuperGrok pool.", level: .info
+        message: "Grok CLI isn't signed in on this Mac. Run `grok login` to show the "
+            + "\(SharedQuotaPool.superGrokLabel).", level: .info
     )
 
     private func snapshot(

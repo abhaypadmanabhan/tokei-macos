@@ -133,7 +133,7 @@ final class ProviderDetailQuotaTests: XCTestCase {
             model.snapshots = [cursor, snapshot(.grok, windows: windows)]
             XCTAssertNil(model.sharedPoolReading(for: .cursor))
             XCTAssertEqual(QuotaGap.reason(for: cursor),
-                           "uses the shared SuperGrok pool; turn on Grok usage and sign in to Grok")
+                           "uses the shared Grok family pool; turn on Grok usage and sign in to Grok")
         }
         model.snapshots = [snapshot(.cursor, windows: []), grok]
         XCTAssertNil(model.sharedPoolReading(for: .cursor), "Non-Super must not borrow the pool")
