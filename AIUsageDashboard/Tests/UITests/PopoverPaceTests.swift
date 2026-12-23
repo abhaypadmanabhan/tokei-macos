@@ -53,7 +53,7 @@ final class PopoverPaceTests: XCTestCase {
                 let data = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])!
                 try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent("cursor-quota-row.png"))
             }
-            print("PASS real Grok Build quota row renders without arrow, spoken pace delta 18")
+            print("PASS compact Grok Build quota row: no arrow; spoken delta 18")
             // Compare the production view's drawing inputs, not independently rasterized PNGs.
             // SwiftUI/SF Symbols may rasterize identical marks differently offscreen.
             for (used, expected, symbol) in [
@@ -155,8 +155,7 @@ final class PopoverPaceTests: XCTestCase {
                  "-framework", "AIUsageDashboardCore", "-Xlinker", "-rpath", "-Xlinker", products.path,
                  main.path, "-o", executable.path], folder: folder)
         let output = try run([executable.path], folder: folder)
-        let rendered = "PASS real Grok Build quota row renders without arrow, spoken pace delta 18"
-        XCTAssertTrue(output.contains(rendered), output)
+        XCTAssertTrue(output.contains("PASS compact Grok Build quota row: no arrow; spoken delta 18"), output)
         XCTAssertTrue(output.contains("PASS provider parity at both thresholds"), output)
         print(output)
         let tokenRow = try declaration("func tokenRow(", in: menu)
