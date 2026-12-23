@@ -1,7 +1,7 @@
 import XCTest
 
 extension DesignRefinementTests {
-    func runSwift(_ code: String) throws -> String {
+    func runSwift(_ code: String, typeCheck: Bool = false) throws -> String {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("tokei-refinement-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -13,8 +13,8 @@ extension DesignRefinementTests {
         let handle = try FileHandle(forWritingTo: log)
         defer { try? handle.close() }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
-        process.arguments = [main.path]
+        process.executableURL = URL(fileURLWithPath: typeCheck ? "/usr/bin/swiftc" : "/usr/bin/swift")
+        process.arguments = typeCheck ? ["-typecheck", main.path] : [main.path]
         process.standardOutput = handle
         process.standardError = handle
         try process.run()

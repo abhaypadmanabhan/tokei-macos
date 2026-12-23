@@ -72,12 +72,7 @@ final class DesignRefinementTests: XCTestCase {
         }
         guard let managerName = String(bytes: data, encoding: .utf8) else { return XCTFail("Invalid session UTF-8") }
         try requireFocusRingAquaSession(managerName: managerName)
-        let theme = try source("UI/Components/PadzyTheme.swift")
-        let style = try source("UI/Components/PrimaryButton.swift")
-        let overview = try source("UI/Overview/OverviewView.swift")
-        let start = try XCTUnwrap(overview.range(of: "// MARK: Quota empty state"))
-        let emptyState = String(overview[start.lowerBound...])
-        let output = try runSwift(theme + "\n" + style + buttonFocusScript + emptyState)
+        let output = try runSwift(focusRingScript())
         let values = output.split(separator: "\n").compactMap { Int($0) }
         XCTAssertEqual(values.count, 4, output)
         guard values.count == 4 else { return }
@@ -87,6 +82,21 @@ final class DesignRefinementTests: XCTestCase {
         XCTAssertEqual(values[3], 0, "Container focus must not draw accent pixels outside the button fill")
     }
 
+    func testFocusRingScriptTypeChecksInEverySession() throws {
+        _ = try runSwift(focusRingScript(), typeCheck: true)
+    }
+    private func focusRingScript() throws -> String {
+        let theme = try source("UI/Components/PadzyTheme.swift")
+        let style = try source("UI/Components/PrimaryButton.swift")
+        let overview = try source("UI/Overview/OverviewView.swift")
+        let start = try XCTUnwrap(overview.range(of: "// MARK: Quota empty state"),
+                                  "Missing quota empty state start marker in OverviewView.swift")
+        let end = try XCTUnwrap(overview.range(of: "// MARK: End quota empty state",
+                                               range: start.upperBound..<overview.endIndex),
+                                "Missing quota empty state end marker in OverviewView.swift")
+        let emptyState = String(overview[start.upperBound..<end.lowerBound])
+        return theme + "\n" + style + buttonFocusScript + emptyState
+    }
     func testFocusRingSessionRequirementRejectsBackgroundAndAllowsAqua() throws {
         // SSH can reach the window server, so a non-nil CGSession dictionary
         // does not imply that the focus-rendering assertions can run (#180).

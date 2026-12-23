@@ -320,6 +320,7 @@ extension OverviewView {
         .padding(.vertical, PadzySpace.l)
     }
 }
+// MARK: End quota empty state
 
 extension OverviewView {
     private var quotaChart: some View {
