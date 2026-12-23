@@ -157,11 +157,20 @@ final class DesignRefinementTests: XCTestCase {
         let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
         host.cacheDisplay(in: host.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        // cacheDisplay stores pixels in the display's color space (Display P3 on a
+        // wide-gamut screen), but colorAt tags them as Generic RGB, so converting
+        // that color to sRGB shifts the accent and misses it. Read the components
+        // in the bitmap's own color space, then compare in sRGB, the space the
+        // accent hex is defined in.
+        let bitmapSpace = bitmap.colorSpace
         var accentPixels = 0
         var outsideFill = 0
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
-                let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                let sample = bitmap.colorAt(x: x, y: y)!
+                let color = NSColor(colorSpace: bitmapSpace,
+                                    components: [sample.redComponent, sample.greenComponent, sample.blueComponent, 1],
+                                    count: 4).usingColorSpace(.sRGB)!
                 if color.redComponent > 0.9 && color.greenComponent < 0.35
                     && color.blueComponent > 0.3 && color.blueComponent < 0.55 {
                     accentPixels += 1
