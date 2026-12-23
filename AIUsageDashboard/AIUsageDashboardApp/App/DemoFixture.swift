@@ -324,20 +324,19 @@ extension DemoFixture {
             switch snapshot.providerID {
             case .cursor:
                 if ["unified", "shared", "separate"].contains(variant) {
-                    let separate = variant == "separate"
-                    let bucket = separate ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey
+                    let bucket = variant == "separate" ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey
                     let windows = [QuotaWindow(
                         providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
                         resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
                         source: "cli-chat-proxy.grok.com/v1/billing",
-                        label: separate ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
+                        label: variant == "separate" ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
                         bucketKey: bucket, observedAt: now, windowDuration: 7 * 86_400
                     )]
                     return ProviderSnapshot(
                         providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
                         quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
                         warnings: [ProviderWarning(
-                            message: separate ? "Usage source: Grok billing."
+                            message: variant == "separate" ? "Usage source: Grok billing."
                                 : "Usage source: Grok billing (unified plan).",
                             level: .info
                         )],
