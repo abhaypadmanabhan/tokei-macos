@@ -246,8 +246,6 @@ final class DesignRefinementTests: XCTestCase {
 
         """
     }
-
-
 }
 
 extension DesignRefinementTests {
