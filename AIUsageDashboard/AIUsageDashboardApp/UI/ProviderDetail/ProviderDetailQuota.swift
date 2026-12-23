@@ -4,6 +4,7 @@ import AIUsageDashboardCore
 struct ProviderDetailQuota {
     let windows: [QuotaWindow]
     let readingConfidence: MetricConfidence
+    let familyDisclosure: String?
 
     init(snapshot: ProviderSnapshot, snapshots: [ProviderSnapshot], now: Date = Date()) {
         var windows = snapshot.quotaWindows.filter { $0.confidence != .unavailable }
@@ -12,6 +13,8 @@ struct ProviderDetailQuota {
             windows.append(alternate)
         }
         self.windows = windows
+        familyDisclosure = [.grok, .cursor].contains(snapshot.providerID)
+            ? SharedQuotaPool.disclosure(in: snapshots) : nil
         readingConfidence = windows.first { window in
             (window.resetAt.map { $0 > now } ?? true) && (window.used != nil || window.remaining != nil)
         }?.confidence ?? .unavailable

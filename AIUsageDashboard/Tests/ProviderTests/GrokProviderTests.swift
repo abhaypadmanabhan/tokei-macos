@@ -50,7 +50,7 @@ final class GrokProviderTests: XCTestCase {
         XCTAssertEqual(pool.remaining, 92.75)
         XCTAssertEqual(pool.limit, 100)
         XCTAssertEqual(pool.bucketKey, "supergrok_pool")
-        XCTAssertEqual(pool.label, "SuperGrok pool")
+        XCTAssertEqual(pool.label, "Grok family pool")
         XCTAssertEqual(pool.resetAt, ISO8601DateFormatter().date(from: "2026-06-08T00:00:00Z"))
         XCTAssertEqual(pool.windowDuration, 7 * 24 * 3600)
         XCTAssertEqual(pool.observedAt, now)

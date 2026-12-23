@@ -111,7 +111,7 @@ final class ProviderDetailQuotaTests: XCTestCase {
             providerID: .cursor, displayName: "Grok Build", authStatus: .authenticated,
             quotaWindows: [], todayUsage: .unavailable, weekUsage: .unavailable,
             warnings: [ProviderWarning(
-                message: "Quota: SuperGrok pool, shared with Grok; counted once there.", level: .info
+                message: "Quota: Grok family pool, shared with Grok; counted once there.", level: .info
             )]
         )
         let grok = snapshot(.grok, windows: [pool(.grok, used: 33)])

@@ -191,22 +191,7 @@ struct OverviewView: View {
                 .transition(.opacity)
             }
         case .quota:
-            VStack(alignment: .leading, spacing: PadzySpace.l) {
-                AgentQuotaBars(
-                    rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
-                    onRetry: { Task { await viewModel.refresh() } },
-                    onOpenSetup: { viewModel.openSetup(for: $0) },
-                    isRetrying: viewModel.isLoading
-                )
-                if !noQuotaSourceProviders.isEmpty {
-                    QuietAgentsLine(
-                        lead: "No live quota source, local logs only:",
-                        providers: noQuotaSourceProviders.map { (id: $0, name: displayName($0)) },
-                        onSelect: onSelectProvider
-                    )
-                }
-            }
-            .transition(.opacity)
+            quotaChart
         }
     }
 
@@ -332,5 +317,31 @@ extension OverviewView {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, PadzySpace.l)
+    }
+}
+
+extension OverviewView {
+    private var quotaChart: some View {
+        VStack(alignment: .leading, spacing: PadzySpace.l) {
+            AgentQuotaBars(
+                rows: quotaRows, onSelect: onSelectProvider, onOpenSettings: onOpenSettings,
+                onRetry: { Task { await viewModel.refresh() } },
+                onOpenSetup: { viewModel.openSetup(for: $0) },
+                isRetrying: viewModel.isLoading
+            )
+            if SharedQuotaPool.disclosure(in: viewModel.snapshots) == SharedQuotaPool.unknownNotice {
+                Text("Grok and Grok Build: " + SharedQuotaPool.unknownNotice)
+                    .font(.sans(size: 13))
+                    .foregroundColor(PadzyTheme.ink3)
+            }
+            if !noQuotaSourceProviders.isEmpty {
+                QuietAgentsLine(
+                    lead: "No live quota source, local logs only:",
+                    providers: noQuotaSourceProviders.map { (id: $0, name: displayName($0)) },
+                    onSelect: onSelectProvider
+                )
+            }
+        }
+        .transition(.opacity)
     }
 }

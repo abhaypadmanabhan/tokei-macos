@@ -13,7 +13,8 @@ extension DemoFixture {
                 quotaWindows: [QuotaWindow(
                     providerID: snapshot.providerID, type: .weekly, used: isGrok ? 33 : 21, limit: 100,
                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
-                    source: "demo fixture", bucketKey: isGrok ? "grok_build_credits" : "cursor_auto",
+                    source: "demo fixture", label: "Grok Build credits",
+                    bucketKey: isGrok ? "grok_build_credits" : "cursor_auto",
                     observedAt: now, windowDuration: 7 * 86_400
                 )], todayUsage: .unavailable, weekUsage: .unavailable,
                 warnings: [ProviderWarning(message: SharedQuotaPool.unknownGrokFamilyNotice, level: .info)],

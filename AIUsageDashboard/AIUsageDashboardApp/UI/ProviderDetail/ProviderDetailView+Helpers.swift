@@ -65,7 +65,8 @@ extension ProviderDetailView {
 
     /// Lowercased window phrase for the insight sentence ("weekly window", "quota").
     func insightWindowName(_ window: QuotaWindow) -> String {
-        let base = windowDisplayName(window).lowercased()
+        let name = windowDisplayName(window)
+        let base = name == SharedQuotaPool.superGrokLabel ? name : name.lowercased()
         return base.contains("quota") ? base : "\(base) window"
     }
 }

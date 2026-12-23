@@ -122,7 +122,7 @@ extension CursorProviderTests {
     func testEncryptedSuperUsesGrokPoolWithoutAddingASecondWindow() async throws {
         let cursor = try await mergedSnapshot(online: .encrypted, cli: .noCredentials, membership: "super")
         XCTAssertTrue(cursor.warnings.contains {
-            $0.level == .info && $0.message == "Quota: SuperGrok pool, shared with Grok; counted once there."
+            $0.level == .info && $0.message == "Quota: Grok family pool, shared with Grok; counted once there."
         })
         XCTAssertTrue(cursor.quotaWindows.isEmpty)
         XCTAssertEqual(cursor.accounts?.first?.quotaStatus, .disabled)

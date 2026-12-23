@@ -14,6 +14,11 @@ extension ProviderDetailView {
         let rows = nonCreditsWindows.map { (window: $0, pace: pace($0, now: now)) }
         return VStack(alignment: .leading, spacing: 8) {
             SectionHeading("Quota windows")
+            if quota.familyDisclosure == SharedQuotaPool.members {
+                Text(SharedQuotaPool.members)
+                    .font(.sans(size: 13))
+                    .foregroundColor(PadzyTheme.ink3)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     quotaRow(row.window, pace: row.pace, now: now)

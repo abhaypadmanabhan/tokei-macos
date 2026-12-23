@@ -4,6 +4,10 @@ import XCTest
 /// Cursor Super and SuperGrok spend one pool: it must count once in totals, route,
 /// burn and the agent snapshot, whichever providers report it.
 final class SharedQuotaPoolTests: XCTestCase {
+    func testFamilyPoolDisplayName() {
+        XCTAssertEqual(SharedQuotaPool.superGrokLabel, "Grok family pool")
+    }
+
     // Real clock: the agent snapshot judges freshness against the wall clock.
     private let now = Date()
 

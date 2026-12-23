@@ -110,13 +110,26 @@ extension OverviewView {
     /// they are named once on `noQuotaSourceProviders`' line.
     var quotaRows: [AgentQuotaRow] {
         visibleProviders
+            .filter { id in
+                guard viewModel.sharedPoolReading(for: id) != nil else { return true }
+                return viewModel.snapshot(for: id)?.quotaWindows.contains {
+                    $0.bucketKey != SharedQuotaPool.superGrokBucketKey
+                } == true
+            }
             .map { id -> AgentQuotaRow in
                 let state = quotaState(for: id)
                 var pace: QuotaPace?
                 if case .live(let util) = state { pace = viewModel.pace(for: util) }
                 // Every row, gauge or not, syncing or not: a failing provider stays named.
                 let status = ProviderStatusLine.line(for: viewModel.snapshot(for: id))
-                return AgentQuotaRow(id: id, name: displayName(id), state: state, pace: pace, status: status)
+                let name: String
+                if SharedQuotaPool.disclosure(in: viewModel.snapshots) == SharedQuotaPool.members,
+                   viewModel.snapshot(for: id)?.quotaWindows.contains(where: {
+                    $0.bucketKey == SharedQuotaPool.superGrokBucketKey
+                }) == true {
+                    name = SharedQuotaPool.superGrokLabel
+                } else { name = displayName(id) }
+                return AgentQuotaRow(id: id, name: name, state: state, pace: pace, status: status)
             }
             .filter { $0.state != .gap(.noSource) || $0.status != nil }
             .sorted { lhs, rhs in
