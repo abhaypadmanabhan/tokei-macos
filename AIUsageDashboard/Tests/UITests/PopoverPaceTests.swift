@@ -11,7 +11,10 @@ final class PopoverPaceTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+        if path == "UI/MenuBar/MenuBarView.swift" {
+            return try menuBarSource(at: app.appendingPathComponent(path))
+        }
+        return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 
     /// Keep the complete production declaration, including its body, rather than copying it.
@@ -106,16 +109,16 @@ final class PopoverPaceTests: XCTestCase {
     func testCompactHeaderKeepsPaceInProviderRows() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertFalse(menu.contains("BurnStrip("))
-        let header = try declaration("private var compactStatusHeader:", in: menu)
+        let header = try declaration("var compactStatusHeader:", in: menu)
         XCTAssertFalse(header.contains("PaceMark("))
     }
 
     func testRealQuotaRowKeepsCursorAheadMarkAndSharedStyleOffscreen() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let declarations = try [
-            "private enum ProviderRowLayout", "private func quotaRow(",
-            "private func tightestUtil(", "private func baseline(",
-            "private func quotaBarColor(", "private func resetText("
+            "enum ProviderRowLayout", "func quotaRow(",
+            "func tightestUtil(", "func baseline(",
+            "func quotaBarColor(", "func resetText("
         ].map { try declaration($0, in: menu) }.joined(separator: "\n")
         let production = try [
             "UI/Components/PadzyTheme.swift", "UI/Components/AgentTint.swift",
@@ -125,7 +128,7 @@ final class PopoverPaceTests: XCTestCase {
             "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift",
             "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
         ].map(source).joined(separator: "\n")
-        let bar = try declaration("private struct MenuQuotaBar", in: menu)
+        let bar = try declaration("struct MenuQuotaBar", in: menu)
         let program = production + "\n" + bar + "\n" + """
         @MainActor
         private struct ActualQuotaRow: View {
@@ -159,7 +162,7 @@ final class PopoverPaceTests: XCTestCase {
         XCTAssertTrue(output.contains("PASS real Grok Build quota row renders with arrow.up.right, delta 18"), output)
         XCTAssertTrue(output.contains("PASS provider parity at both thresholds"), output)
         print(output)
-        let tokenRow = try declaration("private func tokenRow(", in: menu)
+        let tokenRow = try declaration("func tokenRow(", in: menu)
         XCTAssertFalse(tokenRow.contains("PaceMark"), "Tokens mode intentionally has no provider pace marks")
     }
 

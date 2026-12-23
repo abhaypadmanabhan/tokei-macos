@@ -7,6 +7,9 @@ final class KeyboardAccessibilityTests: XCTestCase {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("AIUsageDashboardApp")
+        if path == "UI/MenuBar/MenuBarView.swift" {
+            return try menuBarSource(at: app.appendingPathComponent(path))
+        }
         return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 
@@ -18,7 +21,7 @@ final class KeyboardAccessibilityTests: XCTestCase {
 
     func testPopoverQuotaRowsKeepNamesOnlyInTheAccessibilityLabel() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        let quotaRow = try section(menu, from: "private func quotaRow(", to: "private func rowAccessibilityValue(")
+        let quotaRow = try section(menu, from: "func quotaRow(", to: "func rowAccessibilityValue(")
         XCTAssertFalse(
             quotaRow.contains("Text(snapshot.displayName)"), "Quota mode is a mark and bar, per the owner decision"
         )
@@ -31,7 +34,7 @@ final class KeyboardAccessibilityTests: XCTestCase {
     func testPopoverQuotaValueDoesNotRepeatTheProviderLabel() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let value = try section(
-            menu, from: "private func quotaRowAccessibilityLabel(", to: "private func quotaBarColor("
+            menu, from: "func quotaRowAccessibilityLabel(", to: "func quotaBarColor("
         )
         XCTAssertFalse(value.contains("snapshot.displayName"), "The enclosing row already announces the provider name")
         XCTAssertTrue(value.contains("percent left"), "Quota values state the remaining direction")
@@ -40,18 +43,14 @@ final class KeyboardAccessibilityTests: XCTestCase {
 
     func testPopoverQuotaAgeCaptionIsVisibleAndSpokenWithoutAProviderName() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        let rows = try section(menu, from: "private var agents:", to: "private func providerRow(")
-        XCTAssertTrue(rows.contains("if let caption = providerCaption(snapshot)"))
-        XCTAssertTrue(rows.contains("Text(caption)"), "the carried gauge must visibly name its age")
-        let selection = try section(menu, from: "private func providerCaption(", to: "private var failingRows:")
-        let quota = try section(selection, from: "case .quota:", to: "}")
-        XCTAssertTrue(quota.contains("quotaCaption(snapshot)"), "Quota must select the same age caption")
-        XCTAssertTrue(quota.contains("tightestUtil(snapshot.providerID) == nil ? nil"))
-        let spoken = try section(menu, from: "private func rowAccessibilityValue(",
-                                 to: "private func quotaRowAccessibilityLabel(")
+        let rows = try section(menu, from: "var agents:", to: "func providerRow(")
+        XCTAssertFalse(rows.contains("Text(caption)"), "Compact rows move confidence text to the tooltip")
+        XCTAssertTrue(rows.contains(".help(quotaCaption(snapshot) ?? rowAccessibilityValue(snapshot))"))
+        let spoken = try section(menu, from: "func rowAccessibilityValue(",
+                                 to: "func quotaRowAccessibilityLabel(")
         XCTAssertTrue(spoken.contains("quotaCaption(snapshot)"), "VoiceOver must receive the same caption")
         XCTAssertTrue(spoken.contains("caption.map"))
-        let caption = try section(menu, from: "private func quotaCaption(", to: "private func rowAccessibilityValue(")
+        let caption = try section(menu, from: "func quotaCaption(", to: "func rowAccessibilityValue(")
         XCTAssertTrue(caption.contains("ConfidenceSource.quotaCaption("))
         XCTAssertFalse(caption.contains("provider:"), "Quota captions omit the provider name")
         XCTAssertFalse(caption.contains("snapshot.displayName"))
@@ -59,7 +58,7 @@ final class KeyboardAccessibilityTests: XCTestCase {
 
     func testPopoverMetricProofIsDebugOnlyAndDefaultsToTokens() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        XCTAssertTrue(menu.contains("@State private var agentMetric: AgentMetric = .tokens"))
+        XCTAssertTrue(menu.contains("@State var agentMetric: AgentMetric = .tokens"))
         let appearance = try section(menu, from: ".onAppear {", to: ".onDisappear")
         let debug = try section(appearance, from: "#if DEBUG", to: "#endif")
         XCTAssertTrue(debug.contains("if ProofRoute.wantsPopoverQuota { agentMetric = .quota }"))

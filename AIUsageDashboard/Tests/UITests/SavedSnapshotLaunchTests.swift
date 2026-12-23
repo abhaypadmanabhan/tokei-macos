@@ -126,8 +126,8 @@ final class SavedSnapshotLaunchTests: XCTestCase {
         let menuBar = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("AIUsageDashboardApp/UI/MenuBar/MenuBarView.swift")
-        let source = try String(contentsOf: menuBar, encoding: .utf8)
-        let tokenRow = try XCTUnwrap(source.range(of: "private func tokenRow(")).upperBound
+        let source = try menuBarSource(at: menuBar)
+        let tokenRow = try XCTUnwrap(source.range(of: "func tokenRow(")).upperBound
         let body = source[tokenRow...].prefix(1_200)
         XCTAssertTrue(body.contains("SavedAgeCopy.todayRow("), "token rows bypass the today guard")
         XCTAssertFalse(body.contains("tokens today\")"), "token rows build their own VoiceOver text")

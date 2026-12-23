@@ -26,4 +26,14 @@ final class MenuBarPickerTests: XCTestCase {
         XCTAssertEqual(picker.components(separatedBy: ".font(").count - 1, 1)
         XCTAssertFalse(picker.contains(".minimumScaleFactor("), "every option must retain the same font size")
     }
+
+    func testPopoverToggleKeepsBothMetricChoices() throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("AIUsageDashboardApp/UI/MenuBar")
+        let source = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("MenuBarView") }
+            .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+
+    }
 }

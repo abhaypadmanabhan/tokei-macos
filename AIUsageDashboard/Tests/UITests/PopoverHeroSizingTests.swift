@@ -11,10 +11,10 @@ extension PopoverHeaderTests {
     }
 
     private func assertHeroSize(states: [String]) throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         // Compile the actual production view, so this checks SwiftUI's rendered sizing rather
         // than a duplicated font policy or the presence of a particular modifier.
-        let hero = try XCTUnwrap(menu.components(separatedBy: "    private var hero: some View {").dropFirst().first?
+        let hero = try XCTUnwrap(menu.components(separatedBy: "    var hero: some View {").dropFirst().first?
             .components(separatedBy: "    // MARK: Summary").first)
         let helpers = try ["UI/Components/PadzyTheme.swift", "UI/Components/SavedAgeCopy.swift",
                            "UI/Components/ProviderVisibility.swift", "UI/MenuBar/PopoverFreshness.swift"].map {
@@ -63,7 +63,7 @@ extension PopoverHeaderTests {
             }
             var numberInk: Color { PadzyTheme.ink }
             var body: some View { hero }
-            private var hero: some View {
+            var hero: some View {
         /* PRODUCTION HERO */
         }
         @main private enum Probe {

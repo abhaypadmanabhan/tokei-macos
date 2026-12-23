@@ -163,9 +163,9 @@ final class ProviderIconTests: XCTestCase {
         )
         XCTAssertEqual(try scalar(named: "monogramFontSize", in: icon), 10)
         XCTAssertEqual(try scalar(named: "slotWidth", in: icon), 18)
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         XCTAssertTrue(menu.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
-        XCTAssertTrue(menu.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
+        XCTAssertTrue(menu.contains("static let tokenGap: CGFloat = 9"))
         XCTAssertFalse(
             menu.contains("width: agentMetric == .quota"), "An outer narrow frame must not undo the uniform slot"
         )
@@ -214,10 +214,10 @@ final class ProviderIconTests: XCTestCase {
     /// No snapshot-layout harness exists; pin the production row's unconditional
     /// fixed slot and gap, then check actual bar alignment in the app captures.
     func testQuotaRowsReserveUniformLogoSlotAndEightPointGap() throws {
-        let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
-        let start = try XCTUnwrap(source.range(of: "private func quotaRow(_ snapshot:"))
+        let source = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
+        let start = try XCTUnwrap(source.range(of: "func quotaRow(_ snapshot:"))
         let end = try XCTUnwrap(source.range(
-            of: "private func quotaCaption", range: start.upperBound..<source.endIndex
+            of: "func quotaCaption", range: start.upperBound..<source.endIndex
         ))
         let row = String(source[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(row.contains("HStack(spacing: ProviderRowLayout.quotaGap)"))
@@ -241,11 +241,11 @@ final class ProviderIconTests: XCTestCase {
     }
 
     func testEveryProviderRowKeepsItsMinimumHeightIncludingFailures() throws {
-        let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let source = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         for (startName, endName) in [
-            ("private func tokenRow(", "private func quotaRow("),
-            ("private func quotaRow(", "private func quotaCaption("),
-            ("private func nameOnlyRow(", "private func statusRow(")
+            ("func tokenRow(", "func quotaRow("),
+            ("func quotaRow(", "func quotaCaption("),
+            ("func nameOnlyRow(", "func statusRow(")
         ] {
             let start = try XCTUnwrap(source.range(of: startName))
             let end = try XCTUnwrap(source.range(of: endName, range: start.upperBound..<source.endIndex))
@@ -253,22 +253,22 @@ final class ProviderIconTests: XCTestCase {
                 ".frame(minHeight: ProviderRowLayout.minHeight)"
             ), "\(startName) must retain 18pt in Tokens and Quota, including failing rows")
         }
-        let failingStart = try XCTUnwrap(source.range(of: "private var failingRows:"))
-        let failingEnd = try XCTUnwrap(source.range(of: "private func tokenRow("))
-        XCTAssertTrue(source[failingStart.lowerBound..<failingEnd.lowerBound].contains("nameOnlyRow(snapshot)"))
+        let failingStart = try XCTUnwrap(source.range(of: "var failingRows:"))
+        let failingEnd = try XCTUnwrap(source.range(of: "func tokenRow("))
+        XCTAssertTrue(source[failingStart.lowerBound..<failingEnd.lowerBound].contains("statusRow(status, provider: snapshot)"))
         XCTAssertTrue(source.contains("static let minHeight: CGFloat = 18"))
     }
 
     func testCaptionsAndStatusesUseTheSameSlotsAndGapsAsRows() throws {
-        let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let source = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         XCTAssertTrue(source.contains("static let quotaIconSize: CGFloat = 12"))
         XCTAssertTrue(source.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
         XCTAssertTrue(source.contains("static let quotaGap = PadzySpace.s"))
         XCTAssertTrue(source.contains("static let tokenIconSize: CGFloat = 16"))
         XCTAssertTrue(source.contains("static let tokenGap: CGFloat = 9"))
-        XCTAssertTrue(source.contains("ProviderRowLayout.quotaSlotWidth + ProviderRowLayout.quotaGap"))
-        XCTAssertTrue(source.contains("ProviderIcon.slotWidth + ProviderRowLayout.tokenGap"))
-        XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 2)
+        XCTAssertTrue(source.contains("HStack(spacing: ProviderRowLayout.quotaGap)"))
+        XCTAssertTrue(source.contains("HStack(spacing: ProviderRowLayout.tokenGap)"))
+        XCTAssertEqual(source.components(separatedBy: ".padding(.leading, providerContentInset)").count - 1, 0)
         XCTAssertFalse(source.contains(".padding(.leading, 27)"))
     }
 }

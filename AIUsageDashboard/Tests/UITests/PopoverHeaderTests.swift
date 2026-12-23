@@ -58,7 +58,7 @@ final class PopoverHeaderTests: XCTestCase {
     }
 
     func testZeroStateUsesCompactHeaderWithoutPlaceholderBurnProse() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         XCTAssertFalse(menu.contains("BurnStrip("), "Full burn strip exposes empty-state prose")
         XCTAssertTrue(menu.contains("snapshot.today.goal != nil || snapshot.streak.current > 0"))
         XCTAssertTrue(menu.contains("diameter: 10, lineWidth: 2"))
@@ -70,7 +70,7 @@ final class PopoverHeaderTests: XCTestCase {
         guard strip.contains("BurnCopy.stripCaption(snapshot.today)") else {
             return XCTFail("The popover must use its short token caption")
         }
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
         XCTAssertTrue(menu.contains(".frame(width: 300)"))
         for metric in ["HStack(spacing: 12)", "diameter: 44", ".padding(.horizontal, 16)",
                        ".mono(size: 12.5)", ".sans(size: 12.5)"] {
