@@ -2,19 +2,22 @@ import XCTest
 @testable import AIUsageDashboardCore
 
 final class PopoverQuotaPresentationTests: XCTestCase {
-    private var app: URL {
+    var app: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("AIUsageDashboardApp")
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+        if path == "UI/MenuBar/MenuBarView.swift" {
+            return try menuBarSource(at: app.appendingPathComponent(path))
+        }
+        return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 
     func testDisclosureAccessibilityLabelsMatchTheirVisibleText() throws {
         for (path, signature) in [
-            ("UI/Components/RouteNextView.swift", "private var disclosure:"),
-            ("UI/MenuBar/MenuBarView.swift", "private var quotaDisclosure:")
+            ("UI/Components/RouteNextView.swift", "var disclosure:"),
+            ("UI/MenuBar/MenuBarView.swift", "var quotaDisclosure:")
         ] {
             let button = try declaration(signature, in: source(path))
             let textStart = try XCTUnwrap(button.range(of: "Text("))
@@ -36,17 +39,21 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         XCTAssertEqual(suggestion.target, .codex)
         XCTAssertTrue(suggestion.detail.contains("64% left"), suggestion.detail)
         XCTAssertEqual(suggestion.detail.components(separatedBy: "%").count - 1, 1)
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertFalse(menu.contains("Text(\"Tightest quota\")"),
                        "The route is the quota reading; do not repeat a second summary percentage")
-        XCTAssertEqual(menu.components(separatedBy: "RouteNextView(").count - 1, 1)
+        XCTAssertEqual(suggestion.compactSummary, "Next Codex 64% left")
+        XCTAssertFalse(menu.contains("RouteNextView("))
+        XCTAssertTrue(menu.contains("let route = suggestion.compactSummary"))
+        let empty = RouteSuggestion.make(RoutePlan.make(snapshots: [], now: now), now: now)
+        XCTAssertNil(empty.compactSummary)
         XCTAssertFalse(menu.contains("PaceLine("),
                        "Removing the duplicate reading also removes its orphaned pace and owner block")
         XCTAssertTrue(menu.contains("Text(\"plan value\")"))
     }
 
     func testPopoverSpokenQuotaAndBaselineUsePercentLeft() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertFalse(menu.contains("var base = \"tightest quota"))
         XCTAssertTrue(menu.contains("percent left, "))
         XCTAssertTrue(menu.contains("% left\""), "The baseline help must say which direction it measures")
@@ -56,11 +63,11 @@ final class PopoverQuotaPresentationTests: XCTestCase {
     /// Exercise the production warning selector and shared formatter without launching the app.
     /// Extracting the declaration first makes a removed warning fail by assertion on old code.
     func testRunOutWarningUsesTheRealPaceAndMatchesVisibleAndSpokenRows() throws {
-        let menu = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"), encoding: .utf8)
-        let rows = try declaration("private var agents:", in: menu)
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let rows = try declaration("var agents:", in: menu)
         XCTAssertTrue(rows.contains("if let warning = providerRunOutWarning(snapshot)"))
-        XCTAssertTrue(rows.contains(#"Text("\(snapshot.displayName): \(warning)")"#))
-        let spoken = try declaration("private func rowAccessibilityValue(", in: menu)
+        XCTAssertTrue(rows.contains(#"Text(compactRunOut(snapshot))"#))
+        let spoken = try declaration("func rowAccessibilityValue(", in: menu)
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
         let program = try warningProbeProgram(menu: menu)
@@ -88,15 +95,15 @@ final class PopoverQuotaPresentationTests: XCTestCase {
     }
 
     private func warningProbeProgram(menu: String) throws -> String {
-        let warning = try declaration("private func providerRunOutWarning(", in: menu)
-        let tightest = try declaration("private func tightestUtil(", in: menu)
+        let warning = try declaration("func providerRunOutWarning(", in: menu)
+        let tightest = try declaration("func tightestUtil(", in: menu)
         let paceCopy = try source("UI/Components/PaceCopy.swift")
-        let metric = try declaration("private enum AgentMetric:", in: menu)
-        let displayed = try declaration("private var displayedAgents:", in: menu)
-        let percent = try declaration("private func tightestPercent(", in: menu)
-        let ranking = try declaration("private var rankedAgents:", in: menu)
-        let collapsed = try declaration("private var collapsedQuotaAgents:", in: menu)
-        let hiddenCount = try declaration("private var quotaHiddenCount:", in: menu)
+        let metric = try declaration("enum AgentMetric:", in: menu)
+        let displayed = try declaration("var displayedAgents:", in: menu)
+        let percent = try declaration("func tightestPercent(", in: menu)
+        let ranking = try declaration("var rankedAgents:", in: menu)
+        let collapsed = try declaration("var collapsedQuotaAgents:", in: menu)
+        let hiddenCount = try declaration("var quotaHiddenCount:", in: menu)
         let metadata = try source("UI/Components/ProviderMetadata.swift")
         return paceCopy + "\n" + (try declaration("enum StatusRows", in: metadata)) + "\n" + """
         @MainActor private struct WarningProbe {
@@ -174,21 +181,21 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                             observedAt: now, windowDuration: 30 * 86400)],
                         todayUsage: .unavailable, weekUsage: .unavailable)
                 }
-                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(3)),
-                    "Quota must cap quiet rows at three")
-                precondition(probe.hidden == 2, "Only omitted rows count as more")
+                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(4)),
+                    "Quota must cap quiet rows at four")
+                precondition(probe.hidden == 1, "Only omitted rows count as more")
                 var expanded = probe
                 expanded.quotaExpanded = true
                 precondition(expanded.shown().map(\\.providerID) == quiet,
                     "Expanding Quota must reveal every hidden row in rank order")
-                precondition(expanded.hidden == 2, "Expanded disclosure must remain available to collapse")
+                precondition(expanded.hidden == 1, "Expanded disclosure must remain available to collapse")
                 var expandedTokens = expanded
                 expandedTokens.agentMetric = .tokens
-                precondition(expandedTokens.shown().count == 3, "Quota expansion must not expand Tokens")
+                precondition(expandedTokens.shown().count == 4, "Quota expansion must not expand Tokens")
                 expanded.quotaExpanded = false
-                precondition(expanded.shown().map(\\.providerID) == Array(quiet.prefix(3)),
-                    "Collapsing Quota must restore its top-three cap")
-                print("PASS Quota expands all five rows and collapses back to three")
+                precondition(expanded.shown().map(\\.providerID) == Array(quiet.prefix(4)),
+                    "Collapsing Quota must restore its top-four cap")
+                print("PASS Quota expands all five rows and collapses back to four")
                 model.snapshots.append(ProviderSnapshot(providerID: .cline, displayName: "Cline", authStatus: .error,
                     todayUsage: .unavailable, weekUsage: .unavailable))
                 // Small used percentage but very early in a monthly window: still a projected run-out.
@@ -199,9 +206,9 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                         confidence: .providerReported, source: "test",
                             observedAt: now, windowDuration: 30 * 86400)],
                     todayUsage: .unavailable, weekUsage: .unavailable))
-                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(3)) + [.antigravity, .cline],
+                precondition(probe.shown().map(\\.providerID) == Array(quiet.prefix(2)) + [.antigravity, .cline],
                     "Warning and failure rows must survive below top three, without quiet extra rows")
-                precondition(probe.hidden == 2, "Attention rows are visible, never counted as hidden")
+                precondition(probe.hidden == 3, "Attention rows are visible, never counted as hidden")
                 expanded.quotaExpanded = true
                 precondition(expanded.shown().count == 7, "Expanded rows keep warnings and failures once each")
                 expanded.quotaExpanded = false
@@ -209,8 +216,8 @@ final class PopoverQuotaPresentationTests: XCTestCase {
                     "Collapsing must keep the same warning and failure exceptions")
                 for count in 0...4 {
                     model.snapshots = Array(model.snapshots.prefix(count))
-                    precondition(probe.shown().count == min(count, 3), "Quiet rows use the top-three cap")
-                    precondition(probe.hidden == max(0, count - 3), "Four quiet rows hide exactly one")
+                    precondition(probe.shown().count == min(count, 4), "Quiet rows use the top-four cap")
+                    precondition(probe.hidden == max(0, count - 4), "Four quiet rows hide exactly one")
                     // Restore before the next case so this loop tests every count.
                     model.snapshots = quiet.enumerated().map { index, id in
                         ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,

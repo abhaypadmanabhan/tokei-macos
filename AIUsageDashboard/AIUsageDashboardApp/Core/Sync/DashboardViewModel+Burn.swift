@@ -5,7 +5,14 @@ extension DashboardViewModel {
     /// Serializes evaluations with their state writes. The generation check prevents an
     /// older saved/live refresh from publishing after a newer one. Heavy work always runs
     /// off the main actor (92-day fixtures exceed the 5 ms budget).
-    func recomputeBurn(saved: Bool) async {
+    func recomputeBurn(
+        saved: Bool,
+        unusedDollarsSentence: @escaping @Sendable
+            ([ProviderSnapshot], [QuotaSample], [ProviderID: Double], Date) -> String?
+            = {
+                PaidCapacityUsed.unusedDollarsSentence(snapshots: $0, samples: $1, monthlyUSD: $2, now: $3)
+            }
+    ) async {
         burnGeneration += 1
         let generation = burnGeneration
         let previous = burnTask
@@ -23,13 +30,13 @@ extension DashboardViewModel {
             let state = await self.burnStateStore.load()
             let samples = await self.burnQuotaSeriesStore.allSamples()
             let pricingSource = self.burnPricing
-            let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
-            let unusedSentence = PaidCapacityUsed.unusedDollarsSentence(
-                snapshots: snapshots, samples: samples, monthlyUSD: plans, now: now)
-            let evaluation = await Task.detached(priority: .utility) {
-                BurnEngine.evaluate(snapshots: snapshots, monthlyPlanUSD: plans, quotaSamples: samples,
+            let (capacity, unusedSentence, evaluation) = await Task.detached(priority: .utility) {
+                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
+                let unusedSentence = unusedDollarsSentence(snapshots, samples, plans, now)
+                let evaluation = BurnEngine.evaluate(snapshots: snapshots, monthlyPlanUSD: plans, quotaSamples: samples,
                                     state: state, now: now, calendar: calendar, pricing: pricingSource(),
                                     hiddenProviders: hiddenProviders, emitMoments: !saved)
+                return (capacity, unusedSentence, evaluation)
             }.value
             guard !Task.isCancelled, self.burnGeneration == generation else { return }
             self.overviewCapacity = capacity

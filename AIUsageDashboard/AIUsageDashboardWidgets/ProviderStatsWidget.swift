@@ -34,7 +34,7 @@ struct ProviderTimelineProvider: TimelineProvider {
         let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         let midnight = Calendar.current.dateInterval(of: .day, for: now)?.end
         let reevaluateAt = now.addingTimeInterval(1800)
-        let changes = [snapshot.staleDate(lowPower: lowPower), midnight].compactMap { $0 }
+        let changes = [snapshot.staleDate(lowPower: lowPower), snapshot.wasteExpiresAt, midnight].compactMap { $0 }
         let dates = [now] + Set(changes).filter { $0 > now && $0 < reevaluateAt }.sorted()
         let entries = dates.map { ProviderEntry(date: $0, snapshot: snapshot, lowPower: lowPower) }
         completion(Timeline(entries: entries, policy: .after(reevaluateAt)))

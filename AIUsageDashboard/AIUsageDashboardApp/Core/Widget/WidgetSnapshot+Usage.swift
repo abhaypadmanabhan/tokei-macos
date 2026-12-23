@@ -4,8 +4,10 @@ extension WidgetSnapshot {
     /// Use the same token buckets and API-equivalent pricing as the menu bar and Overview.
     public static func make(
         from snapshots: [ProviderSnapshot], hidden: Set<ProviderID>, previous: Self?,
-        showingSaved: Bool, now: Date
+        showingSaved: Bool, now: Date, excludedProviders: Set<ProviderID> = [],
+        planCosts: MaxxerPlanCostStore? = nil
     ) -> Self {
+        let snapshots = SharedQuotaPool.deduplicated(snapshots, now: now)
         let visible = snapshots.filter { !hidden.contains($0.providerID) }
         let hiddenIDs = Set(hidden.map(\.rawValue))
         let issue = highestPriorityIssue(in: visible)
@@ -28,7 +30,14 @@ extension WidgetSnapshot {
             ?? visible.compactMap(\.lastSyncedAt).max() ?? now
         let day = calendar.startOfDay(for: showingSaved ? min(latest, now) : now)
         let usage = projectUsage(visible, day: day, now: now, calendar: calendar)
-        return Self(usage: usage, issue: issue, showingSavedUsage: showingSaved, hiddenProviders: hiddenIDs)
+        let briefing = showingSaved ? nil : MorningBriefing.make(
+            snapshots: visible, now: now, planCosts: planCosts, excludedProviders: excludedProviders
+        )
+        let expires = briefing.flatMap { briefing in
+            briefing.window.observedAt.map { min($0.addingTimeInterval(1800), briefing.window.resetAt) }
+        }
+        return Self(usage: usage, issue: issue, showingSavedUsage: showingSaved, hiddenProviders: hiddenIDs,
+                    wasteSentence: briefing?.wasteSentence, wasteExpiresAt: expires)
     }
 
     private static func projectUsage(

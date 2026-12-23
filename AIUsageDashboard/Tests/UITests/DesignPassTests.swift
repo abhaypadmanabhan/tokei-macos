@@ -11,7 +11,10 @@ final class DesignPassTests: XCTestCase {
     }
 
     private func source(_ path: String) throws -> String {
-        try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
+        if path == "UI/MenuBar/MenuBarView.swift" {
+            return try menuBarSource(at: app.appendingPathComponent(path))
+        }
+        return try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8)
     }
 
     func testConnectRowsUseSharedProviderIdentityWithExplicitClientMapping() throws {
@@ -25,20 +28,16 @@ final class DesignPassTests: XCTestCase {
         }
     }
 
-    func testCaptionCannotChangeTheGaugeChevronCenter() throws {
+    func testCompactProviderRowsHaveOneLineAndNoChevron() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
-        let start = try XCTUnwrap(menu.range(of: "private var agents:"))
-        let end = try XCTUnwrap(menu.range(of: "private var failingRows:"))
+        let start = try XCTUnwrap(menu.range(of: "var agents:"))
+        let end = try XCTUnwrap(menu.range(of: "var failingRows:"))
         let rows = String(menu[start.lowerBound..<end.lowerBound])
-        let chevron = try XCTUnwrap(rows.range(of: "Image(systemName: \"chevron.right\")"))
-        let caption = try XCTUnwrap(rows.range(of: "if let caption = providerCaption(snapshot)"))
-        XCTAssertLessThan(chevron.lowerBound, caption.lowerBound, "Caption belongs below the gauge-and-chevron line")
-        XCTAssertTrue(rows.contains("HStack(spacing: PadzySpace.s)"))
+        XCTAssertFalse(rows.contains("chevron.right"))
+        XCTAssertFalse(rows.contains("Text(caption)"))
         XCTAssertTrue(rows.contains("providerRow(snapshot)"))
-        XCTAssertFalse(
-            rows.contains("HStack {\n                            VStack"),
-            "Never wrap caption and gauge beside the chevron"
-        )
+        XCTAssertTrue(rows.contains(".frame(minHeight: 28)"))
+        XCTAssertTrue(rows.contains("statusRow(status, provider: snapshot)"))
     }
 
     func testPaceIsShownOnTheProviderRowOnlyWithOnePhrase() throws {
