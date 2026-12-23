@@ -42,6 +42,7 @@ struct RouteSuggestion: Equatable {
     let target: ProviderID?
     /// The next plans in order (at most two).
     let others: [Line]
+    var compactSummary: String? = nil
 
     /// What VoiceOver reads for the whole row: the heading, the plan and its reason.
     var spoken: String {
@@ -133,7 +134,8 @@ struct RouteSuggestion: Equatable {
         return RouteSuggestion(
             state: .recommend, title: name(pick), window: window,
             detail: detail + staleNote,
-            target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line)
+            target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line),
+            compactSummary: "Next \(name(pick)) \(percent(pick.remainingPercent)) left"
         )
     }
 
