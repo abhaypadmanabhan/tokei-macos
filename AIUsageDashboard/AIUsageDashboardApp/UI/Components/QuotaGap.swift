@@ -60,7 +60,7 @@ extension QuotaGap {
     static func reason(for snapshot: ProviderSnapshot?) -> String? {
         if snapshot?.providerID == .cursor,
            snapshot?.warnings.contains(where: { $0.message == SharedQuotaPool.superGrokNotice }) == true {
-            return "uses the shared SuperGrok pool; turn on Grok usage and sign in to Grok"
+            return "uses the shared \(SharedQuotaPool.superGrokLabel); turn on Grok usage and sign in to Grok"
         }
         let statuses = (snapshot?.accounts ?? []).map(\.quotaStatus)
         if statuses.contains(.expiredCredentials) { return "sign-in expired" }

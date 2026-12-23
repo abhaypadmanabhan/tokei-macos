@@ -310,7 +310,7 @@ extension CursorProvider {
             warnings.append(ProviderWarning(message: SharedQuotaPool.superGrokNotice, level: .info))
         }
         let pool = CursorUsageSummary.isSuperGrokPlan(membershipType) && !poolVisible
-            ? " Your Super plan uses the shared SuperGrok pool; turn on Grok usage to see it."
+            ? " Your Super plan uses the shared \(SharedQuotaPool.superGrokLabel); turn on Grok usage to see it."
             : ""
         warnings.append(ProviderWarning(
             message: Self.encryptedSignInWarning + pool,
