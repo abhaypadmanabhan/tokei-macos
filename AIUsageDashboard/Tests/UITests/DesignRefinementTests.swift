@@ -163,6 +163,9 @@ final class DesignRefinementTests: XCTestCase {
         // in the bitmap's own color space, then compare in sRGB, the space the
         // accent hex is defined in.
         let bitmapSpace = bitmap.colorSpace
+        guard bitmapSpace.colorSpaceModel == .rgb else {
+            fatalError("Focus-ring capture is not RGB (\\(bitmapSpace.colorSpaceModel.rawValue)); cannot compare accent pixels")
+        }
         var accentPixels = 0
         var outsideFill = 0
         for y in 0..<bitmap.pixelsHigh {
