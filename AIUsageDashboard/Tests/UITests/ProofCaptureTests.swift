@@ -51,6 +51,62 @@ extension PopoverHeaderTests {
         XCTAssertTrue(output.contains("PASS window PNG"), output)
     }
 
+    func testPNGScaleRendersHalfPointStripesAndRejectsInvalidValues() throws {
+        let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
+        let output = try probe(source.replacingOccurrences(of: "#if DEBUG", with: "#if true") + #"""
+
+        @MainActor final class Stripes: NSView {
+            override func draw(_ dirtyRect: NSRect) {
+                for column in 0..<32 {
+                    (column.isMultiple(of: 2) ? NSColor.black : NSColor.white).setFill()
+                    NSRect(x: CGFloat(column) / 2, y: 0, width: 0.5, height: 8).fill()
+                }
+            }
+        }
+        @main enum Probe {
+            @MainActor static func main() throws {
+                _ = NSApplication.shared
+                let view = Stripes(frame: NSRect(x: 0, y: 0, width: 16, height: 8))
+                let png = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+                    .appendingPathComponent("stripes.png")
+                UserDefaults.standard.removeObject(forKey: "TokeiProofScale")
+                let old = try ProofCapture.frame(view: view)
+                try ProofCapture.writePNG(view: view, to: png)
+                let unchanged = NSBitmapImageRep(data: try Data(contentsOf: png))!
+                precondition(unchanged.pixelsWide == old.pixelsWide && unchanged.pixelsHigh == old.pixelsHigh)
+                for scale in ["1", "2"] {
+                    UserDefaults.standard.set(scale, forKey: "TokeiProofScale")
+                    try ProofCapture.writePNG(view: view, to: png)
+                    let image = NSBitmapImageRep(data: try Data(contentsOf: png))!
+                    let factor = Int(scale)!
+                    precondition(image.pixelsWide == 16 * factor && image.pixelsHigh == 8 * factor)
+                    if factor == 2 {
+                        for x in 0..<32 {
+                            let white = image.colorAt(x: x, y: 4)!.usingColorSpace(.deviceRGB)!.redComponent
+                            precondition(x.isMultiple(of: 2) ? white < 0.1 : white > 0.9,
+                                         "Half-point stripes must remain distinct at 2x")
+                        }
+                    }
+                }
+                for invalid in ["0", "3", "1.5", "banana", ""] {
+                    let bad = png.deletingLastPathComponent().appendingPathComponent("invalid.png")
+                    UserDefaults.standard.set(invalid, forKey: "TokeiProofScale")
+                    do {
+                        try ProofCapture.writePNG(view: view, to: bad)
+                        fatalError("Invalid scale accepted")
+                    } catch {
+                        precondition(String(describing: error).contains("TokeiProofScale"))
+                        precondition(!FileManager.default.fileExists(atPath: bad.path))
+                    }
+                }
+                UserDefaults.standard.removeObject(forKey: "TokeiProofScale")
+                print("PASS native default, explicit scales, distinct 2x stripes and invalid no-file")
+            }
+        }
+        """#)
+        XCTAssertTrue(output.contains("PASS native default"), output)
+    }
+
     func testSlowDrawingClipUsesElapsedTime() throws {
         let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
         let output = try probe(source.replacingOccurrences(of: "#if DEBUG", with: "#if true") + #"""
