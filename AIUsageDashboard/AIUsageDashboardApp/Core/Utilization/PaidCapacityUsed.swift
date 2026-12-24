@@ -55,8 +55,9 @@ public enum PaidCapacityUsed {
 
     /// Both weeks use the same observed-window calculation and the same weighting.
     /// The boundary reading belongs to the current week only.
-    public static func comparisonPercentages(snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                                              now: Date) -> (current: Double, previous: Double)? {
+    public static func comparisonPercentages(
+        snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date
+    ) -> (current: Double, previous: Double)? {
         let boundary = now.addingTimeInterval(-lookback)
         let current = calculate(snapshots: snapshots, samples: samples, now: now)
         let previous = calculate(snapshots: snapshots,
