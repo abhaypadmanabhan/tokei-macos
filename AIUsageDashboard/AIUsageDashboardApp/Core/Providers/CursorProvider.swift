@@ -70,8 +70,7 @@ public actor CursorProvider: UsageProvider {
     ) async -> ProviderSnapshot {
         var warnings = state.warnings
         var serverMembership: String?
-        var encryptedSession = false
-        var onlineRequestFailed = false
+        var encryptedSession = false, onlineRequestFailed = false
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
         // The export may not span all history, so lifetime usage always remains unavailable.
@@ -103,8 +102,9 @@ public actor CursorProvider: UsageProvider {
         }
 
         await enrichQuota(
-            plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession),
-            networkUsageEnabled: networkUsageEnabled, onlineRequestFailed: onlineRequestFailed,
+            plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession,
+                            requestFailed: onlineRequestFailed),
+            networkUsageEnabled: networkUsageEnabled,
             windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
@@ -271,10 +271,11 @@ extension CursorProvider {
         let server: String?
         let saved: String?
         let encrypted: Bool
+        let requestFailed: Bool
     }
 
     private func enrichQuota(
-        plan: QuotaPlan, networkUsageEnabled: Bool, onlineRequestFailed: Bool,
+        plan: QuotaPlan, networkUsageEnabled: Bool,
         windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
     ) async {
         // A successful summary owns plan selection even when the token CSV failed.
@@ -302,7 +303,8 @@ extension CursorProvider {
         }
         // Actual request failures retain history even when CLI limits are fresh.
         // Missing desktop sign-in alone must not disqualify a CLI-only account.
-        if onlineRequestFailed || unifiedWindows != nil, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
+        if plan.requestFailed || unifiedWindows != nil,
+           [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
             state = failedState
         }
     }
