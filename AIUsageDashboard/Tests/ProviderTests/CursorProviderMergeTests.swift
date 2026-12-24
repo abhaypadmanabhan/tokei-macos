@@ -88,13 +88,37 @@ extension CursorProviderTests {
                        "Both entry points must reuse the token-free parse while network usage is off")
     }
 
+    func testFailedSyncWithCLILimitsPreservesHistory() async throws {
+        let good = try await mergedSnapshot(online: .success, cli: .available)
+        let failed = try await mergedSnapshot(online: .failure, cli: .available,
+                                              csv: .failure(CursorUsageError.httpStatus(503)))
+        let after = try XCTUnwrap(SyncErrorCarryForward.merge(
+            refreshed: [failed], previous: [good], now: referenceNow
+        ).first)
+        XCTAssertEqual(after.accounts?.first?.quotaStatus, .requestFailed)
+        XCTAssertEqual(after.weekUsage.totalTokens, good.weekUsage.totalTokens)
+        XCTAssertNotNil(good.weekUsage.totalTokens)
+        XCTAssertEqual(after.costUsage?.amount, good.costUsage?.amount)
+        XCTAssertEqual(after.dailyTotals, good.dailyTotals)
+        XCTAssertEqual(after.quotaWindows.map(\.used), [12.5, 43, 100])
+    }
+
+    func testCLIOnlyAccountStaysEligibleWhenNoUnifiedPoolWasRead() async throws {
+        userDefaults.set(true, forKey: GrokProvider.networkUsageEnabledKey)
+        defer { userDefaults.removeObject(forKey: GrokProvider.networkUsageEnabledKey) }
+        let snapshot = try await mergedSnapshot(online: .missing, cli: .available, membership: "")
+        XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, .eligible)
+        XCTAssertEqual(snapshot.quotaWindows.map(\.used), [12.5, 43, 100])
+    }
+
     func testOnlineAndCLIResultsMergeAdditively() async throws {
         for online in OnlineCase.allCases {
             for cli in CLICase.allCases {
                 let context = "online=\(online), CLI=\(cli)"
                 let snapshot = try await mergedSnapshot(online: online, cli: cli)
                 let usesCLI = online != .success && cli == .available
-                let expectedStatus = usesCLI || online == .encrypted ? cli.status : online.status
+                let expectedStatus = online == .failure ? online.status
+                    : usesCLI || online == .encrypted ? cli.status : online.status
                 XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expectedStatus, context)
                 XCTAssertEqual(snapshot.authStatus,
                                online == .missing && !usesCLI ? .unauthenticated : .authenticated, context)
@@ -235,6 +259,7 @@ extension CursorProviderTests {
         let provider = CursorProvider(
             stateDatabaseURL: stateDB, usageClient: client,
             limitsClient: CursorCLILimitsClient(session: session, environment: { cli.environment }),
+            grokBillingClient: BuildBillingStub(flag: "failure"),
             calendar: calendar, now: { now }, userDefaults: userDefaults
         )
         return try await provider.fetchSnapshot()

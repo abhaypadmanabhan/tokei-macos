@@ -70,7 +70,7 @@ public actor CursorProvider: UsageProvider {
     ) async -> ProviderSnapshot {
         var warnings = state.warnings
         var serverMembership: String?
-        var encryptedSession = false
+        var encryptedSession = false, onlineRequestFailed = false
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
         // The export may not span all history, so lifetime usage always remains unavailable.
@@ -91,6 +91,7 @@ public actor CursorProvider: UsageProvider {
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(message: "Open Grok Build and sign in to see usage.", level: .warning))
             case .failure(let failure, let membership):
+                onlineRequestFailed = true
                 serverMembership = membership
                 quotaState = failure
                 warnings.append(ProviderWarning(
@@ -101,15 +102,15 @@ public actor CursorProvider: UsageProvider {
         }
 
         await enrichQuota(
-            plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession),
-            networkUsageEnabled: networkUsageEnabled,
-            windows: &quotaWindows, state: &quotaState, warnings: &warnings
+            plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession,
+                            requestFailed: onlineRequestFailed),
+            networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows,
+            state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
-            providerID: id,
-            displayName: displayName,
+            providerID: id, displayName: displayName,
             authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
             todayUsage: today,
@@ -269,6 +270,7 @@ extension CursorProvider {
         let server: String?
         let saved: String?
         let encrypted: Bool
+        let requestFailed: Bool
     }
 
     private func enrichQuota(
@@ -298,8 +300,10 @@ extension CursorProvider {
             windows = unifiedWindows
             state = QuotaFetchState(status: .eligible)
         }
-        // Preserve the legacy CLI merge; the unified path must still trigger history carry-forward.
-        if unifiedEnabled, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
+        // Actual request failures retain history even when CLI limits are fresh.
+        // Missing desktop sign-in alone must not disqualify a CLI-only account.
+        if plan.requestFailed || unifiedWindows != nil,
+           [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
             state = failedState
         }
     }
