@@ -104,14 +104,13 @@ public actor CursorProvider: UsageProvider {
         await enrichQuota(
             plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession,
                             requestFailed: onlineRequestFailed),
-            networkUsageEnabled: networkUsageEnabled,
-            windows: &quotaWindows, state: &quotaState, warnings: &warnings
+            networkUsageEnabled: networkUsageEnabled, windows: &quotaWindows,
+            state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
 
         return ProviderSnapshot(
-            providerID: id,
-            displayName: displayName,
+            providerID: id, displayName: displayName,
             authStatus: state.isAuthenticated || !quotaWindows.isEmpty ? .authenticated : .unauthenticated,
             quotaWindows: quotaWindows,
             todayUsage: today,
