@@ -166,7 +166,6 @@ final class AgentConnectionTests: XCTestCase {
     }
 }
 
-
 extension AgentConnectionTests {
     func testDesktopBundleCandidatesForAppAndCLI() throws {
         let applications = root.appendingPathComponent("Applications")

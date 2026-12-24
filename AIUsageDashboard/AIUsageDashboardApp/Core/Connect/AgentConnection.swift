@@ -64,7 +64,7 @@ public struct AgentConnection: Sendable {
     public func stateDetectedWithoutReadingConfig(_ client: AgentClient) -> Bool {
         if client == .cursor {
             return FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor").path)
-                || ["Cursor.app"].contains {
+                || ["Cursor.app", "Grok Build.app"].contains {
                     FileManager.default.fileExists(atPath: applicationsDirectory.appendingPathComponent($0).path)
                 }
         }
