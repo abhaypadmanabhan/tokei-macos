@@ -75,6 +75,10 @@ struct MenuBarView: View {
     enum AgentMetric: String, CaseIterable { case tokens = "Tokens", quota = "Quota" }
     @State var agentMetric: AgentMetric = .tokens
     @State var quotaExpanded = false
+    /// Previous-period used% per provider+window, loaded from the persisted quota
+    /// series. Empty until the first load; a provider stays absent (→ no notch) when
+    /// the series does not reach back ~one window ago, so a fresh install never shows
+    /// a fabricated baseline.
     @State var paceBaselines: [String: Double] = [:]
 
     enum ProviderRowLayout {

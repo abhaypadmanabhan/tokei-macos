@@ -28,6 +28,10 @@ extension MenuBarView {
             base = viewModel.todayIsUnknown ? "today's tokens not known yet"
                 : snapshot.todayUsage.totalTokens.map { "\(TokenFormatter.format($0)) tokens today" }
                     ?? "no token count today"
+            if !viewModel.todayIsUnknown, snapshot.todayUsage.totalTokens != nil,
+               let confidence = ConfidenceSource.caption(snapshot.todayUsage.confidence) {
+                return base + ". " + confidence
+            }
         case .quota:
             guard let util = tightestUtil(snapshot.providerID) else { return "No live quota reading" }
             let caption = quotaCaption(snapshot)
@@ -61,11 +65,6 @@ extension MenuBarView {
         guard let util else { return nil }
         return paceBaselines["\(util.providerID.rawValue)_\(util.window.rawValue)"]
     }
-
-    /// Previous-period used% per provider+window, loaded from the persisted quota
-    /// series. Empty until the first load; a provider stays absent (→ no notch) when
-    /// the series does not reach back ~one window ago, so a fresh install never shows
-    /// a fabricated baseline.
 
     /// For each displayed provider's tightest window, find the sample nearest to one
     /// window-duration ago (the "same point last period"). Requires the sample land
@@ -120,18 +119,30 @@ extension MenuBarView {
     /// The provider's one status line, in words (it reads the same with colour removed), and
     /// the action that clears it. Indented to the same content edge as the row above it.
     func statusRow(_ status: ProviderStatusLine, provider snapshot: ProviderSnapshot) -> some View {
-        HStack(spacing: 6) {
-            ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.tokenIconSize)
-                .accessibilityHidden(true)
-            Text(status.text)
-                .accessibilityLabel("\(snapshot.displayName), \(status.text)")
-                .font(.sans(size: 12.5))
-                .foregroundColor(PadzyTheme.ink2)
-                // The wording is the state (#96): wrap rather than cut the provider's name
-                // when "Retrying…" takes the room.
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
+        HStack(spacing: 0) {
+            Button { openProvider(snapshot.providerID) } label: {
+                HStack(spacing: ProviderRowLayout.tokenGap) {
+                    ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.tokenIconSize)
+                        .opacity(0.5)
+                        .accessibilityHidden(true)
+                    Text(snapshot.displayName)
+                        .font(.sans(size: 12.5))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .fixedSize()
+                    Text(status.action == .retry ? "Couldn't reach" : status.text)
+                        .font(.sans(size: 12))
+                        .foregroundColor(PadzyTheme.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, minHeight: ProviderRowLayout.minHeight, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .keyboardActivation { openProvider(snapshot.providerID) }
+            .accessibilityLabel(snapshot.displayName)
+            .accessibilityValue(status.text + ". " + rowAccessibilityValue(snapshot))
+            .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
+            .help(status.text + ". " + rowAccessibilityValue(snapshot))
             Spacer(minLength: 8)
             if let action = status.action {
                 let retrying = action == .retry && viewModel.isLoading

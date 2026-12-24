@@ -144,7 +144,7 @@ extension MenuBarView {
             .keyboardShortcut("q")
             .accessibilityLabel("Quit Tokei")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.vertical, 4)
     }
 
