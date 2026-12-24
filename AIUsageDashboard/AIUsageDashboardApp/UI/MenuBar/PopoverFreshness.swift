@@ -11,6 +11,7 @@ struct PopoverFreshness {
 
     let isStale: Bool
     let line: String?
+    let rowLabel: String
 
     @MainActor
     init(viewModel: DashboardViewModel, now: Date, lowPower: Bool,
@@ -25,6 +26,14 @@ struct PopoverFreshness {
         line = SavedAgeCopy.refreshLine(dataAt: dataAt, now: now, updating: viewModel.isLoading,
             refreshingAfterUpdate: refreshingAfterUpdate, completedAt: completedAt,
             showingSaved: viewModel.showingSavedSnapshots, refreshWindow: refreshWindow)
+        if let line, line != "Updated just now" {
+            rowLabel = line
+        } else if let dataAt {
+            rowLabel = SavedAgeCopy.ago(dataAt, now: now)
+                .replacingOccurrences(of: " min ago", with: "m ago")
+        } else {
+            rowLabel = "Not updated yet"
+        }
     }
 }
 

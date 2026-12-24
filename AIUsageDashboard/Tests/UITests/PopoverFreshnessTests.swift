@@ -3,6 +3,20 @@ import XCTest
 
 final class PopoverFreshnessTests: XCTestCase {
     @MainActor
+    func testToggleFreshnessRemainsVisibleAfterCompletionExpires() {
+        let now = Date(timeIntervalSince1970: 1_793_178_000)
+        let model = DashboardViewModel()
+        model.lastSyncedAt = now
+        for age in [1.0, 20, 120] {
+            let freshness = PopoverFreshness(viewModel: model,
+                now: now.addingTimeInterval(age), lowPower: false,
+                refreshingAfterUpdate: false, completedAt: now)
+            XCTAssertEqual(freshness.rowLabel, age < 60 ? "just now" : "2m ago")
+            XCTAssertFalse(freshness.isStale)
+        }
+    }
+
+    @MainActor
     func testFailedFirstSyncWithoutEarlierReadingDoesNotClaimJustUpdated() async throws {
         let model = try await failedSyncModel(savedAt: nil)
         let freshness = PopoverFreshness(viewModel: model, now: Date(), lowPower: false,
