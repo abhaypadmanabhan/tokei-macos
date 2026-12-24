@@ -282,6 +282,10 @@ extension DemoFixtureTests {
     func testEmptyFixtureNeverLabelsProviderWindowsAsGrokBuildCredits() {
         let snapshots = DemoFixture.emptySnapshots(now: now, calendar: calendar)
         XCTAssertFalse(snapshots.isEmpty)
+        for snapshot in snapshots + DemoFixture.snapshots(now: now, calendar: calendar) {
+            XCTAssertFalse(snapshot.displayName.localizedCaseInsensitiveContains("Cursor"),
+                           "Provider: \(snapshot.providerID)")
+        }
         for snapshot in snapshots {
             let windows = snapshot.quotaWindows + (snapshot.accounts ?? []).flatMap(\.quotaWindows)
             for window in windows {
