@@ -33,14 +33,17 @@ public struct AgentConnection: Sendable {
     public let home: URL
     public let environment: [String: String]
     public let helper: URL
+    private let applicationsDirectory: URL
     private let fallbackDirectories: [String]
 
     public init(helper: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
-                fallbackDirectories: [String] = ["/opt/homebrew/bin", "/usr/local/bin"]) {
+                fallbackDirectories: [String] = ["/opt/homebrew/bin", "/usr/local/bin"],
+                applicationsDirectory: URL = URL(fileURLWithPath: "/Applications", isDirectory: true)) {
         self.helper = helper.standardizedFileURL.resolvingSymlinksInPath()
         self.home = URL(fileURLWithPath: environment["HOME"] ?? NSHomeDirectory(), isDirectory: true)
         self.environment = environment
         self.fallbackDirectories = fallbackDirectories
+        self.applicationsDirectory = applicationsDirectory
     }
 
     public static var runningHelper: URL {
@@ -57,13 +60,23 @@ public struct AgentConnection: Sendable {
         }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
+    /// Shared by Settings and the CLI; detection never reads client configuration.
+    public func stateDetectedWithoutReadingConfig(_ client: AgentClient) -> Bool {
+        if client == .cursor {
+            return FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor").path)
+                || ["Cursor.app", "Grok Build.app"].contains {
+                    FileManager.default.fileExists(atPath: applicationsDirectory.appendingPathComponent($0).path)
+                }
+        }
+        return binary(for: client) != nil
+    }
+
     public func state(for client: AgentClient) -> AgentConnectionState {
         do {
             if client == .cursor {
                 let config = try cursorConfig(at: cursorURL).values
                 let servers = config["mcpServers"] as? [String: Any] ?? [:]
-                let detected = FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor").path)
-                    || FileManager.default.fileExists(atPath: "/Applications/Cursor.app")
+                let detected = stateDetectedWithoutReadingConfig(client)
                 return AgentConnectionState(client: client, detected: detected,
                                             connected: servers["tokei"] != nil, message: nil)
             }
