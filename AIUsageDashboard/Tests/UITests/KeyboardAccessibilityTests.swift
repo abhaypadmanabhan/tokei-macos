@@ -45,7 +45,7 @@ final class KeyboardAccessibilityTests: XCTestCase {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let rows = try section(menu, from: "var agents:", to: "func providerRow(")
         XCTAssertFalse(rows.contains("Text(caption)"), "Compact rows move confidence text to the tooltip")
-        XCTAssertTrue(rows.contains(".help(quotaCaption(snapshot) ?? rowAccessibilityValue(snapshot))"))
+        XCTAssertTrue(rows.contains(".help(rowAccessibilityValue(snapshot))"))
         let spoken = try section(menu, from: "func rowAccessibilityValue(",
                                  to: "func quotaRowAccessibilityLabel(")
         XCTAssertTrue(spoken.contains("quotaCaption(snapshot)"), "VoiceOver must receive the same caption")
