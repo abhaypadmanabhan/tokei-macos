@@ -14,6 +14,12 @@ extension OverviewView {
                 Text(capacity.total)
                     .font(.sans(size: 15, weight: .medium))
                     .foregroundColor(PadzyTheme.ink)
+                if let comparison = capacity.comparison {
+                    Text(comparison)
+                        .font(.sans(size: 15))
+                        .foregroundColor(PadzyTheme.ink3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Based on stored readings; unobserved resets are not estimated.")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink4)

@@ -30,10 +30,7 @@ extension DashboardViewModel {
             let state = await self.burnStateStore.load()
             var capacitySamples = await self.burnQuotaSeriesStore.allSamples()
             #if DEBUG
-            if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
-               UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
-                capacitySamples.removeAll { $0.providerID == .claudeCode }
-            }
+            capacitySamples = Self.demoCapacitySamples(capacitySamples)
             #endif
             let samples = capacitySamples
             let pricingSource = self.burnPricing
@@ -66,4 +63,25 @@ extension DashboardViewModel {
         burnTask = task
         await task.value
     }
+    #if DEBUG
+    private static func demoCapacitySamples(_ original: [QuotaSample]) -> [QuotaSample] {
+        var samples = original
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
+            samples.removeAll { $0.providerID == .claudeCode }
+        }
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityTwoWeeks") {
+            samples += samples.map { sample in
+                QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
+                            windowType: sample.windowType, bucketKey: sample.bucketKey,
+                            usedPercent: 15, used: sample.limit * 0.15, limit: sample.limit,
+                            resetAt: sample.resetAt?.addingTimeInterval(-8 * 86_400),
+                            sampledAt: sample.sampledAt.addingTimeInterval(-8 * 86_400))
+            }
+        }
+        return samples
+    }
+    #endif
+
 }
