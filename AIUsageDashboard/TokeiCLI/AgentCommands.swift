@@ -69,13 +69,3 @@ enum AgentCommands {
         catch { print("tokei: \(error.localizedDescription)"); return 1 }
     }
 }
-
-private extension AgentConnection {
-    func stateDetectedWithoutReadingConfig(_ client: AgentClient) -> Bool {
-        if client == .cursor {
-            return FileManager.default.fileExists(atPath: home.appendingPathComponent(".cursor").path)
-                || FileManager.default.fileExists(atPath: "/Applications/Cursor.app")
-        }
-        return binary(for: client) != nil
-    }
-}

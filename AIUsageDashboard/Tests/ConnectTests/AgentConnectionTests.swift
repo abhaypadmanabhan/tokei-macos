@@ -165,3 +165,28 @@ final class AgentConnectionTests: XCTestCase {
         XCTAssertEqual(fallback.binary(for: .claude)?.path, local.appendingPathComponent("claude").path)
     }
 }
+
+
+extension AgentConnectionTests {
+    func testDesktopBundleCandidatesForAppAndCLI() throws {
+        let applications = root.appendingPathComponent("Applications")
+        let connection = AgentConnection(helper: helper, environment: ["HOME": root.path, "PATH": ""],
+                                         fallbackDirectories: [], applicationsDirectory: applications)
+        let fm = FileManager.default
+        for bundles in [[], ["Cursor.app"], ["Grok Build.app"], ["Cursor.app", "Grok Build.app"]] {
+            try fm.createDirectory(at: applications, withIntermediateDirectories: true)
+            for bundle in bundles {
+                try fm.createDirectory(at: applications.appendingPathComponent(bundle), withIntermediateDirectories: true)
+            }
+            XCTAssertEqual(connection.state(for: .cursor).detected, !bundles.isEmpty, "App: \(bundles)")
+            XCTAssertEqual(connection.stateDetectedWithoutReadingConfig(.cursor), !bundles.isEmpty, "CLI: \(bundles)")
+            try fm.removeItem(at: applications)
+        }
+        try fm.createDirectory(at: root.appendingPathComponent(".grok"), withIntermediateDirectories: true)
+        XCTAssertFalse(connection.state(for: .cursor).detected, "Grok alone must not detect Grok Build")
+        XCTAssertFalse(connection.stateDetectedWithoutReadingConfig(.cursor))
+        try fm.createDirectory(at: root.appendingPathComponent(".cursor"), withIntermediateDirectories: true)
+        XCTAssertTrue(connection.state(for: .cursor).detected)
+        XCTAssertTrue(connection.stateDetectedWithoutReadingConfig(.cursor))
+    }
+}
