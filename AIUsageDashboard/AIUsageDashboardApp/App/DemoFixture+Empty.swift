@@ -36,7 +36,7 @@ extension DemoFixture {
     static func emptySnapshots(now: Date, calendar: Calendar) -> [ProviderSnapshot] {
         let zero = TokenUsage(inputTokens: 0, outputTokens: 0, confidence: .exact)
         let providers: [(ProviderID, String)] = [
-            (.claudeCode, "Claude Code"), (.codex, "Codex"), (.cursor, "Cursor"), (.gemini, "Gemini"),
+            (.claudeCode, "Claude Code"), (.codex, "Codex"), (.cursor, "Grok Build"), (.gemini, "Gemini"),
             (.antigravity, "Antigravity")
         ]
         return providers.map { id, name in
