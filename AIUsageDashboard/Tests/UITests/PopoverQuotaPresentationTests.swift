@@ -291,3 +291,41 @@ extension PopoverQuotaPresentationTests {
         return text
     }
 }
+
+
+extension PopoverQuotaPresentationTests {
+    func testTokensHoverUsesTokenReadingAndConfidence() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let rows = try declaration("var agents:", in: menu)
+        XCTAssertTrue(rows.contains(".help(rowAccessibilityValue(snapshot))"))
+        XCTAssertFalse(rows.contains(".help(quotaCaption(snapshot)"))
+        let spoken = try declaration("func rowAccessibilityValue(", in: menu)
+        let tokens = try XCTUnwrap(spoken.components(separatedBy: "case .tokens:").last?
+            .components(separatedBy: "case .quota:").first)
+        XCTAssertTrue(tokens.contains("ConfidenceSource.caption(snapshot.todayUsage.confidence)"))
+        XCTAssertTrue(tokens.contains("!viewModel.todayIsUnknown"))
+        XCTAssertTrue(tokens.contains("snapshot.todayUsage.totalTokens != nil"))
+        XCTAssertTrue(tokens.contains("tokens today"))
+    }
+
+    func testFailingRowsKeepOneVisibleNameAndSeparateNavigationFromAction() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let row = try declaration("func statusRow(", in: menu)
+        XCTAssertEqual(row.components(separatedBy: "Text(snapshot.displayName)").count - 1, 1)
+        XCTAssertTrue(row.contains("Text(status.action == .retry ? \"Couldn't reach\" : status.text)"))
+        XCTAssertTrue(row.contains("Button { openProvider(snapshot.providerID) } label:"))
+        XCTAssertTrue(row.contains(".keyboardActivation { openProvider(snapshot.providerID) }"))
+        XCTAssertTrue(row.contains("perform(action, for: snapshot.providerID)"))
+        XCTAssertTrue(row.contains(".help(status.text + \". \" + rowAccessibilityValue(snapshot))"))
+        XCTAssertTrue(row.contains(".opacity(0.5)"))
+        XCTAssertFalse(row.contains(".lineLimit("), "The status must wrap without cutting off")
+        let failing = try declaration("var failingRows:", in: menu)
+        XCTAssertTrue(failing.contains("statusRow(status, provider: snapshot)"))
+        for state: AccountQuotaStatus in [.expiredCredentials, .requestFailed, .cooldown] {
+            let status = try XCTUnwrap(ProviderStatusLine.line(
+                statuses: [state], provider: "Grok Build", retryAt: nil))
+            let text = "Grok Build " + (status.action == .retry ? "Couldn't reach" : status.text)
+            XCTAssertEqual(text.components(separatedBy: "Grok Build").count - 1, 1)
+        }
+    }
+}
