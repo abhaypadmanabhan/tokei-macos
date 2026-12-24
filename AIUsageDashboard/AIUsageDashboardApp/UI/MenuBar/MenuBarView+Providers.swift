@@ -68,7 +68,7 @@ extension MenuBarView {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(snapshot.displayName)
                     .accessibilityValue(rowAccessibilityValue(snapshot))
-                    .help(quotaCaption(snapshot) ?? rowAccessibilityValue(snapshot))
+                    .help(rowAccessibilityValue(snapshot))
                     .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
                 }
             }
@@ -77,13 +77,13 @@ extension MenuBarView {
         .padding(.vertical, 4)
     }
 
-    /// Same native disclosure as “Show 2 more” above: Tab focus and Space activation.
     func compactRunOut(_ snapshot: ProviderSnapshot) -> String {
         guard let util = tightestUtil(snapshot.providerID),
               let pace = viewModel.pace(for: util), case .runsOut(let date) = pace.forecast else { return "" }
         return "out " + date.formatted(.dateTime.weekday(.abbreviated))
     }
 
+    /// Same native disclosure as “Show 2 more” above: Tab focus and Space activation.
     var quotaDisclosure: some View {
         Button {
             withAnimation(reduceMotion ? nil : PadzyMotion.quick) { quotaExpanded.toggle() }

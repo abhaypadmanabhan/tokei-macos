@@ -292,7 +292,6 @@ extension PopoverQuotaPresentationTests {
     }
 }
 
-
 extension PopoverQuotaPresentationTests {
     func testTokensHoverUsesTokenReadingAndConfidence() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
