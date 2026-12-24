@@ -3,8 +3,7 @@ import Foundation
 public actor QuotaSeriesStore {
     public static let shared = QuotaSeriesStore()
 
-    /// Hard cap for retained quota samples. At the current file-watcher sync cadence
-    /// this preserves a bounded recent history without allowing the sidecar to grow forever.
+    /// Hard safety cap after hourly compaction; independent of refresh cadence.
     public static let defaultRetentionLimit = 20_000
 
     /// Per-series cap `(providerID, accountID, windowType, bucketKey)`. A high-frequency series
@@ -70,12 +69,7 @@ public actor QuotaSeriesStore {
                     guard let sample = QuotaSample(window: window, accountID: accountID, sampledAt: sampledAt) else {
                         continue
                     }
-                    if let last = samples.last(where: { $0.isSameSeries(as: sample) }),
-                       last.hasSameReading(as: sample) {
-                        continue
-                    }
-                    samples.append(sample)
-                    didAppend = true
+                    didAppend = record(sample) || didAppend
                 }
             }
         }
@@ -138,9 +132,18 @@ public actor QuotaSeriesStore {
         var kept: [QuotaSample] = []
         let grouped = Dictionary(grouping: samples) { seriesKey(for: $0) }
         for (_, seriesSamples) in grouped {
-            let trimmed = seriesSamples
-                .sorted { $0.sampledAt < $1.sampledAt }
-                .suffix(perSeriesRetentionLimit)
+            var compacted: [QuotaSample] = []
+            for sample in seriesSamples.sorted(by: { $0.sampledAt < $1.sampledAt }) {
+                if let last = compacted.last {
+                    switch Self.action(last: last, next: sample) {
+                    case .skip: continue
+                    case .replace: compacted.removeLast()
+                    case .append: break
+                    }
+                }
+                compacted.append(sample)
+            }
+            let trimmed = compacted.suffix(perSeriesRetentionLimit)
             kept.append(contentsOf: trimmed)
         }
         samples = kept.sorted { $0.sampledAt < $1.sampledAt }
@@ -149,6 +152,30 @@ public actor QuotaSeriesStore {
         // total over the absolute cap.
         guard samples.count > retentionLimit else { return }
         samples = Array(samples.suffix(retentionLimit))
+    }
+
+    private func record(_ sample: QuotaSample) -> Bool {
+        if let index = samples.lastIndex(where: { $0.isSameSeries(as: sample) }) {
+            switch Self.action(last: samples[index], next: sample) {
+            case .skip: return false
+            case .replace: samples.remove(at: index)
+            case .append: break
+            }
+        }
+        samples.append(sample)
+        return true
+    }
+
+    private enum SampleAction { case skip, replace, append }
+
+    /// Unix hours are UTC and do not depend on the user's calendar or time zone.
+    /// Preserve a final pre-reset row, but an already expired reset adds no rows.
+    private static func action(last: QuotaSample, next: QuotaSample) -> SampleAction {
+        guard floor(last.sampledAt.timeIntervalSince1970 / 3600)
+            == floor(next.sampledAt.timeIntervalSince1970 / 3600) else { return .append }
+        if last.hasSameReading(as: next) { return .skip }
+        if let reset = last.resetAt, last.sampledAt < reset, reset <= next.sampledAt { return .append }
+        return .replace
     }
 
     private struct SeriesKey: Hashable {
