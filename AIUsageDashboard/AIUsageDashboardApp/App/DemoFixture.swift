@@ -397,7 +397,7 @@ extension DemoFixture {
                 hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage,
                 accounts: variant == "long-label" && snapshot.providerID == .codex ? [
                     ProviderAccountUsage(id: "demo-long", label: "demo-workspace-with-a-very-long-account-label",
-                        quotaWindows: windows, todayUsage: snapshot.todayUsage),
+                        quotaWindows: windows, todayUsage: snapshot.todayUsage, quotaStatus: .eligible),
                     ProviderAccountUsage(id: "demo-secondary", label: "demo-secondary",
                         quotaWindows: [], todayUsage: .unavailable)
                 ] : snapshot.accounts
