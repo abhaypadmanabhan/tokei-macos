@@ -117,7 +117,8 @@ extension CursorProviderTests {
                 let context = "online=\(online), CLI=\(cli)"
                 let snapshot = try await mergedSnapshot(online: online, cli: cli)
                 let usesCLI = online != .success && cli == .available
-                let expectedStatus = usesCLI || online == .encrypted ? cli.status : online.status
+                let expectedStatus = online == .failure ? online.status
+                    : usesCLI || online == .encrypted ? cli.status : online.status
                 XCTAssertEqual(snapshot.accounts?.first?.quotaStatus, expectedStatus, context)
                 XCTAssertEqual(snapshot.authStatus,
                                online == .missing && !usesCLI ? .unauthenticated : .authenticated, context)

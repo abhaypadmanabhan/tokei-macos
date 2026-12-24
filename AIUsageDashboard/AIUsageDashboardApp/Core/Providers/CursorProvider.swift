@@ -71,6 +71,7 @@ public actor CursorProvider: UsageProvider {
         var warnings = state.warnings
         var serverMembership: String?
         var encryptedSession = false
+        var onlineRequestFailed = false
 
         // Without online usage, token counts stay unavailable; the state DB has only code-line counts.
         // The export may not span all history, so lifetime usage always remains unavailable.
@@ -91,6 +92,7 @@ public actor CursorProvider: UsageProvider {
                 quotaState = QuotaFetchState(status: .expiredCredentials)
                 warnings.append(ProviderWarning(message: "Open Grok Build and sign in to see usage.", level: .warning))
             case .failure(let failure, let membership):
+                onlineRequestFailed = true
                 serverMembership = membership
                 quotaState = failure
                 warnings.append(ProviderWarning(
@@ -272,7 +274,7 @@ extension CursorProvider {
     }
 
     private func enrichQuota(
-        plan: QuotaPlan, networkUsageEnabled: Bool,
+        plan: QuotaPlan, networkUsageEnabled: Bool, onlineRequestFailed: Bool,
         windows: inout [QuotaWindow], state: inout QuotaFetchState, warnings: inout [ProviderWarning]
     ) async {
         // A successful summary owns plan selection even when the token CSV failed.
@@ -298,8 +300,9 @@ extension CursorProvider {
             windows = unifiedWindows
             state = QuotaFetchState(status: .eligible)
         }
-        // Preserve the legacy CLI merge; the unified path must still trigger history carry-forward.
-        if unifiedEnabled, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
+        // Actual request failures retain history even when CLI limits are fresh.
+        // Missing desktop sign-in alone must not disqualify a CLI-only account.
+        if onlineRequestFailed || unifiedWindows != nil, [.requestFailed, .cooldown, .expiredCredentials].contains(failedState.status) {
             state = failedState
         }
     }
