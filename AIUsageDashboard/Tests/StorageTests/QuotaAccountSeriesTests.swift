@@ -3,7 +3,7 @@ import XCTest
 
 final class QuotaAccountSeriesTests: XCTestCase {
     private var directory: URL!
-    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private var now = Date(timeIntervalSince1970: 1_800_000_000)
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -36,12 +36,14 @@ final class QuotaAccountSeriesTests: XCTestCase {
     func testAccountSwitchReadsOnlyHeadlineHistoryAndPersistsBothAccounts() async throws {
         let store = QuotaSeriesStore(now: { self.now }, directory: directory)
         await store.append(from: [snapshot(headline: "profile-a")])
+        now = now.addingTimeInterval(3600)
         await store.append(from: [snapshot(headline: "profile-b", bump: 1)])
         let samples = await store.samples(for: .claudeCode, windowType: .weekly)
         XCTAssertEqual(samples.map(\.used), [30, 31])
         let reloaded = QuotaSeriesStore(directory: directory)
         let saved = await reloaded.samples(for: .claudeCode, windowType: .weekly)
         XCTAssertEqual(saved.map(\.used), [30, 31])
+        now = now.addingTimeInterval(3600)
         await store.append(from: [snapshot(headline: "profile-a", bump: 2)])
         let firstAccount = await store.samples(for: .claudeCode, windowType: .weekly)
         XCTAssertEqual(firstAccount.map(\.used), [20, 21, 22])

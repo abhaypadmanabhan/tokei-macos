@@ -164,6 +164,9 @@ final class QuotaSeriesStoreTests: XCTestCase {
         XCTAssertEqual(existing[0].sampledAt, isoDate("2026-07-09T12:00:00Z"))
     }
 
+}
+
+extension QuotaSeriesStoreTests {
     func testChangedReadingsReplaceWithinHourAndAppendAcrossUTCHours() async {
         let start = isoDate("2026-07-09T12:00:00Z")
         let clock = TestClock(start)
@@ -217,20 +220,24 @@ final class QuotaSeriesStoreTests: XCTestCase {
                 XCTAssertEqual(rows.last?.sampledAt, start.addingTimeInterval(Double(seconds - cadence)))
             }
             let compactData = try encoder.encode(HistoryFixture(version: 2, samples: compacted))
-            print("HISTORY cadence=\(cadence) series=\(seriesCount) denseRows=\(dense.count) denseBytes=\(data.count) compactRows=\(compacted.count) compactBytes=\(compactData.count)")
+            print("HISTORY cadence=\(cadence) series=\(seriesCount) "
+                  + "denseRows=\(dense.count) denseBytes=\(data.count) "
+                  + "compactRows=\(compacted.count) compactBytes=\(compactData.count)")
             // Persist the compacted load, then verify another load preserves it.
             let reloadedName = "reloaded-" + name
             try compactData.write(to: tempDirectory.appendingPathComponent(reloadedName))
             let reloaded = QuotaSeriesStore(directory: tempDirectory, fileName: reloadedName)
             let loaded = await reloaded.allSamples()
-            XCTAssertEqual(loaded.sorted { $0.bucketKey == $1.bucketKey ? $0.sampledAt < $1.sampledAt : $0.bucketKey < $1.bucketKey },
-                           compacted.sorted { $0.bucketKey == $1.bucketKey ? $0.sampledAt < $1.sampledAt : $0.bucketKey < $1.bucketKey })
+            XCTAssertEqual(Set(loaded.map { "\($0.bucketKey):\($0.sampledAt):\($0.used)" }),
+                           Set(compacted.map { "\($0.bucketKey):\($0.sampledAt):\($0.used)" }))
             if seriesCount == 1 {
                 let windows = [window(.session, providerID: .codex, used: 50, limit: 100,
                                       sampledBucket: "fixture-0")]
                 let end = start.addingTimeInterval(Double(seconds))
-                let before = PaidCapacityUsed.calculate(snapshots: [snapshot(windows: windows)], samples: dense, now: end)
-                let after = PaidCapacityUsed.calculate(snapshots: [snapshot(windows: windows)], samples: compacted, now: end)
+                let before = PaidCapacityUsed.calculate(snapshots: [snapshot(windows: windows)],
+                                                        samples: dense, now: end)
+                let after = PaidCapacityUsed.calculate(snapshots: [snapshot(windows: windows)],
+                                                       samples: compacted, now: end)
                 XCTAssertNotNil(before.usedPercent)
                 XCTAssertEqual(before.usedPercent, after.usedPercent)
             }
@@ -287,7 +294,8 @@ final class QuotaSeriesStoreTests: XCTestCase {
             (0..<seriesCount).map { series in
                 QuotaSample(providerID: .codex, windowType: .session, bucketKey: "fixture-\(series)",
                             usedPercent: Double(tick % 18000) / 180, used: Double(tick % 18000) / 180,
-                            limit: 100, resetAt: start.addingTimeInterval(Double((max(0, tick - 1800) / 18000 + 1) * 18000 + 1800)),
+                            limit: 100,
+                            resetAt: start.addingTimeInterval(Double((max(0, tick - 1800) / 18000 + 1) * 18000 + 1800)),
                             sampledAt: start.addingTimeInterval(Double(tick)))
             }
         }

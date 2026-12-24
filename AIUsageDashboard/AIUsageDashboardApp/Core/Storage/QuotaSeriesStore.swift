@@ -69,15 +69,7 @@ public actor QuotaSeriesStore {
                     guard let sample = QuotaSample(window: window, accountID: accountID, sampledAt: sampledAt) else {
                         continue
                     }
-                    if let index = samples.lastIndex(where: { $0.isSameSeries(as: sample) }) {
-                        switch Self.action(last: samples[index], next: sample) {
-                        case .skip: continue
-                        case .replace: samples.remove(at: index)
-                        case .append: break
-                        }
-                    }
-                    samples.append(sample)
-                    didAppend = true
+                    didAppend = record(sample) || didAppend
                 }
             }
         }
@@ -160,6 +152,18 @@ public actor QuotaSeriesStore {
         // total over the absolute cap.
         guard samples.count > retentionLimit else { return }
         samples = Array(samples.suffix(retentionLimit))
+    }
+
+    private func record(_ sample: QuotaSample) -> Bool {
+        if let index = samples.lastIndex(where: { $0.isSameSeries(as: sample) }) {
+            switch Self.action(last: samples[index], next: sample) {
+            case .skip: return false
+            case .replace: samples.remove(at: index)
+            case .append: break
+            }
+        }
+        samples.append(sample)
+        return true
     }
 
     private enum SampleAction { case skip, replace, append }
