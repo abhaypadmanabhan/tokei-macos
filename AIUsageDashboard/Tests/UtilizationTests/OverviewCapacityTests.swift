@@ -62,6 +62,21 @@ final class OverviewCapacityTests: XCTestCase {
         XCTAssertEqual(result.comparison, "On the plans measured both weeks: 41%, up from 34%")
     }
 
+    func testOnlyWindowsMeasuredBothWeeksCount() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let before = now.addingTimeInterval(-8 * 86_400)
+        let snapshot = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            quotaWindows: [QuotaWindow(providerID: .codex, type: .weekly, confidence: .unavailable, source: "test"),
+                           QuotaWindow(providerID: .codex, type: .fiveHour, confidence: .unavailable, source: "test")],
+            todayUsage: .unavailable, weekUsage: .unavailable)
+        let extra = QuotaSample(providerID: .codex, windowType: .fiveHour, bucketKey: "codex_five_hour",
+                               usedPercent: 99, used: 99, limit: 100, resetAt: now.addingTimeInterval(100),
+                               sampledAt: now.addingTimeInterval(-100))
+        let result = OverviewCapacity(snapshots: [snapshot],
+            samples: [reading(.codex, 41, now), reading(.codex, 34, before), extra], now: now)
+        XCTAssertEqual(result.comparison, "On the plans measured both weeks: 41%, up from 34%")
+    }
+
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,

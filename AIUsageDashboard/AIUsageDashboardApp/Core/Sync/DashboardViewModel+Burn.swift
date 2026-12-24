@@ -34,6 +34,16 @@ extension DashboardViewModel {
                UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
                 capacitySamples.removeAll { $0.providerID == .claudeCode }
             }
+            if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+               UserDefaults.standard.bool(forKey: "TokeiDemoCapacityTwoWeeks") {
+                capacitySamples += capacitySamples.map { sample in
+                    QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
+                                windowType: sample.windowType, bucketKey: sample.bucketKey,
+                                usedPercent: 15, used: sample.limit * 0.15, limit: sample.limit,
+                                resetAt: sample.resetAt?.addingTimeInterval(-8 * 86_400),
+                                sampledAt: sample.sampledAt.addingTimeInterval(-8 * 86_400))
+                }
+            }
             #endif
             let samples = capacitySamples
             let pricingSource = self.burnPricing

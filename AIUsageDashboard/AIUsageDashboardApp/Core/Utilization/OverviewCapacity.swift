@@ -20,9 +20,25 @@ public struct OverviewCapacity: Equatable, Sendable {
     }
     public let rows: [Row]
     public let total: String
+    public let comparison: String?
 
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date) {
         let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
+        if let weeks = PaidCapacityUsed.comparisonPercentages(snapshots: snapshots, samples: samples, now: now) {
+            let current = Int(weeks.current.rounded())
+            let previous = Int(weeks.previous.rounded())
+            let direction = current == previous ? "Same as the week before"
+                : "\(current > previous ? "Up" : "Down") from \(previous)% the week before"
+            if metric.usedPercent.map({ Int($0.rounded()) }) != current {
+                let change = current == previous ? "same as the week before"
+                    : "\(current > previous ? "up" : "down") from \(previous)%"
+                comparison = "On the plans measured both weeks: \(current)%, \(change)"
+            } else {
+                comparison = direction
+            }
+        } else {
+            comparison = nil
+        }
         let grouped = Dictionary(grouping: metric.windows, by: \.plan)
         rows = grouped.keys.sorted().map { plan in
             let provider = grouped[plan]?.first?.provider

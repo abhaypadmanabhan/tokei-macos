@@ -14,7 +14,6 @@ public enum PaidCapacityUsed {
         }
         var entries: [AgentPaidCapacityWindow] = []
         var excluded: [String] = []
-        var plans: [Double] = []
         for snapshot in snapshots.sorted(by: { $0.providerID.rawValue < $1.providerID.rawValue }) {
             let accounts = snapshot.accounts ?? []
             let sources: [(String?, [QuotaWindow])] = accounts.isEmpty
@@ -26,7 +25,6 @@ public enum PaidCapacityUsed {
                     excluded.append(plan)
                     continue
                 }
-                var percentages: [Double] = []
                 for window in windows {
                     let bucket = window.bucketKey ?? "\(snapshot.providerID.rawValue)_\(window.type.rawValue)"
                     let matching = recent.filter { sample in
@@ -43,18 +41,44 @@ public enum PaidCapacityUsed {
                         }
                     }.sorted { $0.sampledAt < $1.sampledAt }
                     let percent = mean(readings.map(\.usedPercent))
-                    if let percent { percentages.append(percent) }
                     entries.append(AgentPaidCapacityWindow(provider: snapshot.providerID.rawValue, plan: plan,
                                                            window: window.type.rawValue,
                                                            bucket: AgentSnapshot.publicQuotaText(bucket)
                                                             ?? window.type.rawValue,
                                                            usedPercent: percent, readings: readings))
                 }
-                if let percent = mean(percentages) { plans.append(percent) }
             }
         }
-        return AgentPaidCapacityUsed(since: since, through: now, usedPercent: mean(plans), windows: entries,
+        return AgentPaidCapacityUsed(since: since, through: now, usedPercent: totalPercent(entries), windows: entries,
                                      excluded: excluded)
+    }
+
+    /// Both weeks use the same observed-window calculation and the same weighting.
+    /// The boundary reading belongs to the current week only.
+    public static func comparisonPercentages(snapshots: [ProviderSnapshot], samples: [QuotaSample],
+                                              now: Date) -> (current: Double, previous: Double)? {
+        let boundary = now.addingTimeInterval(-lookback)
+        let current = calculate(snapshots: snapshots, samples: samples, now: now)
+        let previous = calculate(snapshots: snapshots,
+                                 samples: samples.filter { $0.sampledAt < boundary }, now: boundary)
+        func shared(_ windows: [AgentPaidCapacityWindow], with other: [AgentPaidCapacityWindow])
+            -> [AgentPaidCapacityWindow] {
+            windows.filter { window in
+                window.usedPercent != nil && other.contains {
+                    $0.usedPercent != nil && $0.plan == window.plan
+                        && $0.window == window.window && $0.bucket == window.bucket
+                }
+            }
+        }
+        guard let currentPercent = totalPercent(shared(current.windows, with: previous.windows)),
+              let previousPercent = totalPercent(shared(previous.windows, with: current.windows)) else { return nil }
+        return (currentPercent, previousPercent)
+    }
+
+    private static func totalPercent(_ windows: [AgentPaidCapacityWindow]) -> Double? {
+        mean(Dictionary(grouping: windows, by: \.plan).values.compactMap {
+            mean($0.compactMap(\.usedPercent))
+        })
     }
 
     /// The same window weighting used by the overall metric, for one account plan.
