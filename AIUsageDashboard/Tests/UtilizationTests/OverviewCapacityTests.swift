@@ -38,6 +38,30 @@ final class OverviewCapacityTests: XCTestCase {
         }
     }
 
+    func testWeekComparisonUpDownSameAndMissing() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let before = now.addingTimeInterval(-8 * 86_400)
+        for (current, expected) in [(41.0, "Up from 34% the week before"),
+                                    (20.0, "Down from 34% the week before"),
+                                    (34.4, "Same as the week before")] {
+            let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+                samples: [reading(.codex, current, now), reading(.codex, 34, before)], now: now)
+            XCTAssertEqual(result.comparison, expected)
+        }
+        XCTAssertNil(OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: [reading(.codex, 41, now)], now: now).comparison)
+    }
+
+    func testOneWeekOnlyPlansDoNotMoveComparison() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let before = now.addingTimeInterval(-8 * 86_400)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.cursor, "Cursor"),
+                                                  plan(.claudeCode, "Claude")],
+            samples: [reading(.codex, 41, now), reading(.codex, 34, before),
+                      reading(.cursor, 99, now), reading(.claudeCode, 1, before)], now: now)
+        XCTAssertEqual(result.comparison, "On the plans measured both weeks: 41%, up from 34%")
+    }
+
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,
