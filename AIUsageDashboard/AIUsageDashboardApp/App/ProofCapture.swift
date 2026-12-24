@@ -17,7 +17,7 @@ enum ProofCapture {
                 guard let window = NSApp.windows.first(where: {
                     $0.identifier?.rawValue == windowID && $0.isVisible
                 }), let view = window.contentView else { throw CaptureError.noWindow }
-                if let snapshot { try writePNG(view: view, to: URL(fileURLWithPath: snapshot)) }
+                if let snapshot { try writePNG(view: view, to: URL(fileURLWithPath: snapshot), defaults: defaults) }
                 if let clip {
                     try await writeClip(view: view, to: URL(fileURLWithPath: clip),
                                         seconds: requested == 0 ? 5 : requested)
@@ -41,8 +41,35 @@ enum ProofCapture {
         return bitmap
     }
 
-    static func writePNG(view: NSView, to url: URL) throws {
-        let bitmap = try frame(view: view)
+    enum ScaleError: Error, CustomStringConvertible {
+        case invalidValue(String)
+        var description: String {
+            switch self {
+            case .invalidValue(let value): return "TokeiProofScale must be 1 or 2 (got '\(value)')"
+            }
+        }
+    }
+
+    static func writePNG(view: NSView, to url: URL, defaults: UserDefaults = .standard) throws {
+        let bitmap: NSBitmapImageRep
+        if let value = defaults.string(forKey: "TokeiProofScale") {
+            guard value == "1" || value == "2" else { throw ScaleError.invalidValue(value) }
+            let scale = value == "2" ? 2 : 1
+            view.layoutSubtreeIfNeeded()
+            guard let scaled = NSBitmapImageRep(bitmapDataPlanes: nil,
+                pixelsWide: Int(ceil(view.bounds.width * CGFloat(scale))),
+                pixelsHigh: Int(ceil(view.bounds.height * CGFloat(scale))),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+                throw CaptureError.noBitmap
+            }
+            // Point size tells AppKit to redraw into the requested pixel density.
+            scaled.size = view.bounds.size
+            view.cacheDisplay(in: view.bounds, to: scaled)
+            bitmap = scaled
+        } else {
+            bitmap = try frame(view: view)
+        }
         guard let data = bitmap.representation(using: .png, properties: [:]) else {
             throw CaptureError.noBitmap
         }
