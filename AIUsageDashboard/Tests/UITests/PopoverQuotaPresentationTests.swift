@@ -42,7 +42,9 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertFalse(menu.contains("Text(\"Tightest quota\")"),
                        "The route is the quota reading; do not repeat a second summary percentage")
-        XCTAssertEqual(suggestion.compactSummary, "Next Codex 64% left")
+        XCTAssertEqual(suggestion.compactSummary?.name, "Codex")
+        XCTAssertEqual(suggestion.compactSummary?.remaining, "64% left")
+        XCTAssertEqual(suggestion.compactSummary?.provider, .codex)
         XCTAssertFalse(menu.contains("RouteNextView("))
         XCTAssertTrue(menu.contains("let route = suggestion.compactSummary"))
         let empty = RouteSuggestion.make(RoutePlan.make(snapshots: [], now: now), now: now)
@@ -71,7 +73,10 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
         let program = try warningProbeProgram(menu: menu)
-        let demo = try ["App/DemoFixture.swift", "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"]
+        let demo = try [
+            "App/DemoFixture.swift", "App/DemoFixture+Route.swift",
+            "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
+        ]
             .map(source).joined(separator: "\n")
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("tokei-forecast-\(UUID().uuidString)")
@@ -293,6 +298,24 @@ extension PopoverQuotaPresentationTests {
 }
 
 extension PopoverQuotaPresentationTests {
+    func testLongAccountLabelKeepsQuotaSeparate() throws {
+        let defaults = UserDefaults.standard
+        let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
+        var arguments = original
+        arguments["TokeiDemoRoute"] = "long-label"
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let now = Date(timeIntervalSince1970: 1_794_582_000)
+        let snapshots = DemoFixture.snapshots(now: now)
+        let suggestion = RouteSuggestion.make(
+            RoutePlan.make(snapshots: snapshots, now: now), snapshots: snapshots, now: now
+        )
+        XCTAssertEqual(suggestion.compactSummary?.remaining, "64% left")
+        XCTAssertEqual(suggestion.compactSummary?.name,
+                       "Codex (demo-workspace-with-a-very-long-account-label)")
+        XCTAssertTrue(suggestion.spoken.contains("demo-workspace-with-a-very-long-account-label"))
+    }
+
     func testTokensHoverUsesTokenReadingAndConfidence() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let rows = try declaration("var agents:", in: menu)

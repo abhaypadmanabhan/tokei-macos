@@ -121,7 +121,7 @@ final class PopoverPaceTests: XCTestCase {
             "UI/Components/ProviderMetadata.swift", "UI/Components/ProviderIcon.swift",
             "UI/Components/SavedAgeCopy.swift", "UI/Components/PaceCopy.swift",
             "UI/Components/PaceViews.swift", "UI/Components/ProviderVisibility.swift",
-            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift",
+            "UI/MenuBar/PopoverFreshness.swift", "App/DemoFixture.swift", "App/DemoFixture+Route.swift",
             "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
         ].map(source).joined(separator: "\n")
         let bar = try declaration("struct MenuQuotaBar", in: menu)
