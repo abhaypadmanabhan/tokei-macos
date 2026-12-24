@@ -73,7 +73,10 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         XCTAssertTrue(spoken.contains("providerRunOutWarning(snapshot)"))
         XCTAssertTrue(spoken.contains(#"warning.map { ". \($0)" }"#))
         let program = try warningProbeProgram(menu: menu)
-        let demo = try ["App/DemoFixture.swift", "App/DemoFixture+Route.swift", "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"]
+        let demo = try [
+            "App/DemoFixture.swift", "App/DemoFixture+Route.swift",
+            "App/DemoFixture+Empty.swift", "App/DemoMorningProof.swift"
+        ]
             .map(source).joined(separator: "\n")
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("tokei-forecast-\(UUID().uuidString)")
