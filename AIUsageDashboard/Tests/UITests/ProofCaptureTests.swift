@@ -53,7 +53,11 @@ extension PopoverHeaderTests {
 
     func testPNGScaleRendersHalfPointStripesAndRejectsInvalidValues() throws {
         let source = try String(contentsOf: app.appendingPathComponent("App/ProofCapture.swift"), encoding: .utf8)
-        let output = try probe(source.replacingOccurrences(of: "#if DEBUG", with: "#if true") + #"""
+        let output = try probe(source.replacingOccurrences(of: "#if DEBUG", with: "#if true") + stripeProbe)
+        XCTAssertTrue(output.contains("PASS native default"), output)
+    }
+
+    private var stripeProbe: String { #"""
 
         @MainActor final class Stripes: NSView {
             override func draw(_ dirtyRect: NSRect) {
@@ -103,8 +107,7 @@ extension PopoverHeaderTests {
                 print("PASS native default, explicit scales, distinct 2x stripes and invalid no-file")
             }
         }
-        """#)
-        XCTAssertTrue(output.contains("PASS native default"), output)
+        """#
     }
 
     func testSlowDrawingClipUsesElapsedTime() throws {
