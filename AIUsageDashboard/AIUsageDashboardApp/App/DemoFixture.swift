@@ -369,7 +369,6 @@ extension DemoFixture {
             && store.bool(forKey: "TokeiProofCacheUpgrade")
     }
 }
-#endif
 extension DemoFixture {
     /// `-TokeiDemoRoute long-label|exhausted|stale|one|none`: the same agents with readings that put
     /// "Send work here next" in each of its other states, for proof captures.
@@ -406,3 +405,4 @@ extension DemoFixture {
         }
     }
 }
+#endif
