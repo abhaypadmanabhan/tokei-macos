@@ -104,7 +104,7 @@ public actor CursorProvider: UsageProvider {
 
         await enrichQuota(
             plan: QuotaPlan(server: serverMembership, saved: state.membershipType, encrypted: encryptedSession),
-            networkUsageEnabled: networkUsageEnabled,
+            networkUsageEnabled: networkUsageEnabled, onlineRequestFailed: onlineRequestFailed,
             windows: &quotaWindows, state: &quotaState, warnings: &warnings
         )
         let today = onlineUsage?.today ?? .unavailable
