@@ -5,6 +5,18 @@ public struct OverviewCapacity: Equatable, Sendable {
     public struct Row: Identifiable, Equatable, Sendable {
         public let id: String
         public let text: String
+        public let providerID: ProviderID?
+        public let providerName: String
+        public let hasNoReadings: Bool
+
+        public var waitingText: String? {
+            hasNoReadings ? "\(providerName): No readings yet. They arrive as you use it." : nil
+        }
+
+        public func recoveryLabel(usageEnabled: Bool?) -> String? {
+            guard hasNoReadings, usageEnabled == false else { return nil }
+            return providerID == .claudeCode ? "Turn on plan usage" : "Turn on live quota"
+        }
     }
     public let rows: [Row]
     public let total: String
@@ -18,9 +30,13 @@ public struct OverviewCapacity: Equatable, Sendable {
             let count = grouped.keys.filter { $0.hasPrefix("\(provider ?? ""):") }.count
             let label = count > 1 ? "\(name) plan \(plan.split(separator: ":").last ?? "")" : name
             let percent = PaidCapacityUsed.usedPercent(forPlan: plan, in: metric)
-            return Row(id: plan, text: "\(label): \(Self.description(percent))")
+            return Row(id: plan, text: "\(label): \(Self.description(percent))",
+                       providerID: provider.flatMap(ProviderID.init(rawValue:)),
+                       providerName: label, hasNoReadings: percent == nil)
         }
-        total = "Total: \(Self.description(metric.usedPercent))"
+        let covered = rows.filter { !$0.hasNoReadings }.count
+        let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
+        total = "\(title): \(Self.description(metric.usedPercent))"
     }
 
     private static func description(_ percent: Double?) -> String {

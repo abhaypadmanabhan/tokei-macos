@@ -13,9 +13,29 @@ final class OverviewCapacityTests: XCTestCase {
             "Fictional Codex: 30% of last 7 days used, 70% went unused",
             "Fictional Cursor: not enough readings"
         ])
-        XCTAssertEqual(result.total, "Total: 60% of last 7 days used, 40% went unused")
+        XCTAssertEqual(result.total, "Total (2 of 3 plans): 60% of last 7 days used, 40% went unused")
         let unknown = OverviewCapacity(snapshots: snapshots, samples: [], now: now)
-        XCTAssertEqual(unknown.total, "Total: not enough readings")
+        XCTAssertEqual(unknown.total, "Total (0 of 3 plans): not enough readings")
+    }
+
+    func testRecoveryUsesReadingStateAndExistingSetting() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for provider in [ProviderID.claudeCode, .codex] {
+            let missing = OverviewCapacity(snapshots: [plan(provider, "Demo")], samples: [], now: now).rows[0]
+            XCTAssertTrue(missing.hasNoReadings)
+            XCTAssertEqual(missing.waitingText, "Demo: No readings yet. They arrive as you use it.")
+            XCTAssertEqual(missing.providerID, provider)
+            XCTAssertEqual(missing.recoveryLabel(usageEnabled: false),
+                           provider == .claudeCode ? "Turn on plan usage" : "Turn on live quota")
+            XCTAssertNil(missing.recoveryLabel(usageEnabled: true))
+            XCTAssertNil(missing.recoveryLabel(usageEnabled: nil))
+            let observed = OverviewCapacity(snapshots: [plan(provider, "Demo")],
+                                            samples: [reading(provider, 30, now)], now: now)
+            XCTAssertFalse(observed.rows[0].hasNoReadings)
+            XCTAssertNil(observed.rows[0].waitingText)
+            XCTAssertNil(observed.rows[0].recoveryLabel(usageEnabled: false))
+            XCTAssertEqual(observed.total, "Total: 30% of last 7 days used, 70% went unused")
+        }
     }
 
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
