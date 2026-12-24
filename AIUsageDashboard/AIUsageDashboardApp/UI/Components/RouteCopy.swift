@@ -136,8 +136,7 @@ struct RouteSuggestion: Equatable {
         } ?? resetReason
         let detail = pick.expiringAt != nil || pick.paceState == .behind ? "\(quota) \(reason)" : reason
         return RouteSuggestion(
-            state: .recommend, title: name(pick), window: window,
-            detail: detail + staleNote,
+            state: .recommend, title: name(pick), window: window, detail: detail + staleNote,
             target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line),
             compactSummary: CompactSummary(provider: pick.providerID, name: name(pick),
                 remaining: "\(percent(pick.remainingPercent)) left")

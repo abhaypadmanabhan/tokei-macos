@@ -54,24 +54,6 @@ final class PopoverQuotaPresentationTests: XCTestCase {
         XCTAssertTrue(menu.contains("Text(\"plan value\")"))
     }
 
-    func testLongAccountLabelKeepsQuotaSeparate() throws {
-        let defaults = UserDefaults.standard
-        let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-        defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
-        var arguments = original
-        arguments["TokeiDemoRoute"] = "long-label"
-        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
-        let now = Date(timeIntervalSince1970: 1_794_582_000)
-        let snapshots = DemoFixture.snapshots(now: now)
-        let suggestion = RouteSuggestion.make(
-            RoutePlan.make(snapshots: snapshots, now: now), snapshots: snapshots, now: now
-        )
-        XCTAssertEqual(suggestion.compactSummary?.remaining, "64% left")
-        XCTAssertEqual(suggestion.compactSummary?.name,
-                       "Codex (demo-workspace-with-a-very-long-account-label)")
-        XCTAssertTrue(suggestion.spoken.contains("demo-workspace-with-a-very-long-account-label"))
-    }
-
     func testPopoverSpokenQuotaAndBaselineUsePercentLeft() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         XCTAssertFalse(menu.contains("var base = \"tightest quota"))
@@ -310,4 +292,25 @@ extension PopoverQuotaPresentationTests {
         XCTAssertEqual(process.terminationStatus, 0, text)
         return text
     }
+}
+
+extension PopoverQuotaPresentationTests {
+    func testLongAccountLabelKeepsQuotaSeparate() throws {
+        let defaults = UserDefaults.standard
+        let original = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
+        var arguments = original
+        arguments["TokeiDemoRoute"] = "long-label"
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let now = Date(timeIntervalSince1970: 1_794_582_000)
+        let snapshots = DemoFixture.snapshots(now: now)
+        let suggestion = RouteSuggestion.make(
+            RoutePlan.make(snapshots: snapshots, now: now), snapshots: snapshots, now: now
+        )
+        XCTAssertEqual(suggestion.compactSummary?.remaining, "64% left")
+        XCTAssertEqual(suggestion.compactSummary?.name,
+                       "Codex (demo-workspace-with-a-very-long-account-label)")
+        XCTAssertTrue(suggestion.spoken.contains("demo-workspace-with-a-very-long-account-label"))
+    }
+
 }
