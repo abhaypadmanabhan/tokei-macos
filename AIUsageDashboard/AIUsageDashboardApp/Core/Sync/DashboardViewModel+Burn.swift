@@ -66,20 +66,20 @@ extension DashboardViewModel {
     #if DEBUG
     private static func demoCapacitySamples(_ original: [QuotaSample]) -> [QuotaSample] {
         var samples = original
-    if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
-       UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
-        samples.removeAll { $0.providerID == .claudeCode }
-    }
-    if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
-       UserDefaults.standard.bool(forKey: "TokeiDemoCapacityTwoWeeks") {
-        samples += samples.map { sample in
-            QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
-                        windowType: sample.windowType, bucketKey: sample.bucketKey,
-                        usedPercent: 15, used: sample.limit * 0.15, limit: sample.limit,
-                        resetAt: sample.resetAt?.addingTimeInterval(-8 * 86_400),
-                        sampledAt: sample.sampledAt.addingTimeInterval(-8 * 86_400))
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
+            samples.removeAll { $0.providerID == .claudeCode }
         }
-    }
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityTwoWeeks") {
+            samples += samples.map { sample in
+                QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
+                            windowType: sample.windowType, bucketKey: sample.bucketKey,
+                            usedPercent: 15, used: sample.limit * 0.15, limit: sample.limit,
+                            resetAt: sample.resetAt?.addingTimeInterval(-8 * 86_400),
+                            sampledAt: sample.sampledAt.addingTimeInterval(-8 * 86_400))
+            }
+        }
         return samples
     }
     #endif
