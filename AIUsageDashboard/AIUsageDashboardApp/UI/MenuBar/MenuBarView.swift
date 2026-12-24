@@ -166,23 +166,58 @@ struct MenuBarView: View {
         if route != nil || dollars != nil {
             HStack(spacing: 8) {
                 if let route {
-                    Text(route)
-                        .accessibilityLabel(suggestion.spoken)
+                    Button(action: openOverview) {
+                        HStack(spacing: 4) {
+                            Text("Next")
+                                .font(.sans(size: 12))
+                                .foregroundColor(PadzyTheme.ink3)
+                                .fixedSize()
+                            ProviderIcon(provider: route.provider, size: 12)
+                                .fixedSize()
+                            Text(route.name)
+                                .font(.sans(size: 12.5, weight: .medium))
+                                .foregroundColor(PadzyTheme.ink)
+                                .truncationMode(.tail)
+                                .frame(minWidth: 0, alignment: .leading)
+                            Text(route.remaining)
+                                .font(.mono(size: 12.5))
+                                .foregroundColor(PadzyTheme.ink2)
+                                .fixedSize()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardActivation(action: openOverview)
+                    .help(suggestion.spoken)
+                    .accessibilityLabel(suggestion.spoken)
                 }
                 Spacer(minLength: 0)
                 if let dollars {
-                    Text("\(dollars) unused")
+                    HStack(spacing: 4) {
+                        Text(dollars)
+                            .font(.mono(size: 12.5))
+                            .foregroundColor(PadzyTheme.warn)
+                        Text("unused")
+                            .font(.sans(size: 12))
+                            .foregroundColor(PadzyTheme.ink3)
+                    }
+                        .fixedSize()
                         .help(viewModel.unusedPaidPlansSentence ?? "")
                         .accessibilityLabel(viewModel.unusedPaidPlansSentence ?? "")
                 }
             }
-            .font(.mono(size: 11))
-            .foregroundColor(PadzyTheme.ink2)
             .lineLimit(1)
             .padding(.horizontal, 16)
             .padding(.vertical, 5)
             HairlineDivider()
         }
+    }
+
+    func openOverview() {
+        dismissPopover()
+        openWindow(id: DashboardWindow.id)
+        DashboardNavigator.shared.select(.overview, viewModel: viewModel)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     // MARK: Body

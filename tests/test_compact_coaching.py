@@ -17,3 +17,15 @@ class CompactCoachingTests(unittest.TestCase):
         self.assertIn('RouteNextView(suggestion: viewModel.routeSuggestion)', source)
         self.assertIn('Text(sentence)', source)
         self.assertIn('viewModel.unusedPaidPlansSentence', source)
+
+    def test_next_reserves_quota_and_dollars_and_opens_overview(self):
+        source = (APP / 'MenuBar/MenuBarView.swift').read_text()
+        row = source.split('var compactActionLine: some View {')[1].split('// MARK: Body')[0]
+        self.assertIn('Text(route.remaining)', row)
+        self.assertIn('Text(route.name)', row)
+        self.assertIn('.truncationMode(.tail)', row)
+        self.assertGreaterEqual(row.count('.fixedSize()'), 4)
+        self.assertIn('Button(action: openOverview)', row)
+        self.assertIn('.keyboardActivation(action: openOverview)', row)
+        self.assertIn('DashboardNavigator.shared.select(.overview, viewModel: viewModel)', row)
+        self.assertIn('.help(suggestion.spoken)', row)

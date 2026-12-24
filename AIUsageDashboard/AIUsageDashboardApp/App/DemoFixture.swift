@@ -198,7 +198,7 @@ enum DemoFixture {
             )
         }
     }
-    /// `-TokeiDemoRoute exhausted|stale|one|none`: the same agents with readings that put
+    /// `-TokeiDemoRoute long-label|exhausted|stale|one|none`: the same agents with readings that put
     /// "Send work here next" in each of its other states, for proof captures.
     private static func routeVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoRoute") else { return snapshots }
@@ -222,7 +222,13 @@ enum DemoFixture {
                 quotaWindows: windows, todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage,
                 monthUsage: snapshot.monthUsage, lifetimeUsage: snapshot.lifetimeUsage, costUsage: snapshot.costUsage,
                 warnings: snapshot.warnings, lastSyncedAt: snapshot.lastSyncedAt, dailyTotals: snapshot.dailyTotals,
-                hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage
+                hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage,
+                accounts: variant == "long-label" && snapshot.providerID == .codex ? [
+                    ProviderAccountUsage(id: "demo-long", label: "demo-workspace-with-a-very-long-account-label",
+                        quotaWindows: windows, todayUsage: snapshot.todayUsage),
+                    ProviderAccountUsage(id: "demo-secondary", label: "demo-secondary",
+                        quotaWindows: [], todayUsage: .unavailable)
+                ] : snapshot.accounts
             )
         }
     }
