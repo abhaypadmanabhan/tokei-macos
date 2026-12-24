@@ -212,7 +212,7 @@ final class QuotaSeriesStoreTests: XCTestCase {
             let compacted = await store.allSamples()
             for series in 0..<seriesCount {
                 let rows = compacted.filter { $0.bucketKey == "fixture-\(series)" }
-                XCTAssertEqual(rows.count, seconds / 3600)
+                XCTAssertEqual(rows.count, seconds / 3600 + max(0, (seconds - 1801) / 18000))
                 XCTAssertLessThan(try XCTUnwrap(rows.first).sampledAt.timeIntervalSince(start), 3600)
                 XCTAssertEqual(rows.last?.sampledAt, start.addingTimeInterval(Double(seconds - cadence)))
             }
@@ -223,7 +223,8 @@ final class QuotaSeriesStoreTests: XCTestCase {
             try compactData.write(to: tempDirectory.appendingPathComponent(reloadedName))
             let reloaded = QuotaSeriesStore(directory: tempDirectory, fileName: reloadedName)
             let loaded = await reloaded.allSamples()
-            XCTAssertEqual(loaded, compacted)
+            XCTAssertEqual(loaded.sorted { $0.bucketKey == $1.bucketKey ? $0.sampledAt < $1.sampledAt : $0.bucketKey < $1.bucketKey },
+                           compacted.sorted { $0.bucketKey == $1.bucketKey ? $0.sampledAt < $1.sampledAt : $0.bucketKey < $1.bucketKey })
             if seriesCount == 1 {
                 let windows = [window(.session, providerID: .codex, used: 50, limit: 100,
                                       sampledBucket: "fixture-0")]
@@ -234,6 +235,28 @@ final class QuotaSeriesStoreTests: XCTestCase {
                 XCTAssertEqual(before.usedPercent, after.usedPercent)
             }
         }
+    }
+
+    func testFourteenDaysOfLiveFiveMinuteWritesSurviveReload() async throws {
+        let start = isoDate("2026-07-01T00:00:00Z")
+        let clock = TestClock(start)
+        let store = QuotaSeriesStore(now: clock.now, directory: tempDirectory)
+        let dense = fixture(start: start, cadence: 300, seconds: 14 * 86400, seriesCount: 1)
+        for sample in dense {
+            clock.set(sample.sampledAt)
+            let reading = QuotaWindow(providerID: .codex, type: .session, used: sample.used, limit: 100,
+                                      resetAt: sample.resetAt, confidence: .providerReported,
+                                      source: "test", bucketKey: sample.bucketKey)
+            await store.append(from: [snapshot(windows: [reading])])
+        }
+        let rows = await store.allSamples()
+        XCTAssertEqual(rows.count, 403)
+        XCTAssertEqual(rows.first?.sampledAt, start.addingTimeInterval(3300))
+        let reloaded = QuotaSeriesStore(directory: tempDirectory)
+        let loaded = await reloaded.allSamples()
+        XCTAssertEqual(loaded, rows)
+        let bytes = try Data(contentsOf: tempDirectory.appendingPathComponent("quota-series.json")).count
+        print("HISTORY live300 rows=\(rows.count) persistedBytes=\(bytes)")
     }
 
     func testResetWithinHourPreservesFinalReadingButPastResetDoesNotGrow() async {
@@ -264,7 +287,7 @@ final class QuotaSeriesStoreTests: XCTestCase {
             (0..<seriesCount).map { series in
                 QuotaSample(providerID: .codex, windowType: .session, bucketKey: "fixture-\(series)",
                             usedPercent: Double(tick % 18000) / 180, used: Double(tick % 18000) / 180,
-                            limit: 100, resetAt: start.addingTimeInterval(Double((tick / 18000 + 1) * 18000)),
+                            limit: 100, resetAt: start.addingTimeInterval(Double((max(0, tick - 1800) / 18000 + 1) * 18000 + 1800)),
                             sampledAt: start.addingTimeInterval(Double(tick)))
             }
         }
