@@ -25,6 +25,7 @@ struct OverviewView: View {
     /// Open the `+` add-agent sheet (blank-canvas + AGENTS-row primary action).
     var onAddAgent: () -> Void = {}
     /// Open the Settings drawer (a quota row whose live quota is off).
+    @State var claudeCapacityUsageEnabled: Bool?
     var onOpenSettings: () -> Void = {}
     /// Open the Value tab (the Cost lens's per-model breakdown).
     var onOpenValue: () -> Void = {}

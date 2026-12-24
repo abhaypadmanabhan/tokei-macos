@@ -28,7 +28,14 @@ extension DashboardViewModel {
             await previous?.value
             guard let self, !Task.isCancelled, self.burnGeneration == generation else { return }
             let state = await self.burnStateStore.load()
-            let samples = await self.burnQuotaSeriesStore.allSamples()
+            var capacitySamples = await self.burnQuotaSeriesStore.allSamples()
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+               UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
+                capacitySamples.removeAll { $0.providerID == .claudeCode }
+            }
+            #endif
+            let samples = capacitySamples
             let pricingSource = self.burnPricing
             let (capacity, unusedSentence, evaluation) = await Task.detached(priority: .utility) {
                 let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
