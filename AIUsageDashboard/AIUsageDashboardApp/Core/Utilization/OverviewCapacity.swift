@@ -27,11 +27,12 @@ public struct OverviewCapacity: Equatable, Sendable {
         if let weeks = PaidCapacityUsed.comparisonPercentages(snapshots: snapshots, samples: samples, now: now) {
             let current = Int(weeks.current.rounded())
             let previous = Int(weeks.previous.rounded())
-            let direction = current == previous ? "Same as the week before"
-                : "\(current > previous ? "Up" : "Down") from \(previous)% the week before"
+            let difference = Int((weeks.current - weeks.previous).rounded())
+            let direction = difference == 0 ? "Same as the week before"
+                : "\(difference > 0 ? "Up" : "Down") from \(previous)% the week before"
             if metric.usedPercent.map({ Int($0.rounded()) }) != current {
-                let change = current == previous ? "same as the week before"
-                    : "\(current > previous ? "up" : "down") from \(previous)%"
+                let change = difference == 0 ? "same as the week before"
+                    : "\(difference > 0 ? "up" : "down") from \(previous)%"
                 comparison = "On the plans measured both weeks: \(current)%, \(change)"
             } else {
                 comparison = direction

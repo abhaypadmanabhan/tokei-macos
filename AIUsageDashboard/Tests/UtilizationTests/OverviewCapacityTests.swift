@@ -48,6 +48,9 @@ final class OverviewCapacityTests: XCTestCase {
                 samples: [reading(.codex, current, now), reading(.codex, 34, before)], now: now)
             XCTAssertEqual(result.comparison, expected)
         }
+        let smallChange = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: [reading(.codex, 34.6, now), reading(.codex, 34.4, before)], now: now)
+        XCTAssertEqual(smallChange.comparison, "Same as the week before")
         XCTAssertNil(OverviewCapacity(snapshots: [plan(.codex, "Codex")],
             samples: [reading(.codex, 41, now)], now: now).comparison)
     }
