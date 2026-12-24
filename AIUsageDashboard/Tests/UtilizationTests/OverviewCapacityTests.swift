@@ -69,7 +69,7 @@ final class OverviewCapacityTests: XCTestCase {
             quotaWindows: [QuotaWindow(providerID: .codex, type: .weekly, confidence: .unavailable, source: "test"),
                            QuotaWindow(providerID: .codex, type: .fiveHour, confidence: .unavailable, source: "test")],
             todayUsage: .unavailable, weekUsage: .unavailable)
-        let extra = QuotaSample(providerID: .codex, windowType: .fiveHour, bucketKey: "codex_five_hour",
+        let extra = QuotaSample(providerID: .codex, windowType: .fiveHour, bucketKey: "codex_\(QuotaWindowType.fiveHour.rawValue)",
                                usedPercent: 99, used: 99, limit: 100, resetAt: now.addingTimeInterval(100),
                                sampledAt: now.addingTimeInterval(-100))
         let result = OverviewCapacity(snapshots: [snapshot],

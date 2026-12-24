@@ -76,8 +76,11 @@ public enum PaidCapacityUsed {
     }
 
     private static func totalPercent(_ windows: [AgentPaidCapacityWindow]) -> Double? {
-        mean(Dictionary(grouping: windows, by: \.plan).values.compactMap {
-            mean($0.compactMap(\.usedPercent))
+        // Preserve source order, including floating-point summation order for CLI output.
+        var seen: Set<String> = []
+        let plans = windows.map(\.plan).filter { seen.insert($0).inserted }
+        return mean(plans.compactMap { plan in
+            mean(windows.filter { $0.plan == plan }.compactMap(\.usedPercent))
         })
     }
 
