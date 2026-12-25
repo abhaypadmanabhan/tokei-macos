@@ -117,7 +117,6 @@ extension PopoverHeaderTests {
         """#
 }
 
-
 extension PopoverHeaderTests {
     func testToggleFreshnessRendersEveryGlyphOfLongWording() throws {
         let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView+Providers.swift"),

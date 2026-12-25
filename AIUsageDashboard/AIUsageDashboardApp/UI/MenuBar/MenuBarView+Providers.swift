@@ -16,7 +16,8 @@ extension MenuBarView {
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .frame(height: 30)
+                // Reserve two full mono lines even when the current label is short.
+                .frame(height: 36)
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
