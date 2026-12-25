@@ -329,3 +329,29 @@ extension DemoFixtureTests {
         }
     }
 }
+
+extension DemoFixtureTests {
+    @MainActor
+    func testSeparateFamilyResetsStayEqualAcrossStaggeredFetchesInBothOrders() async throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoCursorPool"] = "separate"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        var recommendations: [ProviderID] = []
+        for order: [ProviderID] in [[.grok, .cursor], [.cursor, .grok]] {
+            let model = DemoFixture.viewModel()
+            await model.refresh()
+            let first = try XCTUnwrap(model.snapshots.first { $0.providerID == order[0] })
+            try await Task.sleep(for: .milliseconds(50))
+            await model.refresh()
+            let second = try XCTUnwrap(model.snapshots.first { $0.providerID == order[1] })
+            XCTAssertEqual(try XCTUnwrap(first.quotaWindows.first?.resetAt),
+                           try XCTUnwrap(second.quotaWindows.first?.resetAt))
+            recommendations.append(try XCTUnwrap(RoutePlan.make(
+                snapshots: [first, second], now: Date()).recommendation?.providerID))
+        }
+        XCTAssertEqual(recommendations.first, recommendations.last)
+    }
+}
