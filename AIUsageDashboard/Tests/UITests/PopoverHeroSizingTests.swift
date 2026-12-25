@@ -116,3 +116,67 @@ extension PopoverHeaderTests {
         }
         """#
 }
+
+
+extension PopoverHeaderTests {
+    func testToggleFreshnessRendersEveryGlyphOfLongWording() throws {
+        let source = try String(contentsOf: app.appendingPathComponent("UI/MenuBar/MenuBarView+Providers.swift"),
+                                encoding: .utf8)
+        let label = try XCTUnwrap(source.components(separatedBy: "            Text(freshness.rowLabel)")
+            .dropFirst().first?.components(separatedBy: "\n        }").first)
+        let theme = try String(contentsOf: app.appendingPathComponent("UI/Components/PadzyTheme.swift"),
+                               encoding: .utf8)
+        let program = theme + "\n" + Self.freshnessSizingProbe
+            .replacingOccurrences(of: "/* PRODUCTION LABEL */", with: label)
+        let output = try probe(program)
+        XCTAssertTrue(output.contains("PASS all long freshness wording renders in full"), output)
+        print(output)
+    }
+
+    private static let freshnessSizingProbe = #"""
+    private struct FreshnessLabelProbe: View {
+        struct Freshness { let rowLabel: String; let isStale = true }
+        let freshness: Freshness
+        var body: some View {
+            Text(freshness.rowLabel)
+    /* PRODUCTION LABEL */
+        }
+    }
+    @main private enum Probe {
+        @MainActor static func main() throws {
+            _ = NSApplication.shared
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            // The 300pt popover leaves about 120pt beside the segmented control.
+            // Compare actual glyph coverage with an unconstrained two-line reference,
+            // not accessibility text (which stays complete even when pixels truncate).
+            func ink<V: View>(_ view: V) -> Double {
+                let renderer = ImageRenderer(content: view.frame(width: 120, height: 80)
+                    .background(PadzyTheme.menuPanel))
+                renderer.scale = 2
+                let image = renderer.cgImage!
+                let bitmap = NSBitmapImageRep(cgImage: image)
+                var coverage = 0.0
+                let background = bitmap.colorAt(x: 0, y: 0)!.usingColorSpace(.deviceRGB)!
+                for y in 0..<bitmap.pixelsHigh {
+                    for x in 0..<bitmap.pixelsWide {
+                        let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+                        coverage += max(0, color.redComponent - background.redComponent)
+                    }
+                }
+                return coverage
+            }
+            for label in ["Updated 58 min ago", "Updated 12 days ago", "Refreshing after update…"] {
+                let actual = ink(FreshnessLabelProbe(freshness: .init(rowLabel: label)))
+                let complete = ink(Text(label).font(.mono(size: 11.5))
+                    .foregroundColor(PadzyTheme.staleInk).multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing))
+                let ratio = actual / complete
+                print("COVERAGE \(label): \(ratio)")
+                precondition(abs(ratio - 1) < 0.02, "Truncated freshness: \(label)")
+            }
+            print("PASS all long freshness wording renders in full")
+        }
+    }
+    """#
+}
