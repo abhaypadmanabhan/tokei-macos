@@ -7,6 +7,23 @@ extension MenuBarView {
     /// Segmented Tokens / Quota control — swaps what the mini-list ranks and shows,
     /// so agent quotas are one glance away without opening the app.
     var metricToggle: some View {
+        HStack(spacing: 8) {
+            metricSegments
+            Spacer(minLength: 0)
+            Text(freshness.rowLabel)
+                .font(.mono(size: 11.5))
+                .foregroundColor(freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                // Reserve two full mono lines even when the current label is short.
+                .frame(height: 36)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    private var metricSegments: some View {
         HStack(spacing: 2) {
             ForEach(AgentMetric.allCases, id: \.self) { metric in
                 Button {
@@ -28,9 +45,6 @@ extension MenuBarView {
                 .accessibilityValue(agentMetric == metric ? "selected" : "not selected")
                 .accessibilityAddTraits(agentMetric == metric ? [.isSelected, .isButton] : .isButton)
             }
-            if agentMetric == .quota && quotaHiddenCount > 0 {
-                quotaDisclosure
-            }
         }
         .padding(2)
         .background(
@@ -38,8 +52,6 @@ extension MenuBarView {
                 .fill(PadzyTheme.surface)
         )
         .fixedSize()
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
     }
 
     var agents: some View {
@@ -71,6 +83,10 @@ extension MenuBarView {
                     .help(rowAccessibilityValue(snapshot))
                     .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
                 }
+            }
+            if agentMetric == .quota && quotaHiddenCount > 0 {
+                quotaDisclosure
+                    .padding(.vertical, 4)
             }
         }
         .padding(.horizontal, 16)

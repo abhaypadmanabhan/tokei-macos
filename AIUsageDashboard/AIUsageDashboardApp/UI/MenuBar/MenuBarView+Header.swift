@@ -42,11 +42,7 @@ extension MenuBarView {
                     burnBadge
                 }
             }
-            if let refreshLine = freshness.line {
-                Text(refreshLine)
-                    .font(.sans(size: 12))
-                    .foregroundColor(PadzyTheme.ink3)
-            }
+
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
