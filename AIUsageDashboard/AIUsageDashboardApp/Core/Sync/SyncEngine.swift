@@ -61,9 +61,8 @@ public actor SyncEngine {
         self.watcher = watcher
         self.sleep = sleep
         self.isLowPowerModeEnabled = isLowPowerModeEnabled
-        self.evaluateThresholds = evaluateThresholds ?? { snapshots in
-            let samples = await quotaSeriesStore.allSamples()
-            await NotificationEngine.shared.evaluateThresholds(for: snapshots, samples: samples)
+        self.evaluateThresholds = evaluateThresholds ?? {
+            await NotificationEngine.shared.evaluateThresholds(for: $0, samples: quotaSeriesStore.allSamples())
         }
         self.now = now
         self.isVisible = isVisible

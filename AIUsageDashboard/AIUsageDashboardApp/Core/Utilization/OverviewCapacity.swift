@@ -43,7 +43,8 @@ public struct OverviewCapacity: Equatable, Sendable {
         }
         if let percent = metric.usedPercent {
             let summary = "Last 7 days: \(Int(percent.rounded()))% of your paid plans used"
-            briefingSentence = summary + (comparison.map { "; " + $0.prefix(1).lowercased() + $0.dropFirst() } ?? "") + "."
+            let change = comparison.map { "; " + $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
+            briefingSentence = summary + change + "."
         } else {
             briefingSentence = nil
         }
