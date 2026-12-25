@@ -157,6 +157,11 @@ final class MenuBarLabelModelTests: XCTestCase {
 }
 
 extension MenuBarLabelModelTests {
+    private func assertClear(_ model: MenuBarLabelModel, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(model.spokenLabel.contains("a paid plan is going to waste today"), file: file, line: line)
+        XCTAssertFalse(model.hasWaste, file: file, line: line)
+    }
+
     func testWasteSentenceTracksFreshCapacityAndPreferences() {
         let defaults = UserDefaults.standard
         let keys = [MorningBriefing.enabledKey, ProviderVisibility.key(for: .codex),
@@ -179,10 +184,6 @@ extension MenuBarLabelModelTests {
             model.refresh(now: now)
         }
         let phrase = "a paid plan is going to waste today"
-        func assertClear(file: StaticString = #filePath, line: UInt = #line) {
-            XCTAssertFalse(model.spokenLabel.contains(phrase), file: file, line: line)
-            XCTAssertFalse(model.hasWaste, file: file, line: line)
-        }
         refresh()
         XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
         XCTAssertTrue(model.hasWaste)
@@ -191,23 +192,23 @@ extension MenuBarLabelModelTests {
         XCTAssertFalse(model.hasWaste)
         ProviderVisibility.setHidden(false, for: .codex)
         refresh(used: 90)
-        assertClear()
+        assertClear(model)
         refresh(age: 1800)
-        assertClear()
+        assertClear(model)
         refresh(reset: 0)
-        assertClear()
+        assertClear(model)
         defaults.set(false, forKey: MorningBriefing.enabledKey)
         refresh()
-        assertClear()
+        assertClear(model)
         defaults.set(true, forKey: MorningBriefing.enabledKey)
         viewModel.setSuggestInRouting(false, for: .codex)
         refresh()
-        assertClear()
+        assertClear(model)
         viewModel.setSuggestInRouting(true, for: .codex)
         refresh()
         XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
         XCTAssertTrue(model.hasWaste)
         model.refresh(now: now.addingTimeInterval(1800))
-        assertClear()
+        assertClear(model)
     }
 }
