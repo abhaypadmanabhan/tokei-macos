@@ -154,3 +154,50 @@ final class MenuBarLabelModelTests: XCTestCase {
         XCTAssertFalse(model.isLoading)
     }
 }
+
+
+extension MenuBarLabelModelTests {
+    func testWasteSentenceTracksFreshCapacityAndPreferences() {
+        let defaults = UserDefaults.standard
+        let keys = [MorningBriefing.enabledKey, ProviderVisibility.key(for: .codex),
+                    RoutingPreferences.excludedProvidersKey]
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
+        ProviderVisibility.setHidden(false, for: .codex)
+        defaults.set([String](), forKey: RoutingPreferences.excludedProvidersKey)
+        let now = Date()
+        let viewModel = DashboardViewModel(now: { now })
+        let model = MenuBarLabelModel(viewModel: viewModel)
+        func refresh(used: Double = 36, age: TimeInterval = 0, reset: TimeInterval = 3600) {
+            let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+                resetAt: now.addingTimeInterval(reset), confidence: .providerReported,
+                source: "fixture", observedAt: now.addingTimeInterval(-age))
+            viewModel.snapshots = [ProviderSnapshot(providerID: .codex, displayName: "Codex",
+                authStatus: .authenticated, quotaWindows: [window], todayUsage: .unavailable,
+                weekUsage: .unavailable, lastSyncedAt: now)]
+            model.refresh(now: now)
+        }
+        let phrase = "a paid plan is going to waste today"
+        refresh()
+        XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
+        refresh(used: 90)
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        refresh(age: 1800)
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        refresh(reset: 0)
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        defaults.set(false, forKey: MorningBriefing.enabledKey)
+        refresh()
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
+        viewModel.setSuggestInRouting(false, for: .codex)
+        refresh()
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        viewModel.setSuggestInRouting(true, for: .codex)
+        refresh()
+        XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
+        model.refresh(now: now.addingTimeInterval(1800))
+        XCTAssertFalse(model.spokenLabel.contains(phrase))
+    }
+}
