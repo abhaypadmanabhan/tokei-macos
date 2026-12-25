@@ -26,7 +26,8 @@ final class WeeklyMorningCapacityTests: XCTestCase {
     }
 
     private func engine(_ center: WeeklyMorningCenter, time: Date? = nil) -> NotificationEngine {
-        NotificationEngine(notificationCenter: center, clock: WeeklyMorningClock(time: time ?? now), userDefaults: defaults)
+        NotificationEngine(notificationCenter: center, clock: WeeklyMorningClock(time: time ?? now),
+                           userDefaults: defaults)
     }
 
     private func capacityReading(_ provider: ProviderID = .codex, _ percent: Double = 62,
