@@ -141,8 +141,8 @@ extension MenuBarView {
             .keyboardActivation { openProvider(snapshot.providerID) }
             .accessibilityLabel(snapshot.displayName)
             .accessibilityValue(status.text + ". " + rowAccessibilityValue(snapshot))
-            .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
             .help(status.text + ". " + rowAccessibilityValue(snapshot))
+            .accessibilityHint("Opens \(snapshot.displayName) in the dashboard")
             Spacer(minLength: 8)
             if let action = status.action {
                 let retrying = action == .retry && viewModel.isLoading
