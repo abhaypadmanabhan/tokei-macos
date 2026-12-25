@@ -21,6 +21,7 @@ public struct OverviewCapacity: Equatable, Sendable {
     public let rows: [Row]
     public let total: String
     public let comparison: String?
+    public let briefingSentence: String?
 
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date) {
         let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
@@ -39,6 +40,12 @@ public struct OverviewCapacity: Equatable, Sendable {
             }
         } else {
             comparison = nil
+        }
+        if let percent = metric.usedPercent {
+            let summary = "Last 7 days: \(Int(percent.rounded()))% of your paid plans used"
+            briefingSentence = summary + (comparison.map { "; " + $0.prefix(1).lowercased() + $0.dropFirst() } ?? "") + "."
+        } else {
+            briefingSentence = nil
         }
         let grouped = Dictionary(grouping: metric.windows, by: \.plan)
         rows = grouped.keys.sorted().map { plan in

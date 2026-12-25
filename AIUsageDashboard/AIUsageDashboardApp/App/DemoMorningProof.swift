@@ -11,10 +11,11 @@ private struct DemoMorningClock: Clock {
 extension DemoFixture {
     /// Demo-only banner proof. Never opens a notification permission prompt or changes saved preferences.
     /// Launch with `-TokeiProofFixture demo -TokeiProofMorning YES`.
-    static func showMorningProofIfRequested() async {
+    static func showMorningProofIfRequested(samples: [QuotaSample]) async {
         guard isActive, UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
         let calendar = Calendar.current
-        let morning = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date()
+        let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date())
+        let samples = DashboardViewModel.demoCapacitySamples(samples)
         let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
         let input = weeklyOnly ? demoSnapshots.map { snapshot in
@@ -29,14 +30,16 @@ extension DemoFixture {
         store.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain)
         guard let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: store)) else { return }
-        FileHandle.standardError.write(Data(("MORNING-PROOF " + briefing.body + "\n").utf8))
+        FileHandle.standardError.write(Data(("MORNING-PROOF " + briefing.body +
+            (OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence.map { " " + $0 } ?? "")
+            + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
             return
         }
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
-        await engine.evaluateMorning(for: input, calendar: calendar)
+        await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
 }
 #endif
