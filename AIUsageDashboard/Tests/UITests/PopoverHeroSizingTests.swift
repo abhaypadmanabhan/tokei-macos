@@ -159,7 +159,7 @@ extension PopoverHeaderTests {
                 for y in 0..<bitmap.pixelsHigh {
                     for x in 0..<bitmap.pixelsWide {
                         let color = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
-                        coverage += max(0, color.redComponent - background.redComponent)
+                        coverage += abs(color.redComponent - background.redComponent)
                     }
                 }
                 return coverage
@@ -170,8 +170,10 @@ extension PopoverHeaderTests {
                     .foregroundColor(PadzyTheme.staleInk).multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .trailing))
+                precondition(complete > 0, "Reference text must render")
                 let ratio = actual / complete
                 print("COVERAGE \(label): \(ratio)")
+                fflush(stdout)
                 precondition(abs(ratio - 1) < 0.02, "Truncated freshness: \(label)")
             }
             print("PASS all long freshness wording renders in full")
