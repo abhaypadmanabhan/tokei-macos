@@ -45,12 +45,12 @@ enum TokeiStatusIcon {
 
     /// The status-icon image for the current burn. `percent` is the tightest
     /// window's used % (nil = no live quota → idle).
-    static func image(percent: Double?) -> NSImage {
-        let fill = fillFraction(for: percent)
+    static func image(percent: Double?, hasWaste: Bool = false) -> NSImage {
+        let fill = hasWaste ? 0 : fillFraction(for: percent)
         let idle = fill <= 0
         // Quantize to whole-percent steps so the cache is bounded but the fill
         // still reads as continuous.
-        let key = "mark-\(Int((fill * 100).rounded()))"
+        let key = "mark-\(Int((fill * 100).rounded()))-\(hasWaste)"
         if let cached = cache[key] { return cached }
 
         let image = NSImage(size: canvasSize, flipped: false) { rect in
@@ -89,6 +89,12 @@ enum TokeiStatusIcon {
             ctx.addPath(TokeiMark.swooshPath(in: markRect).cgPath)
             ctx.fillPath()
             ctx.restoreGState()
+            if hasWaste {
+                // A small bite in the upper-right edge changes alpha, not colour or opacity.
+                // Keep the same canvas and full-strength template ink in every appearance.
+                ctx.setBlendMode(.clear)
+                ctx.fillEllipse(in: CGRect(x: 14, y: 0, width: 4, height: 4))
+            }
             return true
         }
         // Adapt only while all-ink; colored once the accent IS the state.

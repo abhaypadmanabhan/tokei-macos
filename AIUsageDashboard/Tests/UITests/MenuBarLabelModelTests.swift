@@ -22,6 +22,7 @@ final class MenuBarLabelModelTests: XCTestCase {
             _ = model.todayIsUnknown
             _ = model.tightestPercent
             _ = model.lifetimeTokens
+            _ = model.hasWaste
             _ = model.isLoading
             _ = model.spokenLabel
         } onChange: {
@@ -155,7 +156,6 @@ final class MenuBarLabelModelTests: XCTestCase {
     }
 }
 
-
 extension MenuBarLabelModelTests {
     func testWasteSentenceTracksFreshCapacityAndPreferences() {
         let defaults = UserDefaults.standard
@@ -179,25 +179,35 @@ extension MenuBarLabelModelTests {
             model.refresh(now: now)
         }
         let phrase = "a paid plan is going to waste today"
+        func assertClear(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertFalse(model.spokenLabel.contains(phrase), file: file, line: line)
+            XCTAssertFalse(model.hasWaste, file: file, line: line)
+        }
         refresh()
         XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
+        XCTAssertTrue(model.hasWaste)
+        ProviderVisibility.setHidden(true, for: .codex)
+        refresh()
+        XCTAssertFalse(model.hasWaste)
+        ProviderVisibility.setHidden(false, for: .codex)
         refresh(used: 90)
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
         refresh(age: 1800)
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
         refresh(reset: 0)
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
         defaults.set(false, forKey: MorningBriefing.enabledKey)
         refresh()
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
         defaults.set(true, forKey: MorningBriefing.enabledKey)
         viewModel.setSuggestInRouting(false, for: .codex)
         refresh()
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
         viewModel.setSuggestInRouting(true, for: .codex)
         refresh()
         XCTAssertTrue(model.spokenLabel.hasSuffix(phrase))
+        XCTAssertTrue(model.hasWaste)
         model.refresh(now: now.addingTimeInterval(1800))
-        XCTAssertFalse(model.spokenLabel.contains(phrase))
+        assertClear()
     }
 }

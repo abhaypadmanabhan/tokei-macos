@@ -22,6 +22,7 @@ final class MenuBarLabelModel {
     /// Only derived while the menu bar shows the lifetime total.
     private(set) var lifetimeTokens: Int?
     private(set) var isLoading = false
+    private(set) var hasWaste = false
     private(set) var spokenLabel = MenuBarLabelModel.spokenLabel(for: nil)
 
     @ObservationIgnored private weak var viewModel: DashboardViewModel?
@@ -58,9 +59,18 @@ final class MenuBarLabelModel {
         let freshness = PopoverFreshness(viewModel: viewModel, now: now,
             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
             refreshingAfterUpdate: false, completedAt: nil)
-        update(\.spokenLabel, Self.spokenLabel(for: tightest, isStale: freshness.isStale, now: now))
+        let excluded = viewModel.routingExcludedProviders.union(
+            ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
+        let waste = !viewModel.showingSavedSnapshots
+            && (UserDefaults.standard.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
+            && !MorningBriefing.candidates(snapshots: viewModel.snapshots, now: now,
+                                          excludedProviders: excluded).isEmpty
+        update(\.hasWaste, waste)
+        let sentence = Self.spokenLabel(for: tightest, isStale: freshness.isStale, now: now)
+        update(\.spokenLabel, sentence + (waste ? ", a paid plan is going to waste today" : ""))
         update(\.isLoading, viewModel.isLoading)
-        let mode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? "")
+        let storedMode = UserDefaults.standard.string(forKey: MenuBarDisplayMode.storageKey) ?? ""
+        let mode = MenuBarDisplayMode(rawValue: storedMode)
         if mode == .lifetime {
             let hidden = Set(ProviderID.allCases.filter { ProviderVisibility.isHidden($0) })
             update(\.lifetimeTokens, MaxxerMath.lifetimeTotal(in: viewModel.snapshots, hiddenProviders: hidden)?.tokens)
@@ -81,7 +91,9 @@ final class MenuBarLabelModel {
     }
 
     /// Assigns only a changed value: an `@Observable` write notifies even when equal.
-    private func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<MenuBarLabelModel, Value>, _ value: Value) {
+    private func update<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<MenuBarLabelModel, Value>, _ value: Value
+    ) {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
     }
 }

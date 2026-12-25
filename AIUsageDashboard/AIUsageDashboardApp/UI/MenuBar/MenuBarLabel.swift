@@ -43,7 +43,7 @@ struct MenuBarLabel: View {
     private var tightestPercent: Double? { model.tightestPercent }
 
     private var mark: some View {
-        Image(nsImage: TokeiStatusIcon.image(percent: tightestPercent))
+        Image(nsImage: TokeiStatusIcon.image(percent: tightestPercent, hasWaste: model.hasWaste))
     }
 
     @ViewBuilder
