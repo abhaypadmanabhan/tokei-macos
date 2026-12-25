@@ -398,4 +398,3 @@ extension MorningBriefingTests {
         XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
     }
 }
-
