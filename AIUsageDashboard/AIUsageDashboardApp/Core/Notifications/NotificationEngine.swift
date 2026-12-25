@@ -143,8 +143,9 @@ public actor NotificationEngine {
         let week = calendar.dateInterval(of: .weekOfYear, for: now)
         let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
         let needsSummary = lastSummary.map { week?.contains($0) != true } ?? true
+        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
         let summary = needsSummary
-            ? OverviewCapacity(snapshots: snapshots, samples: samples, now: now).briefingSentence : nil
+            ? OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence : nil
         let body = briefing.body + (summary.map { " " + $0 } ?? "")
         let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
                                           title: "Tokei", body: body, sound: false, command: command)

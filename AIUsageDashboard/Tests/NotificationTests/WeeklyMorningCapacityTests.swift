@@ -88,6 +88,15 @@ final class WeeklyMorningCapacityTests: XCTestCase {
         XCTAssertTrue(sent[1].body.hasSuffix("Last 7 days: 62% of your paid plans used."))
     }
 
+    func testWeeklyCapacityExcludesHiddenPlansLikeOverview() async {
+        defaults.set(true, forKey: "provider_hidden_claude_code")
+        let center = WeeklyMorningCenter()
+        await engine(center).evaluateMorning(for: [snapshot(), snapshot(.claudeCode)],
+            samples: [capacityReading(at: now), capacityReading(.claudeCode, 98, at: now)])
+        let sent = await center.requests
+        XCTAssertTrue(sent.first?.body.hasSuffix("Last 7 days: 62% of your paid plans used.") == true)
+    }
+
     func testWeeklyCapacityPartialCoverageUsesOverviewComparison() async {
         let center = WeeklyMorningCenter()
         let samples = [capacityReading(at: now), capacityReading(.claudeCode, 98, at: now),
