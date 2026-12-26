@@ -330,6 +330,18 @@ extension PopoverQuotaPresentationTests {
         XCTAssertTrue(tokens.contains("tokens today"))
     }
 
+    func testFailingRowNavigationHintOverridesTooltip() throws {
+        let menu = try source("UI/MenuBar/MenuBarView.swift")
+        let row = try declaration("func statusRow(", in: menu)
+        let navigation = try XCTUnwrap(row.components(separatedBy: "Spacer(minLength: 8)").first)
+        let tooltip = try XCTUnwrap(navigation.range(of: ".help("))
+        let hint = try XCTUnwrap(navigation.range(of: ".accessibilityHint("))
+        XCTAssertLessThan(tooltip.lowerBound, hint.lowerBound,
+                          "SwiftUI help replaces the AX hint; set the navigation hint last")
+        XCTAssertTrue(navigation.contains("Opens \\(snapshot.displayName) in the dashboard"))
+        XCTAssertEqual(navigation.components(separatedBy: ".accessibilityValue(").count - 1, 1)
+    }
+
     func testFailingRowsKeepOneVisibleNameAndSeparateNavigationFromAction() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let row = try declaration("func statusRow(", in: menu)
