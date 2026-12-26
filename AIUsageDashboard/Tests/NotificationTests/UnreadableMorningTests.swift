@@ -116,6 +116,47 @@ final class UnreadableMorningTests: XCTestCase {
     }
 }
 
+extension UnreadableMorningTests {
+    private func claude(readAt: Date?, resetAt: Date? = nil) -> ProviderSnapshot {
+        ProviderSnapshot(providerID: .claudeCode, displayName: "Claude Code", authStatus: .unknown,
+            quotaWindows: readAt.map { [QuotaWindow(providerID: .claudeCode, type: .weekly, used: 95, limit: 100,
+                resetAt: resetAt ?? now.addingTimeInterval(7 * 86_400), confidence: .providerReported,
+                source: "Claude Code status line", observedAt: $0)] } ?? [],
+            todayUsage: .unavailable, weekUsage: .unavailable)
+    }
+
+    func testIdleClaudeAcrossThreeMorningsDoesNotWarnButLostReadingWarnsOnce() async {
+        let center = UnreadableCenter()
+        defaults.set([Int](), forKey: "notificationThresholds.claudeCode")
+        let samples = [QuotaSample(providerID: .claudeCode, windowType: .weekly, bucketKey: "seven_day",
+            usedPercent: 95, used: 95, limit: 100, sampledAt: now.addingTimeInterval(-10 * 3600))]
+        for day in 0..<3 {
+            let morning = now.addingTimeInterval(Double(day) * 86_400)
+            let idle = claude(readAt: morning.addingTimeInterval(-10 * 3600))
+            XCTAssertTrue(RoutePlan.make(snapshots: [idle], now: morning).rows.isEmpty)
+            await engine(center, at: morning).evaluateThresholds(for: [idle], samples: samples)
+            let evening = morning.addingTimeInterval(14 * 3600)
+            await engine(center, at: evening).evaluateThresholds(for: [claude(readAt: evening)], samples: samples)
+        }
+        let idleCount = await count(center)
+        XCTAssertEqual(idleCount, 0, "An idle status-line plan must not warn every morning")
+        for day in 3..<6 {
+            await engine(center, at: now.addingTimeInterval(Double(day) * 86_400))
+                .evaluateThresholds(for: [claude(readAt: nil)], samples: samples)
+        }
+        let lostCount = await count(center)
+        XCTAssertEqual(lostCount, 1, "Missing readings still warn once until recovery")
+    }
+
+    func testExpiredClaudeStatusLineReadingStillWarns() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [claude(readAt: now.addingTimeInterval(-10 * 3600),
+                                                          resetAt: now)])
+        let sent = await count(center)
+        XCTAssertEqual(sent, 1)
+    }
+}
+
 private struct UnreadableClock: Clock {
     let time: Date
     func now() -> Date { time }

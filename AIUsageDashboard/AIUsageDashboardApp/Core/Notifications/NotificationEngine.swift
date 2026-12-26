@@ -167,7 +167,7 @@ public actor NotificationEngine {
         let now = clock.now()
         let eligible = UnreadableMorning.eligible(snapshots, defaults: userDefaults)
         let deliveredKey = "morningUnreadableDelivered"
-        if !RoutePlan.make(snapshots: eligible, now: now).rows.isEmpty {
+        if UnreadableMorning.hasReadablePlan(eligible, now: now) {
             userDefaults.removeObject(forKey: deliveredKey)
             return
         }

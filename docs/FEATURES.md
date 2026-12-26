@@ -157,4 +157,9 @@ restarts until a usable reading returns. It does not consume the normal briefing
 clicking opens Overview. Fresh plans with nothing to waste remain silent.
 
 Proof fixture: `-TokeiProofFixture demo -TokeiProofMorning YES -TokeiProofMorningUnreadable YES`.
-Fixed-clock coverage: `UnreadableMorningTests`.
+A retained, valid Claude Code status-line plan window with a future reset is idle,
+not lost: Claude only updates it during use. Missing, expired, or invalid windows
+remain eligible for the warning. This does not extend routing freshness.
+The unreadable proof prints `MORNING-PROOF` plus the warning text before checking
+notification permission; without permission it then prints `FACTORY-BLOCKER`.
+Fixed-clock coverage: `UnreadableMorningTests` (including three idle mornings and lost-reading suppression).

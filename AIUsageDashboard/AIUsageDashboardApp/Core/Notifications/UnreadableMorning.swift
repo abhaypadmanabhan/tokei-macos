@@ -2,12 +2,31 @@ import Foundation
 
 /// Eligibility for the one-off loss-of-readings warning. History alone never
 /// opts a disabled connector or a routing opt-out back in.
-enum UnreadableMorning {
-    static let body = "Tokei can't read your plans this morning. Open Tokei to see which one needs attention."
+public enum UnreadableMorning {
+    public static let body = "Tokei can't read your plans this morning. Open Tokei to see which one needs attention."
 
     static func eligible(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> [ProviderSnapshot] {
         let excluded = RoutingPreferences.excludedProviders(in: defaults)
         return snapshots.filter { !excluded.contains($0.providerID) && liveEnabled($0.providerID, defaults: defaults) }
+    }
+
+    /// Status-line updates are driven by Claude use, not polling. A retained,
+    /// unexpired reading is evidence of an idle plan, even when too old to route.
+    static func hasReadablePlan(_ snapshots: [ProviderSnapshot], now: Date) -> Bool {
+        if !RoutePlan.make(snapshots: snapshots, now: now).rows.isEmpty { return true }
+        return snapshots.contains { snapshot in
+            guard snapshot.providerID == .claudeCode else { return false }
+            let windows = snapshot.accounts.map {
+                $0.filter { $0.quotaStatus == .eligible }.flatMap(\.quotaWindows)
+            } ?? snapshot.quotaWindows
+            return windows.contains { window in
+                RoutePlan.isPlanWindow(window) && window.source == "Claude Code status line"
+                    && window.confidence == .providerReported
+                    && UtilizationEngine.usedPercent(from: window) != nil
+                    && (window.observedAt.map { $0 <= now } ?? false)
+                    && (window.resetAt.map { $0 > now } ?? false)
+            }
+        }
     }
 
     static func liveEnabled(_ provider: ProviderID, defaults: UserDefaults) -> Bool {

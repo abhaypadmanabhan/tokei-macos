@@ -16,6 +16,7 @@ extension DemoFixture {
         let calendar = Calendar.current
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
         let samples = DashboardViewModel.demoCapacitySamples(samples)
+        let unreadable = UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable")
         let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
         let input = weeklyOnly ? demoSnapshots.map { snapshot in
@@ -28,7 +29,7 @@ extension DemoFixture {
         guard let store = UserDefaults(suiteName: suite) else { return }
         defer { store.removePersistentDomain(forName: suite) }
         store.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain)
-        if UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable") {
+        if unreadable {
             await showUnreadableMorningProof(now: morning, store: store)
             return
         }
@@ -46,6 +47,7 @@ extension DemoFixture {
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
     private static func showUnreadableMorningProof(now: Date, store: UserDefaults) async {
+        FileHandle.standardError.write(Data(("MORNING-PROOF " + UnreadableMorning.body + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission unreadable-briefing\n".utf8))
