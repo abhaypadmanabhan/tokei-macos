@@ -127,7 +127,7 @@ extension UnreadableMorningTests {
 
     func testIdleClaudeAcrossThreeMorningsDoesNotWarnButLostReadingWarnsOnce() async {
         let center = UnreadableCenter()
-        defaults.set([Int](), forKey: "notificationThresholds.claudeCode")
+        defaults.set([Int](), forKey: "notificationThresholds.claude_code")
         let samples = [QuotaSample(providerID: .claudeCode, windowType: .weekly, bucketKey: "seven_day",
             usedPercent: 95, used: 95, limit: 100, sampledAt: now.addingTimeInterval(-10 * 3600))]
         for day in 0..<3 {
@@ -150,7 +150,7 @@ extension UnreadableMorningTests {
 
     func testExpiredClaudeStatusLineReadingStillWarns() async {
         let center = UnreadableCenter()
-        defaults.set([Int](), forKey: "notificationThresholds.claudeCode")
+        defaults.set([Int](), forKey: "notificationThresholds.claude_code")
         await engine(center).evaluateThresholds(for: [claude(readAt: now.addingTimeInterval(-10 * 3600),
                                                           resetAt: now)])
         let sent = await count(center)
