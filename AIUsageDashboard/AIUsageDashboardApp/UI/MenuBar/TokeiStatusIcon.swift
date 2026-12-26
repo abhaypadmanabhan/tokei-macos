@@ -46,7 +46,7 @@ enum TokeiStatusIcon {
     /// The status-icon image for the current burn. `percent` is the tightest
     /// window's used % (nil = no live quota → idle).
     static func image(percent: Double?, hasWaste: Bool = false) -> NSImage {
-        let fill = hasWaste ? 0 : fillFraction(for: percent)
+        let fill = fillFraction(for: percent)
         let idle = fill <= 0
         // Quantize to whole-percent steps so the cache is bounded but the fill
         // still reads as continuous.
@@ -91,7 +91,7 @@ enum TokeiStatusIcon {
             ctx.restoreGState()
             if hasWaste {
                 // A small bite in the upper-right edge changes alpha, not colour or opacity.
-                // Keep the same canvas and full-strength template ink in every appearance.
+                // Preserve the usage fill; idle template ink still adapts to the menu bar.
                 ctx.setBlendMode(.clear)
                 ctx.fillEllipse(in: CGRect(x: 14, y: 0, width: 4, height: 4))
             }
