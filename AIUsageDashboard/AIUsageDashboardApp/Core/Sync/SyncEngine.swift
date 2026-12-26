@@ -42,9 +42,7 @@ public actor SyncEngine {
         quotaSeriesStore: QuotaSeriesStore = .shared,
         agentSnapshotWriter: AgentSnapshotWriter = .shared,
         watcher: FileWatcher = .shared,
-        evaluateThresholds: @escaping @Sendable ([ProviderSnapshot]) async -> Void = {
-            await NotificationEngine.shared.evaluateThresholds(for: $0)
-        },
+        evaluateThresholds: (@Sendable ([ProviderSnapshot]) async -> Void)? = nil,
         upgradeState: ParseCacheUpgradeState? = nil,
         sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { seconds in
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -63,7 +61,9 @@ public actor SyncEngine {
         self.watcher = watcher
         self.sleep = sleep
         self.isLowPowerModeEnabled = isLowPowerModeEnabled
-        self.evaluateThresholds = evaluateThresholds
+        self.evaluateThresholds = evaluateThresholds ?? {
+            await NotificationEngine.shared.evaluateThresholds(for: $0, samples: quotaSeriesStore.allSamples())
+        }
         self.now = now
         self.isVisible = isVisible
         var continuation: AsyncStream<[ProviderSnapshot]>.Continuation!

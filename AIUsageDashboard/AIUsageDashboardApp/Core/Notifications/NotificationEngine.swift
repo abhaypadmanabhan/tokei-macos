@@ -77,8 +77,8 @@ public actor NotificationEngine {
         } ?? []
     }
 
-    public func evaluateThresholds(for snapshots: [ProviderSnapshot]) async {
-        await evaluateMorning(for: snapshots)
+    public func evaluateThresholds(for snapshots: [ProviderSnapshot], samples: [QuotaSample] = []) async {
+        await evaluateMorning(for: snapshots, samples: samples)
         let enabled = userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true
         guard enabled, !isEvaluating else { return }
         isEvaluating = true
@@ -121,7 +121,9 @@ public actor NotificationEngine {
     }
 
     /// Shares the burn delivery lock so a refresh cannot race a reset-time nudge.
-    public func evaluateMorning(for snapshots: [ProviderSnapshot], calendar: Calendar = .current) async {
+    public func evaluateMorning(
+        for snapshots: [ProviderSnapshot], calendar: Calendar = .current, samples: [QuotaSample] = []
+    ) async {
         guard !isEvaluatingBurn else { return }
         isEvaluatingBurn = true
         defer { isEvaluatingBurn = false }
@@ -138,10 +140,18 @@ public actor NotificationEngine {
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
                 .flatMap { RouteCopy.copyCommand(for: $0.providerID) }
         }
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)
+        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
+        let needsSummary = lastSummary.map { week?.contains($0) != true } ?? true
+        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
+        let summary = needsSummary
+            ? OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence : nil
+        let body = briefing.body + (summary.map { " " + $0 } ?? "")
         let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
-                                          title: "Tokei", body: briefing.body, sound: false, command: command)
+                                          title: "Tokei", body: body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
+            if summary != nil { userDefaults.set(now, forKey: "morningCapacitySummaryDeliveredAt") }
             burnState.morningDay = calendar.startOfDay(for: now)
             burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
             saveBurnState()

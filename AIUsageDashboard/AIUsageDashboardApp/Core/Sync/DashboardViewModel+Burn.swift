@@ -64,7 +64,7 @@ extension DashboardViewModel {
         await task.value
     }
     #if DEBUG
-    private static func demoCapacitySamples(_ original: [QuotaSample]) -> [QuotaSample] {
+    public nonisolated static func demoCapacitySamples(_ original: [QuotaSample]) -> [QuotaSample] {
         var samples = original
         if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
            UserDefaults.standard.bool(forKey: "TokeiDemoCapacityMissing") {
