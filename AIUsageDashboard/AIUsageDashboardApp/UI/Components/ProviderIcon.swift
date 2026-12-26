@@ -26,8 +26,8 @@ struct ProviderIcon: View {
         Group {
             switch ProviderMetadata.iconSource(for: provider, size: size) {
             case .asset(let name):
-                if let image = bundle.image(forResource: name) {
-                    Image(nsImage: image)
+                if bundle.image(forResource: name) != nil {
+                    Image(name, bundle: bundle)
                         .resizable()
                         .renderingMode(.original)
                         .scaledToFit()

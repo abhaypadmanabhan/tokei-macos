@@ -140,7 +140,7 @@ final class ProviderIconTests: XCTestCase {
         }
         // Quota adds an outer slot; all Tokens, Settings and compact Route sites use 16pt.
         for (site, size, outerSlot) in [
-            ("Quota", 12.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0), ("Agents", 20.0, 28.0)
+            ("Quota", 16.0, 18.0), ("Tokens/Settings/Route", 16.0, 16.0), ("Agents", 20.0, 28.0)
         ] {
             let fontSize = usesFixedFont ? try XCTUnwrap(fixedFont) : size * 0.8
             XCTAssertEqual(fontSize, 10, "Design GO: fixed 10pt on every compact surface")
@@ -271,7 +271,7 @@ extension ProviderIconTests {
 
     func testCaptionsAndStatusesUseTheSameSlotsAndGapsAsRows() throws {
         let source = try menuBarSource(at: app.appendingPathComponent("UI/MenuBar/MenuBarView.swift"))
-        XCTAssertTrue(source.contains("static let quotaIconSize: CGFloat = 12"))
+        XCTAssertTrue(source.contains("static let quotaIconSize: CGFloat = 16"))
         XCTAssertTrue(source.contains("static let quotaSlotWidth = ProviderIcon.slotWidth"))
         XCTAssertTrue(source.contains("static let quotaGap = PadzySpace.s"))
         XCTAssertTrue(source.contains("static let tokenIconSize: CGFloat = 16"))
