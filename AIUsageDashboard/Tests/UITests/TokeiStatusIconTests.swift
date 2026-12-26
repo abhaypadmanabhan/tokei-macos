@@ -8,7 +8,7 @@ final class TokeiStatusIconTests: XCTestCase {
             XCTAssertFalse(image.isTemplate, "Usage at \(percent)% must retain colour")
             for scale in [1, 2] {
                 let bitmap = try rasterize(image, scale: scale)
-                let accent = try pixel(bitmap, x: 5, y: 3, scale: scale)
+                let accent = try pixel(bitmap, column: 5, row: 3, scale: scale)
                 XCTAssertEqual(accent.alphaComponent, 1, accuracy: 0.01)
                 // Brand pink (#FF3B70), sampled inside the fill, away from antialiasing.
                 XCTAssertEqual(accent.redComponent, 1, accuracy: 0.02)
@@ -25,7 +25,7 @@ final class TokeiStatusIconTests: XCTestCase {
             XCTAssertTrue(image.isTemplate)
             for scale in [1, 2] {
                 let bitmap = try rasterize(image, scale: scale)
-                let ink = try pixel(bitmap, x: 5, y: 3, scale: scale)
+                let ink = try pixel(bitmap, column: 5, row: 3, scale: scale)
                 XCTAssertEqual(ink.alphaComponent, 1, accuracy: 0.01)
                 XCTAssertEqual(ink.redComponent, 0, accuracy: 0.01)
                 XCTAssertEqual(ink.greenComponent, 0, accuracy: 0.01)
@@ -41,8 +41,8 @@ final class TokeiStatusIconTests: XCTestCase {
         let plainImage = TokeiStatusIcon.image(percent: percent)
         XCTAssertEqual(plainImage.isTemplate, percent == nil || percent == 0)
         let plain = try rasterize(plainImage, scale: scale)
-        XCTAssertGreaterThan(try pixel(plain, x: 15, y: 2, scale: scale).alphaComponent, 0.9)
-        XCTAssertEqual(try pixel(waste, x: 15, y: 2, scale: scale).alphaComponent, 0, accuracy: 0.01)
+        XCTAssertGreaterThan(try pixel(plain, column: 15, row: 2, scale: scale).alphaComponent, 0.9)
+        XCTAssertEqual(try pixel(waste, column: 15, row: 2, scale: scale).alphaComponent, 0, accuracy: 0.01)
     }
 
     private func rasterize(_ image: NSImage, scale: Int) throws -> NSBitmapImageRep {
@@ -60,7 +60,7 @@ final class TokeiStatusIconTests: XCTestCase {
         return bitmap
     }
 
-    private func pixel(_ bitmap: NSBitmapImageRep, x: Int, y: Int, scale: Int) throws -> NSColor {
-        try XCTUnwrap(bitmap.colorAt(x: x * scale + scale / 2, y: y * scale + scale / 2)?.usingColorSpace(.sRGB))
+    private func pixel(_ bitmap: NSBitmapImageRep, column: Int, row: Int, scale: Int) throws -> NSColor {
+        try XCTUnwrap(bitmap.colorAt(x: column * scale + scale / 2, y: row * scale + scale / 2)?.usingColorSpace(.sRGB))
     }
 }
