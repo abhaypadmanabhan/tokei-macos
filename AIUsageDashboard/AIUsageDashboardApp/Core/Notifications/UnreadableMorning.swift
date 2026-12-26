@@ -5,6 +5,11 @@ import Foundation
 enum UnreadableMorning {
     static let body = "Tokei can't read your plans this morning. Open Tokei to see which one needs attention."
 
+    static func eligible(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> [ProviderSnapshot] {
+        let excluded = RoutingPreferences.excludedProviders(in: defaults)
+        return snapshots.filter { !excluded.contains($0.providerID) && liveEnabled($0.providerID, defaults: defaults) }
+    }
+
     static func liveEnabled(_ provider: ProviderID, defaults: UserDefaults) -> Bool {
         let key: String
         switch provider {
@@ -23,7 +28,8 @@ enum UnreadableMorning {
         let since = now.addingTimeInterval(-14 * 86_400)
         let providers = Set(snapshots.map(\.providerID))
         if samples.contains(where: {
-            providers.contains($0.providerID) && [.session, .fiveHour, .daily, .weekly, .monthly].contains($0.windowType)
+            providers.contains($0.providerID)
+                && [.session, .fiveHour, .daily, .weekly, .monthly].contains($0.windowType)
                 && $0.sampledAt >= since && $0.sampledAt <= now && $0.limit.isFinite && $0.limit > 0
                 && $0.usedPercent.isFinite && (0...100).contains($0.usedPercent)
         }) { return true }

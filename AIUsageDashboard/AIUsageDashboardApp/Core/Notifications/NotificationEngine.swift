@@ -165,10 +165,7 @@ public actor NotificationEngine {
         _ snapshots: [ProviderSnapshot], samples: [QuotaSample], calendar: Calendar, refreshCompleted: Bool
     ) async {
         let now = clock.now()
-        let eligible = snapshots.filter {
-            !RoutingPreferences.excludedProviders(in: userDefaults).contains($0.providerID)
-                && UnreadableMorning.liveEnabled($0.providerID, defaults: userDefaults)
-        }
+        let eligible = UnreadableMorning.eligible(snapshots, defaults: userDefaults)
         let deliveredKey = "morningUnreadableDelivered"
         if !RoutePlan.make(snapshots: eligible, now: now).rows.isEmpty {
             userDefaults.removeObject(forKey: deliveredKey)

@@ -17,7 +17,8 @@ final class UnreadableMorningTests: XCTestCase {
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
     private func engine(_ center: UnreadableCenter, at time: Date? = nil) -> NotificationEngine {
-        NotificationEngine(notificationCenter: center, clock: UnreadableClock(time: time ?? now), userDefaults: defaults)
+        NotificationEngine(notificationCenter: center, clock: UnreadableClock(time: time ?? now),
+                           userDefaults: defaults)
     }
     private func snapshot(readAt: Date? = nil, used: Double = 95) -> ProviderSnapshot {
         ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
@@ -50,7 +51,8 @@ final class UnreadableMorningTests: XCTestCase {
     func testPersistsUntilRecoveryAndLeavesNormalBriefingAvailable() async {
         let center = UnreadableCenter()
         await engine(center).evaluateThresholds(for: [snapshot()], samples: history())
-        await engine(center, at: now.addingTimeInterval(86_400)).evaluateThresholds(for: [snapshot()], samples: history())
+        await engine(center, at: now.addingTimeInterval(86_400))
+            .evaluateThresholds(for: [snapshot()], samples: history())
         let repeated = await count(center)
         XCTAssertEqual(repeated, 1)
         // A full but fresh plan is readable even though it has nothing to waste.
@@ -77,7 +79,8 @@ final class UnreadableMorningTests: XCTestCase {
     }
 
     func testDisabledSwitchesAndRoutingOptOutStaySilent() async {
-        for key in [NotificationEngine.notificationsEnabledKey, MorningBriefing.enabledKey, CodexProvider.liveQuotaEnabledKey] {
+        for key in [NotificationEngine.notificationsEnabledKey, MorningBriefing.enabledKey,
+                    CodexProvider.liveQuotaEnabledKey] {
             defaults.set(false, forKey: key)
             let center = UnreadableCenter()
             await engine(center).evaluateThresholds(for: [snapshot()], samples: history())
