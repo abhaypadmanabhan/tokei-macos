@@ -94,7 +94,7 @@ extension MenuBarView {
         viewModel.gaugeUtilizations.filter { $0.providerID == id }.max { $0.usedPercent < $1.usedPercent }
     }
 
-    /// With no gauge, keep the provider mark; Quota names remain in the spoken label.
+    /// With no gauge, keep the provider mark and name visible.
     func nameOnlyRow(_ snapshot: ProviderSnapshot) -> some View {
         HStack(spacing: agentMetric == .quota ? ProviderRowLayout.quotaGap : ProviderRowLayout.tokenGap) {
             ProviderIcon(
@@ -103,12 +103,11 @@ extension MenuBarView {
             )
                 .frame(width: ProviderIcon.slotWidth)
                 .accessibilityHidden(true)
-            if agentMetric == .tokens {
-                Text(snapshot.displayName)
-                    .font(.sans(size: 12.5))
-                    .foregroundColor(PadzyTheme.ink2)
-                    .lineLimit(1)
-            }
+            Text(snapshot.displayName)
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink2)
+                .lineLimit(1)
+                .truncationMode(.tail)
             Spacer(minLength: 0)
         }
         .frame(minHeight: ProviderRowLayout.minHeight)

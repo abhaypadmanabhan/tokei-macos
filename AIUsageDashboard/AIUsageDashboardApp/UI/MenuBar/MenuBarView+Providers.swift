@@ -69,6 +69,8 @@ extension MenuBarView {
                                     .font(.sans(size: 10))
                                     .foregroundColor(PadzyTheme.ink2)
                                     .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(width: 66, alignment: .trailing)
                                     .help(warning)
                             }
                         }
@@ -127,7 +129,7 @@ extension MenuBarView {
             tokenRow(snapshot)
         case .quota:
             if tightestUtil(snapshot.providerID) != nil {
-                quotaRow(snapshot)
+                quotaRow(snapshot, showReset: providerRunOutWarning(snapshot) == nil)
             } else {
                 nameOnlyRow(snapshot)
             }
@@ -175,19 +177,25 @@ extension MenuBarView {
         .frame(minHeight: ProviderRowLayout.minHeight)
     }
 
-    /// Quota mode: glyph + a threshold-coloured fill bar + reset countdown — no
-    /// name or number, the bar itself is the reading (user request). The fill is
+    /// Quota mode: provider name, threshold-coloured fill bar and reset countdown.
+    /// A projected run-out replaces the countdown beside this row. The fill is
     /// the agent's identity colour until it gets tight: bright orange at ≥80%,
     /// red at ≥90%. The fill animates 0→value on switch, and a red pace notch marks
     /// where this window stood one period ago (from the quota series) so the user
     /// reads ahead/behind vs last time — no notch when there is no prior baseline.
-    func quotaRow(_ snapshot: ProviderSnapshot) -> some View {
+    func quotaRow(_ snapshot: ProviderSnapshot, showReset: Bool = true) -> some View {
         let util = tightestUtil(snapshot.providerID)
         let pct = util?.usedPercent ?? 0
         let pace = util.flatMap { viewModel.pace(for: $0) }
         return HStack(spacing: ProviderRowLayout.quotaGap) {
             ProviderIcon(provider: snapshot.providerID, size: ProviderRowLayout.quotaIconSize)
                 .frame(width: ProviderRowLayout.quotaSlotWidth)
+            Text(snapshot.displayName)
+                .font(.sans(size: 12.5))
+                .foregroundColor(PadzyTheme.ink2)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: 76, alignment: .leading)
             MenuQuotaBar(
                 pct: pct,
                 fillColor: quotaBarColor(pct, tint: AgentTint.color(snapshot.providerID)),
@@ -196,12 +204,13 @@ extension MenuBarView {
                 reduceMotion: reduceMotion
             )
             .frame(maxWidth: .infinity)
-            // ink3, not ink4: the countdown is a number and stays readable (4.5:1) when stale.
-            Text(resetText(util?.resetAt))
-                .font(.mono(size: 10.5))
-                .monospacedDigit()
-                .foregroundColor(freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
-                .frame(width: 66, alignment: .trailing)
+            if showReset {
+                Text(resetText(util?.resetAt))
+                    .font(.mono(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundColor(freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink3)
+                    .frame(width: 66, alignment: .trailing)
+            }
         }
         // Retain the old 18pt row when its artwork shrinks to 12pt, so changing
         // Tokens/Quota does not resize the popover.
