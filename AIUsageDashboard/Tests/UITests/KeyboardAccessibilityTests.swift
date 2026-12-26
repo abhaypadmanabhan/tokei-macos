@@ -19,12 +19,13 @@ final class KeyboardAccessibilityTests: XCTestCase {
         return String(source[startRange.upperBound..<endRange.lowerBound])
     }
 
-    func testPopoverQuotaRowsKeepNamesOnlyInTheAccessibilityLabel() throws {
+    func testPopoverQuotaRowsShowNamesAndKeepTheAccessibilityLabel() throws {
         let menu = try source("UI/MenuBar/MenuBarView.swift")
         let quotaRow = try section(menu, from: "func quotaRow(", to: "func rowAccessibilityValue(")
-        XCTAssertFalse(
-            quotaRow.contains("Text(snapshot.displayName)"), "Quota mode is a mark and bar, per the owner decision"
-        )
+        let name = try section(quotaRow, from: "Text(snapshot.displayName)", to: "MenuQuotaBar(")
+        XCTAssertTrue(name.contains(".frame(width: 76, alignment: .leading)"), "TOK-530 fixes the name column at 76 pt")
+        XCTAssertTrue(name.contains(".lineLimit(1)"))
+        XCTAssertTrue(name.contains(".truncationMode(.tail)"))
         XCTAssertTrue(
             menu.contains(".accessibilityLabel(snapshot.displayName)"),
             "The provider name must remain available to VoiceOver"

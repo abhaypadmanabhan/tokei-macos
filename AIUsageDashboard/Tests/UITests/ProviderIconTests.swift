@@ -227,7 +227,12 @@ final class ProviderIconTests: XCTestCase {
         XCTAssertTrue(row.contains(".frame(width: ProviderRowLayout.quotaSlotWidth)"))
         XCTAssertFalse(row.contains("ProviderBrandMark"))
         XCTAssertTrue(row.contains(".frame(minHeight: ProviderRowLayout.minHeight)"))
-        XCTAssertFalse(row.contains("Text(snapshot.displayName)"))
+        let nameStart = try XCTUnwrap(row.range(of: "Text(snapshot.displayName)"))
+        let nameEnd = try XCTUnwrap(row.range(of: "MenuQuotaBar(", range: nameStart.upperBound..<row.endIndex))
+        let name = row[nameStart.upperBound..<nameEnd.lowerBound]
+        XCTAssertTrue(name.contains(".frame(width: 76, alignment: .leading)"), "TOK-530 fixes the name column at 76 pt")
+        XCTAssertTrue(name.contains(".lineLimit(1)"))
+        XCTAssertTrue(name.contains(".truncationMode(.tail)"))
         let icon = try String(
             contentsOf: app.appendingPathComponent("UI/Components/ProviderIcon.swift"), encoding: .utf8
         )
