@@ -145,3 +145,16 @@ The popover shows last week’s unused paid-plan dollars from observed seven-day
 
 Build the app in Debug to use a separate `.dev` bundle identifier. Release keeps its installed identifier.
 Check the app targets in `AIUsageDashboard/project.yml` with `python3 scripts/test_debug_identity.py`.
+
+### Unreadable morning plans
+
+After the configured briefing hour plus 30 minutes and a completed refresh, Tokei sends
+“Tokei can't read your plans this morning. Open Tokei to see which one needs attention.”
+when no enabled, routing-included plan has a trusted usable reading, and one had a
+reading in the last 14 days. New users and disabled live connectors stay silent.
+The alert obeys both notification switches and stays quiet across mornings and app
+restarts until a usable reading returns. It does not consume the normal briefing;
+clicking opens Overview. Fresh plans with nothing to waste remain silent.
+
+Proof fixture: `-TokeiProofFixture demo -TokeiProofMorning YES -TokeiProofMorningUnreadable YES`.
+Fixed-clock coverage: `UnreadableMorningTests`.

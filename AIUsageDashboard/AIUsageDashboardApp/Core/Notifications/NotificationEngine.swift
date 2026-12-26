@@ -78,7 +78,7 @@ public actor NotificationEngine {
     }
 
     public func evaluateThresholds(for snapshots: [ProviderSnapshot], samples: [QuotaSample] = []) async {
-        await evaluateMorning(for: snapshots, samples: samples)
+        await evaluateMorning(for: snapshots, samples: samples, refreshCompleted: true)
         let enabled = userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true
         guard enabled, !isEvaluating else { return }
         isEvaluating = true
@@ -122,11 +122,14 @@ public actor NotificationEngine {
 
     /// Shares the burn delivery lock so a refresh cannot race a reset-time nudge.
     public func evaluateMorning(
-        for snapshots: [ProviderSnapshot], calendar: Calendar = .current, samples: [QuotaSample] = []
+        for snapshots: [ProviderSnapshot], calendar: Calendar = .current, samples: [QuotaSample] = [],
+        refreshCompleted: Bool = false
     ) async {
         guard !isEvaluatingBurn else { return }
         isEvaluatingBurn = true
         defer { isEvaluatingBurn = false }
+        await evaluateUnreadableMorning(snapshots, samples: samples, calendar: calendar,
+                                        refreshCompleted: refreshCompleted)
         guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil else { return }
         do {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
@@ -155,6 +158,34 @@ public actor NotificationEngine {
             burnState.morningDay = calendar.startOfDay(for: now)
             burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
             saveBurnState()
+        } catch { return }
+    }
+
+    private func evaluateUnreadableMorning(
+        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], calendar: Calendar, refreshCompleted: Bool
+    ) async {
+        let now = clock.now()
+        let eligible = snapshots.filter {
+            !RoutingPreferences.excludedProviders(in: userDefaults).contains($0.providerID)
+                && UnreadableMorning.liveEnabled($0.providerID, defaults: userDefaults)
+        }
+        let deliveredKey = "morningUnreadableDelivered"
+        if !RoutePlan.make(snapshots: eligible, now: now).rows.isEmpty {
+            userDefaults.removeObject(forKey: deliveredKey)
+            return
+        }
+        guard refreshCompleted,
+              !userDefaults.bool(forKey: deliveredKey),
+              userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
+              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
+              let hour = calendar.date(bySettingHour: MorningBriefing.hour(in: userDefaults), minute: 0,
+                                       second: 0, of: now), now >= hour.addingTimeInterval(30 * 60),
+              UnreadableMorning.hasRecentPlan(eligible, samples: samples, now: now) else { return }
+        do {
+            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
+            try await notificationCenter.add(request: NotificationRequest(
+                identifier: "morning_unreadable", title: "Tokei", body: UnreadableMorning.body, sound: false))
+            userDefaults.set(true, forKey: deliveredKey)
         } catch { return }
     }
 
