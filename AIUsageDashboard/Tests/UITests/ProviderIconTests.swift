@@ -211,6 +211,9 @@ final class ProviderIconTests: XCTestCase {
         }
     }
 
+}
+
+extension ProviderIconTests {
     /// No snapshot-layout harness exists; pin the production row's unconditional
     /// fixed slot and gap, then check actual bar alignment in the app captures.
     func testQuotaRowsReserveUniformLogoSlotAndEightPointGap() throws {
