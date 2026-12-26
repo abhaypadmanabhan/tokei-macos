@@ -150,8 +150,8 @@ extension UnreadableMorningTests {
 
     func testExpiredClaudeStatusLineReadingStillWarns() async {
         let center = UnreadableCenter()
-        await engine(center).evaluateThresholds(for: [claude(readAt: now.addingTimeInterval(-10 * 3600),
-                                                          resetAt: now)])
+        await engine(center).evaluateMorning(for: [claude(readAt: now.addingTimeInterval(-10 * 3600),
+                                                       resetAt: now)], refreshCompleted: true)
         let sent = await count(center)
         XCTAssertEqual(sent, 1)
     }
