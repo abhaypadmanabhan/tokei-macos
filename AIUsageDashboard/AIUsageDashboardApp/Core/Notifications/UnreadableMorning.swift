@@ -22,7 +22,8 @@ public enum UnreadableMorning {
             return windows.contains { window in
                 RoutePlan.isPlanWindow(window) && window.source == "Claude Code status line"
                     && window.confidence == .providerReported
-                    && UtilizationEngine.usedPercent(from: window) != nil
+                    && (window.used.map { $0.isFinite && (0...100).contains($0) } ?? false)
+                    && window.limit == 100
                     && (window.observedAt.map { $0 <= now } ?? false)
                     && (window.resetAt.map { $0 > now } ?? false)
             }
