@@ -116,6 +116,7 @@ targets:
       - path: AIUsageDashboardApp/UI/MenuBar/MaxxerMath.swift
       # Pure provider settings facts are tested without launching the app.
       - path: AIUsageDashboardApp/UI/Components/ProviderMetadata.swift
+      - path: AIUsageDashboardApp/UI/Components/ProviderIcon.swift
       - path: AIUsageDashboardApp/UI/Connections/ConnectionsList.swift
       - path: AIUsageDashboardApp/UI/AddAgent/AddAgentModel.swift
       - path: AIUsageDashboardApp/UI/Components/QuotaGap.swift
