@@ -84,7 +84,7 @@ struct MenuBarView: View {
     enum ProviderRowLayout {
         static let tokenIconSize: CGFloat = 16
         static let tokenGap: CGFloat = 9
-        static let quotaIconSize: CGFloat = 12
+        static let quotaIconSize: CGFloat = 16
         static let quotaSlotWidth = ProviderIcon.slotWidth
         static let quotaGap = PadzySpace.s
         static let minHeight: CGFloat = 18
@@ -176,7 +176,7 @@ struct MenuBarView: View {
                                 .font(.sans(size: 12))
                                 .foregroundColor(PadzyTheme.ink3)
                                 .fixedSize()
-                            ProviderIcon(provider: route.provider, size: 12)
+                            ProviderIcon(provider: route.provider, size: 16)
                                 .fixedSize()
                             Text(route.name)
                                 .font(.sans(size: 12.5, weight: .medium))

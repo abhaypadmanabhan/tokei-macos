@@ -14,18 +14,20 @@ struct ProviderIcon: View {
 
     let provider: ProviderID?
     let size: CGFloat
+    let bundle: Bundle
 
-    init(provider: ProviderID?, size: CGFloat) {
+    init(provider: ProviderID?, size: CGFloat, bundle: Bundle = .main) {
         self.provider = provider
         self.size = size
+        self.bundle = bundle
     }
 
     var body: some View {
         Group {
             switch ProviderMetadata.iconSource(for: provider, size: size) {
             case .asset(let name):
-                if let image = NSImage(named: name) {
-                    Image(nsImage: image)
+                if bundle.image(forResource: name) != nil {
+                    Image(name, bundle: bundle)
                         .resizable()
                         .renderingMode(.original)
                         .scaledToFit()
