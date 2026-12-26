@@ -152,6 +152,9 @@ targets:
       - path: AIUsageDashboardApp/UI/Burn/BurnTone.swift
       # The status-item label's narrow model and the two pure helpers it reads.
       - path: AIUsageDashboardApp/UI/MenuBar/MenuBarLabelModel.swift
+      # Rasterize the production status icon to check usage fill and waste alpha together.
+      - path: AIUsageDashboardApp/UI/MenuBar/TokeiStatusIcon.swift
+      - path: AIUsageDashboardApp/UI/Components/TokeiMark.swift
       - path: AIUsageDashboardApp/UI/MenuBar/MenuBarDisplayMode.swift
       - path: AIUsageDashboardApp/UI/Components/ProviderVisibility.swift
       - path: AIUsageDashboardApp/UI/Components/TierCopy.swift
