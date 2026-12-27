@@ -137,7 +137,8 @@ public actor NotificationEngine {
         let now = clock.now()
         guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
         let target = RoutePlan.make(snapshots: snapshots, now: now,
-                                    excludedProviders: MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults))
+                                    excludedProviders: MorningBriefing.deliveryExclusions(
+                                        snapshots, defaults: userDefaults))
             .recommendation?.providerID
         let command = target.flatMap { provider in
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
@@ -155,7 +156,7 @@ public actor NotificationEngine {
                                           title: "Tokei", body: body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
-            briefing.recordDelivery(at: clock.now(), in: userDefaults)
+            briefing.recordDelivery(at: clock.now(), snapshots: snapshots, in: userDefaults)
             if summary != nil { userDefaults.set(now, forKey: "morningCapacitySummaryDeliveredAt") }
             burnState.morningDay = calendar.startOfDay(for: now)
             burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)

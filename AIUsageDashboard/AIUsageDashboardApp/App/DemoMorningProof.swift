@@ -37,7 +37,7 @@ extension DemoFixture {
         if outcome == "down" || outcome == "still" {
             let previous = morning.addingTimeInterval(-86_400)
             let old = outcomeSnapshots(now: previous, reset: morning.addingTimeInterval(2 * 86_400), used: 38)
-            MorningBriefing.make(snapshots: old, now: previous)?.recordDelivery(at: previous, in: store)
+            MorningBriefing.make(snapshots: old, now: previous)?.recordDelivery(at: previous, snapshots: old, in: store)
             store.set(morning, forKey: "morningCapacitySummaryDeliveredAt")
             input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(2 * 86_400),
                                      used: outcome == "down" ? 65 : 38)

@@ -7,16 +7,18 @@ struct MorningPickOutcome: Codable, Sendable {
     let accountID: String?
     let windowType: QuotaWindowType
     let bucketKey: String
+    let historyBucketKey: String
     let unusedPercent: Int
     let resetAt: Date
     let deliveredAt: Date
     let name: String
 
-    init(window: ExpiringHeadroom, deliveredAt: Date) {
+    init(window: ExpiringHeadroom, historyBucketKey: String, deliveredAt: Date) {
         providerID = window.providerID
         accountID = window.accountID
         windowType = window.windowType
         bucketKey = window.bucketKey
+        self.historyBucketKey = historyBucketKey
         unusedPercent = Int(window.unusedPercent.rounded())
         resetAt = window.resetAt
         self.deliveredAt = deliveredAt
@@ -47,8 +49,7 @@ struct MorningPickOutcome: Codable, Sendable {
             // Require evidence from this cycle, not a similarly named new window or another account.
             guard let last = samples.filter({
                 $0.providerID == providerID && $0.accountID == accountID && $0.windowType == windowType
-                    && ($0.bucketKey == bucketKey || (bucketKey == windowType.rawValue
-                        && $0.bucketKey == "\(providerID.rawValue)_\(windowType.rawValue)"))
+                    && $0.bucketKey == historyBucketKey
                     && $0.resetAt == resetAt && $0.sampledAt <= now && $0.sampledAt < resetAt
                     && $0.usedPercent.isFinite && (0...100).contains($0.usedPercent)
                     && $0.limit.isFinite && $0.limit > 0
@@ -57,8 +58,9 @@ struct MorningPickOutcome: Codable, Sendable {
         }
         let windows: [QuotaWindow]
         if let accounts = snapshot.accounts, !accounts.isEmpty {
-            guard accountID != nil, let account = accounts.first(where: { $0.accountID == accountID && $0.quotaStatus == .eligible })
-            else { return nil }
+            guard accountID != nil, let account = accounts.first(where: {
+                $0.accountID == accountID && $0.quotaStatus == .eligible
+            }) else { return nil }
             windows = account.quotaWindows
         } else {
             guard accountID == nil else { return nil }
@@ -79,8 +81,17 @@ struct MorningPickOutcome: Codable, Sendable {
 
 extension MorningBriefing {
     /// Called only after notification delivery succeeds; the demo uses its own isolated defaults.
-    public func recordDelivery(at time: Date, in defaults: UserDefaults) {
-        MorningPickOutcome(window: window, deliveredAt: time).save(to: defaults)
+    public func recordDelivery(at time: Date, snapshots: [ProviderSnapshot], in defaults: UserDefaults) {
+        guard let snapshot = snapshots.first(where: { $0.providerID == window.providerID }) else { return }
+        let windows = window.accountID.map { identity in
+            snapshot.accounts?.first(where: { $0.accountID == identity })?.quotaWindows ?? []
+        } ?? snapshot.quotaWindows
+        guard let source = windows.first(where: {
+            $0.type == window.windowType && ($0.bucketKey ?? $0.type.rawValue) == window.bucketKey
+                && $0.resetAt == window.resetAt
+        }) else { return }
+        // QuotaSample uses QuotaWindow.id; preserve it exactly instead of guessing a bucket alias.
+        MorningPickOutcome(window: window, historyBucketKey: source.id, deliveredAt: time).save(to: defaults)
     }
 
     /// The weekly summary wins the limited notification space. Repeat picks replace today's waste line.

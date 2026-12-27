@@ -183,6 +183,27 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertTrue(body.contains("ended at 62% unused."), body)
     }
 
+    func testResetNeverGuessesAnAliasForAnExplicitBucket() async throws {
+        let reset = start.addingTimeInterval(3600)
+        await seed(reset: reset) // An explicit "weekly" bucket, not the absent-key default.
+        let tomorrow = start.addingTimeInterval(86_400)
+        let otherBucket = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
+                                      usedPercent: 80, used: 80, limit: 100, resetAt: reset, sampledAt: start)
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow)], samples: [otherBucket])
+        XCTAssertFalse(body.contains("ended at"), body)
+    }
+
+    func testSameAccountCurrentReadingAndChangedResetAreDistinguished() async throws {
+        await seed(account: "first")
+        let tomorrow = start.addingTimeInterval(86_400)
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow, used: 50, account: "first")], fails: true)
+        XCTAssertTrue(body.contains("went from 62% to 50% unused."), body)
+        let changed = snapshot(tomorrow, reset: start.addingTimeInterval(4 * 86_400), account: "first")
+        let unknown = try await requiredBody(tomorrow, [changed])
+        XCTAssertFalse(unknown.contains("Yesterday's pick"), unknown)
+        XCTAssertFalse(unknown.contains("still"), unknown)
+    }
+
     func testResetWithoutMatchingHistorySaysNothing() async throws {
         await seed(reset: start.addingTimeInterval(3600))
         let tomorrow = start.addingTimeInterval(86_400)
