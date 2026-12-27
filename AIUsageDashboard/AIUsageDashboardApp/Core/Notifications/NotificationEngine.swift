@@ -207,12 +207,6 @@ public actor NotificationEngine {
         return briefing
     }
 
-    private func saveBurnState() {
-        if let data = try? JSONEncoder().encode(burnState) {
-            userDefaults.set(data, forKey: Self.burnStateKey)
-        }
-    }
-
     /// Quiet burn notifications share one persisted cap per local day. Failed or denied
     /// deliveries never consume that cap or suppress a later successful attempt.
     public func evaluateBurn(_ snapshot: BurnSnapshot, calendar: Calendar = .current) async {
@@ -317,6 +311,14 @@ public actor NotificationEngine {
     private nonisolated static func saveFiredKeys(_ keys: Set<FiredNotificationKey>, to defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(keys) {
             defaults.set(data, forKey: firedKeysDefaultsKey)
+        }
+    }
+}
+
+extension NotificationEngine {
+    private func saveBurnState() {
+        if let data = try? JSONEncoder().encode(burnState) {
+            userDefaults.set(data, forKey: Self.burnStateKey)
         }
     }
 }

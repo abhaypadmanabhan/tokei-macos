@@ -58,9 +58,10 @@ extension DemoFixture {
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
     private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
-        let values: [(ProviderID, String, Double)] = [(.codex, "Codex", used), (.claudeCode, "Claude Code", 40)]
-        return values.map { provider, name, used in
-            let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
+        let providers: [ProviderID] = [.codex, .claudeCode]
+        return providers.map { provider in
+            let name = provider == .codex ? "Codex" : "Claude Code"
+            let window = QuotaWindow(providerID: provider, type: .weekly, used: provider == .codex ? used : 40, limit: 100,
                                      resetAt: reset, confidence: .providerReported, source: "demo",
                                      observedAt: now)
             return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,

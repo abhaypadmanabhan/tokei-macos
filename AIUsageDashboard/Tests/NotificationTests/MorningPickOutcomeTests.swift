@@ -127,8 +127,9 @@ final class MorningPickOutcomeTests: XCTestCase {
             defaults.removeObject(forKey: "provider_hidden_codex")
             defaults.removeObject(forKey: RoutingPreferences.excludedProvidersKey)
             await seed()
-            if hidden { defaults.set(true, forKey: "provider_hidden_codex") }
-            else { RoutingPreferences.save([.codex], in: defaults) }
+            if hidden { defaults.set(true, forKey: "provider_hidden_codex") } else {
+                RoutingPreferences.save([.codex], in: defaults)
+            }
             let tomorrow = start.addingTimeInterval(86_400)
             let body = try await requiredBody(tomorrow, [snapshot(tomorrow),
                                                                             snapshot(tomorrow, provider: .claudeCode)])
