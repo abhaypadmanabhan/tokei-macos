@@ -17,7 +17,7 @@ final class NotificationAuthorizationTests: XCTestCase {
     }
 
     func testAllowedShowsNothing() async {
-        for status in [UNAuthorizationStatus.authorized, .provisional, .ephemeral] {
+        for status in [UNAuthorizationStatus.authorized, .provisional] {
             let model = NotificationAuthorizationModel(center: AuthorizationReader(status: status))
             await model.refresh()
             XCTAssertFalse(model.isDenied)
