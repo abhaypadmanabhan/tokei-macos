@@ -1,0 +1,102 @@
+import Foundation
+
+/// The named window from the last successful delivery, never a speculative recommendation.
+struct MorningPickOutcome: Codable, Sendable {
+    static let defaultsKey = "morningPickOutcome"
+    let providerID: ProviderID
+    let accountID: String?
+    let windowType: QuotaWindowType
+    let bucketKey: String
+    let unusedPercent: Int
+    let resetAt: Date
+    let deliveredAt: Date
+    let name: String
+
+    init(window: ExpiringHeadroom, deliveredAt: Date) {
+        providerID = window.providerID
+        accountID = window.accountID
+        windowType = window.windowType
+        bucketKey = window.bucketKey
+        unusedPercent = Int(window.unusedPercent.rounded())
+        resetAt = window.resetAt
+        self.deliveredAt = deliveredAt
+        let account = window.accountLabel.map { " (\($0))" } ?? ""
+        let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
+        name = "\(window.providerName)\(account) \(label)"
+    }
+
+    static func load(from defaults: UserDefaults) -> Self? {
+        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+    }
+
+    func save(to defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.defaultsKey) }
+    }
+
+    func isSameWindow(as window: ExpiringHeadroom) -> Bool {
+        providerID == window.providerID && accountID == window.accountID && windowType == window.windowType
+            && bucketKey == window.bucketKey
+    }
+
+    func sentence(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date,
+                  excludedProviders: Set<ProviderID>) -> String? {
+        guard (0...48 * 3600).contains(now.timeIntervalSince(deliveredAt)),
+              !excludedProviders.contains(providerID),
+              let snapshot = snapshots.first(where: { $0.providerID == providerID }) else { return nil }
+        if resetAt <= now {
+            // Require evidence from this cycle, not a similarly named new window or another account.
+            guard let last = samples.filter({
+                $0.providerID == providerID && $0.accountID == accountID && $0.windowType == windowType
+                    && ($0.bucketKey == bucketKey || (bucketKey == windowType.rawValue
+                        && $0.bucketKey == "\(providerID.rawValue)_\(windowType.rawValue)"))
+                    && $0.resetAt == resetAt && $0.sampledAt <= now && $0.sampledAt < resetAt
+                    && $0.usedPercent.isFinite && (0...100).contains($0.usedPercent)
+                    && $0.limit.isFinite && $0.limit > 0
+            }).max(by: { $0.sampledAt < $1.sampledAt }) else { return nil }
+            return "Yesterday's pick, \(name), ended at \(Int((100 - last.usedPercent).rounded()))% unused."
+        }
+        let windows: [QuotaWindow]
+        if let accounts = snapshot.accounts, !accounts.isEmpty {
+            guard accountID != nil, let account = accounts.first(where: { $0.accountID == accountID && $0.quotaStatus == .eligible })
+            else { return nil }
+            windows = account.quotaWindows
+        } else {
+            guard accountID == nil else { return nil }
+            windows = snapshot.quotaWindows
+        }
+        guard let window = windows.first(where: {
+            $0.type == windowType && ($0.bucketKey ?? $0.type.rawValue) == bucketKey && $0.resetAt == resetAt
+        }), window.confidence == .providerReported || window.confidence == .exact,
+              let observed = window.observedAt, observed >= deliveredAt,
+              (0..<1800).contains(now.timeIntervalSince(observed)),
+              let used = window.used, used.isFinite, used >= 0,
+              let limit = window.limit, limit.isFinite, limit > 0, used <= limit else { return nil }
+        let current = Int((100 - used / limit * 100).rounded())
+        if current == unusedPercent { return "\(name) is still \(current)% unused." }
+        return "Yesterday's pick, \(name), went from \(unusedPercent)% to \(current)% unused."
+    }
+}
+
+extension MorningBriefing {
+    /// Called only after notification delivery succeeds; the demo uses its own isolated defaults.
+    public func recordDelivery(at time: Date, in defaults: UserDefaults) {
+        MorningPickOutcome(window: window, deliveredAt: time).save(to: defaults)
+    }
+
+    /// The weekly summary wins the limited notification space. Repeat picks replace today's waste line.
+    public func deliveryBody(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date,
+                             defaults: UserDefaults, summary: String?) -> String {
+        if let summary { return body + " " + summary }
+        guard let previous = MorningPickOutcome.load(from: defaults),
+              let outcome = previous.sentence(snapshots: snapshots, samples: samples, now: now,
+                                              excludedProviders: Self.deliveryExclusions(snapshots, defaults: defaults))
+        else { return body }
+        return (previous.isSameWindow(as: window) ? outcome + " " + routeAdvice : body + " " + outcome)
+    }
+
+    static func deliveryExclusions(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> Set<ProviderID> {
+        RoutingPreferences.excludedProviders(in: defaults).union(snapshots.filter {
+            defaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)")
+        }.map(\.providerID))
+    }
+}

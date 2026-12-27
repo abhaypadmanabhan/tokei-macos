@@ -29,7 +29,7 @@ final class MorningPickOutcomeTests: XCTestCase {
                                  confidence: confidence, source: "fixture", bucketKey: bucket,
                                  observedAt: observed ?? time)
         let accounts = account.map { [ProviderAccountUsage(id: $0, accountID: $0, label: $0, quotaWindows: [window],
-                                                           todayUsage: .unavailable, quotaStatus: .available)] }
+                                                           todayUsage: .unavailable, quotaStatus: .eligible)] }
         return ProviderSnapshot(providerID: provider, displayName: provider == .codex ? "Codex" : "Claude Code",
                                 authStatus: .authenticated, quotaWindows: [window],
                                 todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
@@ -59,7 +59,7 @@ final class MorningPickOutcomeTests: XCTestCase {
         await seed()
         let tomorrow = start.addingTimeInterval(86_400)
         let body = try await requiredBody(tomorrow, [snapshot(tomorrow, used: 65),
-                                                                        snapshot(tomorrow, used: 40, provider: .claudeCode)])
+                                                  snapshot(tomorrow, used: 40, provider: .claudeCode)])
         XCTAssertTrue(body.contains("Yesterday's pick, Codex weekly, went from 62% to 35% unused."), body)
     }
 
@@ -165,6 +165,22 @@ final class MorningPickOutcomeTests: XCTestCase {
                        sample(tomorrow, used: 10, cycle: tomorrow.addingTimeInterval(86_400))]
         let body = try await requiredBody(tomorrow, [snapshot(tomorrow, account: "first")], samples: samples)
         XCTAssertTrue(body.contains("Yesterday's pick, Codex weekly, ended at 20% unused."), body)
+        XCTAssertEqual(body.components(separatedBy: "Codex weekly").count - 1, 1)
+    }
+
+    func testResetHistorySupportsDefaultBucketAndPreDeliveryReading() async throws {
+        let reset = start.addingTimeInterval(3600)
+        let oldWindow = QuotaWindow(providerID: .codex, type: .weekly, used: 38, limit: 100,
+                                    resetAt: reset, confidence: .providerReported, source: "fixture", observedAt: start)
+        let old = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                   quotaWindows: [oldWindow], todayUsage: .unavailable, weekUsage: .unavailable)
+        await deliver(start, [old])
+        let tomorrow = start.addingTimeInterval(86_400)
+        let sample = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
+                                 usedPercent: 38, used: 38, limit: 100, resetAt: reset,
+                                 sampledAt: start.addingTimeInterval(-1))
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow)], samples: [sample])
+        XCTAssertTrue(body.contains("ended at 62% unused."), body)
     }
 
     func testResetWithoutMatchingHistorySaysNothing() async throws {
@@ -185,6 +201,10 @@ final class MorningPickOutcomeTests: XCTestCase {
         let body = try await requiredBody(tomorrow, [snapshot(tomorrow, used: 50)], samples: [sample])
         XCTAssertFalse(body.contains("Yesterday's pick"), body)
         XCTAssertFalse(body.contains("still"), body)
+        XCTAssertTrue(body.contains("Last 7 days:"), body)
+        let later = start.addingTimeInterval(2 * 86_400)
+        let next = try await requiredBody(later, [snapshot(later, used: 55)])
+        XCTAssertTrue(next.contains("went from 50% to 45% unused."), next)
     }
 }
 
