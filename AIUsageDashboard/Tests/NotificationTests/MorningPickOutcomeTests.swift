@@ -24,10 +24,11 @@ final class MorningPickOutcomeTests: XCTestCase {
     private func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
                           bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
                           observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
+        // Unknown duration isolates outcome rules from the separate pace-based candidate policy.
         let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
                                  resetAt: reset ?? start.addingTimeInterval(3 * 86_400),
                                  confidence: confidence, source: "fixture", bucketKey: bucket,
-                                 observedAt: observed ?? time)
+                                 observedAt: observed ?? time, windowDuration: 0)
         let accounts = account.map { [ProviderAccountUsage(id: $0, accountID: $0, label: $0, quotaWindows: [window],
                                                            todayUsage: .unavailable, quotaStatus: .eligible)] }
         return ProviderSnapshot(providerID: provider, displayName: provider == .codex ? "Codex" : "Claude Code",
