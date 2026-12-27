@@ -11,7 +11,8 @@ enum ReviewCLIProbe {
     }
 
     static func run(
-        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false, rawSnapshot: String? = nil
+        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false, rawSnapshot: String? = nil,
+        environment: [String: String] = [:], currentDirectory: URL? = nil
     ) throws -> Output {
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -19,6 +20,7 @@ enum ReviewCLIProbe {
         process.executableURL = Bundle(for: FrameCapture.self).bundleURL.deletingLastPathComponent()
             .appendingPathComponent("tokei")
         process.arguments = arguments
+        process.currentDirectoryURL = currentDirectory
         if let snapshot {
             let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
             var environment = ProcessInfo.processInfo.environment
@@ -32,6 +34,7 @@ enum ReviewCLIProbe {
             environment["TOKEI_SNAPSHOT_PATH"] = url.path
             process.environment = environment
         }
+        process.environment?.merge(environment) { _, override in override }
         let errors = Pipe()
         let output = Pipe()
         process.standardOutput = output
