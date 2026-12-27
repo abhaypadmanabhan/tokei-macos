@@ -222,6 +222,35 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertFalse(unknown.contains("still"), unknown)
     }
 
+    private func unidentifiedAccount(_ time: Date, reset: Date? = nil) -> ProviderSnapshot {
+        let source = snapshot(time, reset: reset)
+        let account = ProviderAccountUsage(id: "unidentified", label: "Unknown", quotaWindows: source.quotaWindows,
+                                           todayUsage: .unavailable, quotaStatus: .eligible)
+        return ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                quotaWindows: source.quotaWindows, todayUsage: .unavailable,
+                                weekUsage: .unavailable, accounts: [account])
+    }
+
+    func testUnknownAccountCannotUseLegacyUnownedHistory() async throws {
+        let reset = start.addingTimeInterval(3600)
+        await deliver(start, [unidentifiedAccount(start, reset: reset)])
+        let legacy = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "weekly",
+                                 usedPercent: 80, used: 80, limit: 100, resetAt: reset, sampledAt: start)
+        let tomorrow = start.addingTimeInterval(86_400)
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow)], samples: [legacy])
+        XCTAssertFalse(body.contains("ended at"), body)
+    }
+
+    func testDeliveredUnknownAccountConsumesEarlierKnownPick() async throws {
+        await seed(account: "first")
+        let tomorrow = start.addingTimeInterval(86_400)
+        await deliver(tomorrow, [unidentifiedAccount(tomorrow)])
+        let later = start.addingTimeInterval(2 * 86_400)
+        let body = try await requiredBody(later, [snapshot(later, used: 50, account: "first")])
+        XCTAssertFalse(body.contains("Yesterday's pick"), body)
+        XCTAssertFalse(body.contains("still"), body)
+    }
+
     func testResetWithoutMatchingHistorySaysNothing() async throws {
         await seed(reset: start.addingTimeInterval(3600))
         let tomorrow = start.addingTimeInterval(86_400)

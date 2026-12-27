@@ -88,7 +88,10 @@ struct MorningPickOutcome: Codable, Sendable {
 extension MorningBriefing {
     /// Called only after notification delivery succeeds; the demo uses its own isolated defaults.
     public func recordDelivery(at time: Date, snapshots: [ProviderSnapshot], in defaults: UserDefaults) {
+        defaults.removeObject(forKey: MorningPickOutcome.defaultsKey)
         guard let snapshot = snapshots.first(where: { $0.providerID == window.providerID }) else { return }
+        // Account-owned readings cannot be compared with legacy unowned history without an identity.
+        if snapshot.accounts?.isEmpty == false && window.accountID == nil { return }
         let windows = window.accountID.map { identity in
             snapshot.accounts?.first(where: { $0.accountID == identity })?.quotaWindows ?? []
         } ?? snapshot.quotaWindows
