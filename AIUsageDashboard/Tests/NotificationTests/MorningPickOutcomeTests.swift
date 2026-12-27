@@ -195,6 +195,22 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertFalse(body.contains("ended at"), body)
     }
 
+    func testResetOutcomeSurvivesHistoryPersistencePrecision() async throws {
+        let reset = start.addingTimeInterval(3600.75)
+        await seed(reset: reset)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let observed = reset.addingTimeInterval(-60)
+        let writer = QuotaSeriesStore(now: { observed }, directory: folder)
+        await writer.append(from: [snapshot(observed, used: 80, reset: reset)])
+        let restored = QuotaSeriesStore(directory: folder)
+        let samples = await restored.allSamples()
+        XCTAssertEqual(samples.first?.resetAt, start.addingTimeInterval(3600))
+        let tomorrow = start.addingTimeInterval(86_400)
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow)], samples: samples)
+        XCTAssertTrue(body.contains("ended at 20% unused."), body)
+    }
+
     func testSameAccountCurrentReadingAndChangedResetAreDistinguished() async throws {
         await seed(account: "first")
         let tomorrow = start.addingTimeInterval(86_400)
