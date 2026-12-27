@@ -208,6 +208,7 @@ targets:
       - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot.swift
       - path: AIUsageDashboardApp/Core/Agent/AgentSnapshot+Support.swift
       - path: AIUsageDashboardApp/Core/Agent/AgentRoute.swift
+      - path: AIUsageDashboardApp/Core/Agent/RouteCopy.swift
       - path: AIUsageDashboardApp/Core/Connect
     settings:
       base:

@@ -45,7 +45,8 @@ enum ReviewCLIProbe {
         let data = closedOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return Output(pid: process.processIdentifier, status: process.terminationStatus, reason: process.terminationReason,
+        return Output(pid: process.processIdentifier, status: process.terminationStatus,
+                      reason: process.terminationReason,
                       text: String(bytes: data, encoding: .utf8) ?? "",
                       stderr: String(bytes: errorData, encoding: .utf8) ?? "")
     }
