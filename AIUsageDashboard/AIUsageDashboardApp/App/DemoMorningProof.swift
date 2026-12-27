@@ -62,8 +62,8 @@ extension DemoFixture {
         return providers.map { provider in
             let name = provider == .codex ? "Codex" : "Claude Code"
             let window = QuotaWindow(providerID: provider, type: .weekly,
-                                     used: provider == .codex ? used : 40, limit: 100, resetAt: reset, confidence: .providerReported, source: "demo",
-                                     observedAt: now)
+                                     used: provider == .codex ? used : 40, limit: 100, resetAt: reset,
+                                     confidence: .providerReported, source: "demo", observedAt: now)
             return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                                     quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
         }
