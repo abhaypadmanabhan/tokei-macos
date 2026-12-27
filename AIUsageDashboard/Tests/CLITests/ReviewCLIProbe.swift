@@ -4,6 +4,7 @@ import XCTest
 
 enum ReviewCLIProbe {
     struct Output {
+        let pid: Int32
         let status: Int32
         let reason: Process.TerminationReason
         let text: String
@@ -44,7 +45,7 @@ enum ReviewCLIProbe {
         let data = closedOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return Output(status: process.terminationStatus, reason: process.terminationReason,
+        return Output(pid: process.processIdentifier, status: process.terminationStatus, reason: process.terminationReason,
                       text: String(bytes: data, encoding: .utf8) ?? "",
                       stderr: String(bytes: errorData, encoding: .utf8) ?? "")
     }

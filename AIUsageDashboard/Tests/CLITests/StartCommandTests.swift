@@ -17,11 +17,11 @@ final class StartCommandTests: XCTestCase {
     private func agent(_ name: String, exitCode: Int = 0) throws {
         let script = """
         #!/bin/sh
-        printf 'FAKE \\(name) pid=%s\\n' "$$"
+        printf 'FAKE \(name) pid=%s\\n' "$$"
         /bin/pwd -P
         printf '<%s>\\n' "$@"
         printf 'CODEX_HOME=<%s> CLAUDE_CONFIG_DIR=<%s>\\n' "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
-        exit \\(exitCode)
+        exit \(exitCode)
         """
         let url = directory.appendingPathComponent(name)
         try Data(script.utf8).write(to: url)
@@ -58,6 +58,7 @@ final class StartCommandTests: XCTestCase {
         let result = try run(["--"] + args, snapshot: snapshot([row("codex"), row("claude_code")]))
         XCTAssertEqual(result.status, 37, result.text + result.stderr)
         XCTAssertEqual(result.reason, .exit)
+        XCTAssertTrue(result.text.contains("FAKE codex pid=\(result.pid)\n"), result.text)
         XCTAssertTrue(result.text.hasPrefix("Starting Codex: 62% unused, resets in 2 d\n"), result.text)
         XCTAssertTrue(result.text.contains(directory.resolvingSymlinksInPath().path + "\n"), result.text)
         XCTAssertTrue(result.text.contains(args.map { "<\($0)>\n" }.joined()), result.text)
