@@ -158,6 +158,55 @@ extension UnreadableMorningTests {
     }
 }
 
+extension UnreadableMorningTests {
+    func testOfflineRefreshStaysSilentWithoutConsumingWarning() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: false)
+        let sent = await count(center)
+        XCTAssertEqual(sent, 0, "An offline wake must not suggest fixing sign-ins")
+        XCTAssertFalse(defaults.bool(forKey: "morningUnreadableDelivered"))
+    }
+
+    func testOfflineThenOnlineWithReadingsStaysSilent() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: false)
+        await engine(center).evaluateThresholds(for: [snapshot(readAt: now)], samples: history(),
+                                                refreshWasOnline: true)
+        let sent = await count(center)
+        XCTAssertEqual(sent, 0)
+    }
+
+    func testOfflineThenOnlineStillUnreadableWarnsOnceAcrossRelaunch() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: false)
+        let offline = await count(center)
+        XCTAssertEqual(offline, 0)
+        await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: true)
+        await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: true)
+        let online = await count(center)
+        XCTAssertEqual(online, 1)
+    }
+
+    func testOfflineDoesNotChangeNormalBriefing() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(readAt: now, used: 20)], samples: history(),
+                                                refreshWasOnline: false)
+        let requests = await center.requests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertTrue(requests.first?.body.contains("unused") == true)
+        XCTAssertFalse(defaults.bool(forKey: "morningUnreadableDelivered"))
+    }
+
+    func testFailedSignInOnlineStillWarns() async {
+        let center = UnreadableCenter()
+        let signedOut = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .unauthenticated,
+                                        todayUsage: .unavailable, weekUsage: .unavailable)
+        await engine(center).evaluateThresholds(for: [signedOut], samples: history(), refreshWasOnline: true)
+        let requests = await center.requests
+        XCTAssertEqual(requests.map(\.body), [UnreadableMorning.body])
+    }
+}
+
 private struct UnreadableClock: Clock {
     let time: Date
     func now() -> Date { time }

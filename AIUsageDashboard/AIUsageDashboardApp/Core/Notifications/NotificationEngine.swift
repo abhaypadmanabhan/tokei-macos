@@ -77,8 +77,12 @@ public actor NotificationEngine {
         } ?? []
     }
 
-    public func evaluateThresholds(for snapshots: [ProviderSnapshot], samples: [QuotaSample] = []) async {
-        await evaluateMorning(for: snapshots, samples: samples, refreshCompleted: true)
+    public func evaluateThresholds(
+        for snapshots: [ProviderSnapshot], samples: [QuotaSample] = [], refreshWasOnline: Bool = true
+    ) async {
+        // Offline attempts cannot establish that sign-ins need attention. Normal briefings
+        // and quota warnings still evaluate the available readings as before.
+        await evaluateMorning(for: snapshots, samples: samples, refreshCompleted: refreshWasOnline)
         let enabled = userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true
         guard enabled, !isEvaluating else { return }
         isEvaluating = true
