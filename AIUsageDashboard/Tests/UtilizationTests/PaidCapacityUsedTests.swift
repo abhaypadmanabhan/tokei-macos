@@ -127,6 +127,19 @@ final class PaidCapacityUsedTests: XCTestCase {
             monthlyUSD: [.codex: 20], now: now))
     }
 
+    func testSubDollarContributionsStillCountInTotal() throws {
+        let snapshots = [plan(.codex), plan(.claudeCode)]
+        let samples = [reading(.codex, 0, age: 100), reading(.claudeCode, 0, age: 100)]
+        let prices: [ProviderID: Double] = [.codex: 3, .claudeCode: 3]
+        let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
+        let dollars = PaidCapacityUsed.unusedDollarsByPlan(in: metric, monthlyUSD: prices)
+        XCTAssertEqual(try XCTUnwrap(dollars["codex:1"]), 0.7, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(dollars["claude_code:1"]), 0.7, accuracy: 0.0001)
+        XCTAssertEqual(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: samples, monthlyUSD: prices, now: now),
+            "Last week: $1 of your paid plans went unused")
+    }
+
     private func reading(_ provider: ProviderID, _ used: Double, age: TimeInterval,
                          resetIn: TimeInterval = 86_400) -> QuotaSample {
         QuotaSample(providerID: provider, windowType: .weekly,

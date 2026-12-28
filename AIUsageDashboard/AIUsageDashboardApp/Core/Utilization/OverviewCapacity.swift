@@ -23,7 +23,8 @@ public struct OverviewCapacity: Equatable, Sendable {
     public let comparison: String?
     public let briefingSentence: String?
 
-    public init(snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date) {
+    public init(snapshots: [ProviderSnapshot], samples: [QuotaSample],
+                monthlyUSD: [ProviderID: Double] = [:], now: Date) {
         let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
         if let weeks = PaidCapacityUsed.comparisonPercentages(snapshots: snapshots, samples: samples, now: now) {
             let current = Int(weeks.current.rounded())
@@ -49,16 +50,24 @@ public struct OverviewCapacity: Equatable, Sendable {
             briefingSentence = nil
         }
         let grouped = Dictionary(grouping: metric.windows, by: \.plan)
-        rows = grouped.keys.sorted().map { plan in
+        let dollars = PaidCapacityUsed.unusedDollarsByPlan(in: metric, monthlyUSD: monthlyUSD)
+        rows = grouped.keys.map { plan in
             let provider = grouped[plan]?.first?.provider
             let name = snapshots.first { $0.providerID.rawValue == provider }?.displayName ?? plan
             let count = grouped.keys.filter { $0.hasPrefix("\(provider ?? ""):") }.count
             let label = count > 1 ? "\(name) plan \(plan.split(separator: ":").last ?? "")" : name
             let percent = PaidCapacityUsed.usedPercent(forPlan: plan, in: metric)
-            return Row(id: plan, text: "\(label): \(Self.description(percent))",
-                       providerID: provider.flatMap(ProviderID.init(rawValue:)),
-                       providerName: label, hasNoReadings: percent == nil)
-        }
+            let cost = dollars[plan].flatMap(PaidCapacityUsed.formattedUnusedDollars)
+                .map { ", about \($0)" } ?? ""
+            let row = Row(id: plan, text: "\(label): \(Self.description(percent))\(cost)",
+                          providerID: provider.flatMap(ProviderID.init(rawValue:)),
+                          providerName: label, hasNoReadings: percent == nil)
+            return (row: row, usedPercent: percent ?? Double.infinity)
+        }.sorted {
+            if $0.usedPercent != $1.usedPercent { return $0.usedPercent < $1.usedPercent }
+            if $0.row.providerName != $1.row.providerName { return $0.row.providerName < $1.row.providerName }
+            return $0.row.id < $1.row.id
+        }.map(\.row)
         let covered = rows.filter { !$0.hasNoReadings }.count
         let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
         total = "\(title): \(Self.description(metric.usedPercent))"
