@@ -349,6 +349,8 @@ extension DemoFixtureTests {
             let second = try XCTUnwrap(model.snapshots.first { $0.providerID == order[1] })
             XCTAssertEqual(try XCTUnwrap(first.quotaWindows.first?.resetAt),
                            try XCTUnwrap(second.quotaWindows.first?.resetAt))
+            XCTAssertGreaterThan(try XCTUnwrap(second.quotaWindows.first?.observedAt),
+                                 try XCTUnwrap(first.quotaWindows.first?.observedAt))
             recommendations.append(try XCTUnwrap(RoutePlan.make(
                 snapshots: [first, second], now: Date()).recommendation?.providerID))
         }
