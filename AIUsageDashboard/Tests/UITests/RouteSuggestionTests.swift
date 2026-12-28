@@ -251,6 +251,52 @@ final class RouteSuggestionTests: XCTestCase {
 }
 
 extension RouteSuggestionTests {
+    func testOneLabelledExpiringWindowUsesTheSameNameThroughout() {
+        let (route, _) = suggestion([
+            snapshot(.grok, used: 33, resetIn: 86_400, label: "Grok family pool"),
+            snapshot(.claudeCode, used: 40)
+        ])
+        XCTAssertEqual(route.target, .grok)
+        XCTAssertEqual(route.window, "Grok family pool")
+        XCTAssertEqual(route.detail,
+                       "67% left in its tightest window. Use this plan before unused capacity resets in 24 hours.")
+        XCTAssertFalse(route.detail.contains("weekly window"), route.detail)
+    }
+
+    func testDifferentLabelledExpiringWindowKeepsItsOwnName() {
+        let grok = labelledGrokWindows(shortResetIn: 41 * 60)
+        let (route, _) = suggestion([grok, snapshot(.claudeCode, used: 40)])
+        XCTAssertEqual(route.target, .grok)
+        XCTAssertEqual(route.window, "Grok family pool")
+        XCTAssertEqual(route.detail, "67% left in its Grok family pool window. Use its fast requests window "
+                       + "before unused capacity resets in 41 minutes.")
+    }
+
+    func testTiedExpiringWindowsPreferTheTightestInEitherOrder() {
+        let grok = labelledGrokWindows(shortResetIn: 86_400)
+        for windows in [grok.quotaWindows, Array(grok.quotaWindows.reversed())] {
+            let reordered = ProviderSnapshot(
+                providerID: .grok, displayName: "Grok", authStatus: .authenticated,
+                quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable
+            )
+            let (route, _) = suggestion([reordered, snapshot(.claudeCode, used: 40)])
+            XCTAssertEqual(route.target, .grok)
+            XCTAssertEqual(route.window, "Grok family pool")
+            XCTAssertEqual(route.detail,
+                           "67% left in its tightest window. Use this plan before unused capacity resets in 24 hours.")
+        }
+    }
+
+    private func labelledGrokWindows(shortResetIn: TimeInterval) -> ProviderSnapshot {
+        let short = snapshot(.grok, .fiveHour, used: 20, resetIn: shortResetIn, label: "Fast requests")
+        let weekly = snapshot(.grok, used: 33, resetIn: 86_400, label: "Grok family pool")
+        return ProviderSnapshot(
+            providerID: .grok, displayName: "Grok", authStatus: .authenticated,
+            quotaWindows: short.quotaWindows + weekly.quotaWindows,
+            todayUsage: .unavailable, weekUsage: .unavailable
+        )
+    }
+
     func testRouteCardPreservesGrokFamilyPoolCapitals() {
         let now = Date(timeIntervalSince1970: 1_794_582_000)
         func window(_ type: QuotaWindowType, used: Double, resetIn: TimeInterval, label: String?) -> QuotaWindow {

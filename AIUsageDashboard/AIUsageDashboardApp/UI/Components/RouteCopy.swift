@@ -171,10 +171,12 @@ struct RouteSuggestion: Equatable {
         guard let expiring = row.expiringAt,
               let snapshot = snapshots.first(where: { $0.providerID == row.providerID }) else { return nil }
         let windows = snapshot.quotaWindows + (snapshot.accounts ?? []).flatMap(\.quotaWindows)
-        guard let window = windows.first(where: { $0.resetAt == expiring && planWindowTypes.contains($0.type) }) else {
-            return nil
-        }
-        return windowName(type: window.type, label: nil)
+        let expiringWindows = windows.filter { $0.resetAt == expiring && planWindowTypes.contains($0.type) }
+        // A tied reset includes the tightest window regardless of snapshot order.
+        if row.resetAt == expiring { return windowName(row) }
+        guard let window = expiringWindows.first else { return nil }
+        let label = window.label.flatMap { AgentBurnWindow.isPlainLabel($0) ? $0 : nil }
+        return windowName(type: window.type, label: label)
     }
 
     private static let planWindowTypes: Set<QuotaWindowType> = [.session, .fiveHour, .daily, .weekly, .monthly]
