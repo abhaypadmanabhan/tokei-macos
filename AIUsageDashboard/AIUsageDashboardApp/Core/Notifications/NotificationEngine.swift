@@ -319,7 +319,8 @@ public actor NotificationEngine {
 
 /// Real notification center wrapper. Marked `@unchecked Sendable` because
 /// `UNUserNotificationCenter.current()` is a thread-safe singleton.
-public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked Sendable {
+public struct UserNotificationCenterWrapper: UserNotificationCenter,
+    NotificationAuthorizationReading, @unchecked Sendable {
     private let center: UNUserNotificationCenter
 
     public init(center: UNUserNotificationCenter = .current()) {
@@ -333,6 +334,10 @@ public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked 
 
     public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         try await center.requestAuthorization(options: options)
+    }
+
+    public func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
     }
 
     public func add(request: NotificationRequest) async throws {
