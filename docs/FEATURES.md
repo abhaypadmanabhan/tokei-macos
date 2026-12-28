@@ -149,10 +149,14 @@ Check the app targets in `AIUsageDashboard/project.yml` with `python3 scripts/te
 
 ### Unreadable morning plans
 
-After the configured briefing hour plus 30 minutes and a completed refresh, Tokei sends
+After the configured briefing hour plus 30 minutes and an online completed refresh, Tokei sends
 “Tokei can't read your plans this morning. Open Tokei to see which one needs attention.”
 when no enabled, routing-included plan has a trusted usable reading, and one had a
 reading in the last 14 days. New users and disabled live connectors stay silent.
+An offline refresh stays silent and does not consume the warning. Once online, a
+usable reading stays silent; plans still unreadable (including failed sign-ins) warn
+once. The refresh samples macOS network-path availability before and after fetching;
+both must be satisfied, so a wake without a connection is not treated as a sign-in fault.
 The alert obeys both notification switches and stays quiet across mornings and app
 restarts until a usable reading returns. It does not consume the normal briefing;
 clicking opens Overview. Fresh plans with nothing to waste remain silent.
@@ -161,6 +165,9 @@ Proof fixture: `-TokeiProofFixture demo -TokeiProofMorning YES -TokeiProofMornin
 A retained, valid Claude Code status-line plan window with a future reset is idle,
 not lost: Claude only updates it during use. Missing, expired, or invalid windows
 remain eligible for the warning. This does not extend routing freshness.
-The unreadable proof prints `MORNING-PROOF` plus the warning text before checking
-notification permission; without permission it then prints `FACTORY-BLOCKER`.
-Fixed-clock coverage: `UnreadableMorningTests` (including three idle mornings and lost-reading suppression).
+The unreadable proof uses a recording notification center and prints `MORNING-PROOF`
+plus the warning only when the real notification engine delivers it. Add
+`-TokeiProofMorningOffline YES` to simulate an offline refresh: no warning is printed,
+only `MORNING-PROOF-OFFLINE no warning`. It never requests notification permission.
+Fixed-clock coverage: `UnreadableMorningTests` (offline, reconnect with readings,
+reconnect still unreadable, failed sign-in online, three idle mornings and lost-reading suppression).

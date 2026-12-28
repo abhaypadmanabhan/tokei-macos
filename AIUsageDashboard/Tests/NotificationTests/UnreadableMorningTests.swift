@@ -170,7 +170,8 @@ extension UnreadableMorningTests {
     func testOfflineThenOnlineWithReadingsStaysSilent() async {
         let center = UnreadableCenter()
         await engine(center).evaluateThresholds(for: [snapshot()], samples: history(), refreshWasOnline: false)
-        await engine(center).evaluateThresholds(for: [snapshot(readAt: now)], samples: history(), refreshWasOnline: true)
+        await engine(center).evaluateThresholds(for: [snapshot(readAt: now)], samples: history(),
+                                                refreshWasOnline: true)
         let sent = await count(center)
         XCTAssertEqual(sent, 0)
     }
@@ -186,6 +187,16 @@ extension UnreadableMorningTests {
         XCTAssertEqual(online, 1)
     }
 
+    func testOfflineDoesNotChangeNormalBriefing() async {
+        let center = UnreadableCenter()
+        await engine(center).evaluateThresholds(for: [snapshot(readAt: now, used: 20)], samples: history(),
+                                                refreshWasOnline: false)
+        let requests = await center.requests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertTrue(requests.first?.body.contains("unused") == true)
+        XCTAssertFalse(defaults.bool(forKey: "morningUnreadableDelivered"))
+    }
+
     func testFailedSignInOnlineStillWarns() async {
         let center = UnreadableCenter()
         let signedOut = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .unauthenticated,
@@ -193,15 +204,6 @@ extension UnreadableMorningTests {
         await engine(center).evaluateThresholds(for: [signedOut], samples: history(), refreshWasOnline: true)
         let requests = await center.requests
         XCTAssertEqual(requests.map(\.body), [UnreadableMorning.body])
-    }
-}
-
-// Baseline adapter: dev has no connectivity input and treats every finished refresh as online.
-// Removed with the fix once NotificationEngine accepts this input itself.
-extension NotificationEngine {
-    func evaluateThresholds(for snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                            refreshWasOnline: Bool) async {
-        await evaluateThresholds(for: snapshots, samples: samples)
     }
 }
 

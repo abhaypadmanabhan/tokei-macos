@@ -8,6 +8,16 @@ private struct DemoMorningClock: Clock {
     func now() -> Date { time }
 }
 
+/// Record the engine's actual deliveries without touching macOS notification permission.
+private actor DemoUnreadableCenter: UserNotificationCenter {
+    private(set) var count = 0
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool { true }
+    func add(request: NotificationRequest) async throws {
+        count += 1
+        FileHandle.standardError.write(Data(("MORNING-PROOF " + request.body + "\n").utf8))
+    }
+}
+
 extension DemoFixture {
     /// Demo-only banner proof. Never opens a notification permission prompt or changes saved preferences.
     /// Launch with `-TokeiProofFixture demo -TokeiProofMorning YES`.
@@ -47,18 +57,19 @@ extension DemoFixture {
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
     private static func showUnreadableMorningProof(now: Date, store: UserDefaults) async {
-        FileHandle.standardError.write(Data(("MORNING-PROOF " + UnreadableMorning.body + "\n").utf8))
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission unreadable-briefing\n".utf8))
-            return
-        }
+        let offline = UserDefaults.standard.bool(forKey: "TokeiProofMorningOffline")
+        let center = DemoUnreadableCenter()
         let snapshot = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
                                         todayUsage: .unavailable, weekUsage: .unavailable)
         let sample = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
                                  usedPercent: 40, used: 40, limit: 100, sampledAt: now.addingTimeInterval(-86_400))
-        let engine = NotificationEngine(clock: DemoMorningClock(time: now), userDefaults: store)
-        await engine.evaluateThresholds(for: [snapshot], samples: [sample])
+        let engine = NotificationEngine(notificationCenter: center, clock: DemoMorningClock(time: now),
+                                        userDefaults: store)
+        await engine.evaluateThresholds(for: [snapshot], samples: [sample], refreshWasOnline: !offline)
+        let sent = await center.count
+        if offline && sent == 0 {
+            FileHandle.standardError.write(Data("MORNING-PROOF-OFFLINE no warning\n".utf8))
+        }
     }
 
 }
