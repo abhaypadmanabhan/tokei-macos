@@ -149,9 +149,7 @@ enum DemoFixture {
                        observed: observed, now: resetNow, bucket: "codex_primary"),
                 window(.codex, .weekly, used: 36, resetIn: 86_400, duration: 7 * 86_400,
                        observed: observed, now: resetNow, bucket: "codex_secondary")
-            ],
-            warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
-        )
+            ], warnings: [ProviderWarning(message: "Plan: Plus", level: .info)])
         let cursor = provider(
             .cursor, "Grok Build", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
@@ -293,7 +291,9 @@ extension DemoFixture {
     }
     /// `-TokeiDemoCursorPool shared|separate|unknown` captures family allowance states.
     /// `live|missing` preserves the encrypted Super sign-in scenarios.
-    private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date, resetNow: Date) -> [ProviderSnapshot] {
+    private static func superPoolVariant(
+        _ snapshots: [ProviderSnapshot], now: Date, resetNow: Date
+    ) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
         if variant == "unknown" { return unknownSharingSnapshots(snapshots, now: now, resetAnchor: resetNow) }
         return snapshots.map { snapshot in
@@ -355,7 +355,8 @@ extension DemoFixture {
             .grok, "Grok", now: now, calendar: calendar, dailyScale: 600_000, seed: 13,
             models: [("grok-code-fast-1", 1)],
             windows: [window(.grok, .monthly, used: 20, resetIn: 15 * 86_400, duration: 30 * 86_400,
-                             observed: now.addingTimeInterval(-40), now: resetNow, bucket: "grok_monthly")], warnings: []
+                             observed: now.addingTimeInterval(-40), now: resetNow,
+                             bucket: "grok_monthly")], warnings: []
         )
         guard ProviderOrder.demo.contains(.copilot) else { return base + [grok] }
         let copilot = provider(

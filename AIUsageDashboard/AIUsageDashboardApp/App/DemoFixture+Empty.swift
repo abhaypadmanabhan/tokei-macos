@@ -3,7 +3,9 @@ import Foundation
 import AIUsageDashboardCore
 
 extension DemoFixture {
-    static func unknownSharingSnapshots(_ snapshots: [ProviderSnapshot], now: Date, resetAnchor: Date? = nil) -> [ProviderSnapshot] {
+    static func unknownSharingSnapshots(
+        _ snapshots: [ProviderSnapshot], now: Date, resetAnchor: Date? = nil
+    ) -> [ProviderSnapshot] {
         snapshots.map { snapshot in
             let isGrok = snapshot.providerID == .grok
             guard isGrok || snapshot.providerID == .cursor else { return snapshot }
