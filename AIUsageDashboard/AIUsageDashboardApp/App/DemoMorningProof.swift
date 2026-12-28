@@ -38,7 +38,7 @@ extension DemoFixture {
         let suite = "tokei-demo-morning-\(ProcessInfo.processInfo.processIdentifier)"
         guard let store = UserDefaults(suiteName: suite) else { return }
         defer { store.removePersistentDomain(forName: suite) }
-        store.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain)
+        installDefaults(into: store)
         if unreadable {
             await showUnreadableMorningProof(now: morning, store: store)
             return

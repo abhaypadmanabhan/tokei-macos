@@ -147,28 +147,13 @@ public actor SyncEngine {
         await store.save(snapshots: snapshots)
         let published = SharedQuotaPool.deduplicated(snapshots, now: refreshedAt)
         await quotaSeriesStore.append(from: published)
-        if let evaluateThresholds {
-            await evaluateThresholds(published)
-        } else {
-            let stillOnline = await Self.hasNetworkPath()
-            await NotificationEngine.shared.evaluateThresholds(
-                for: published, samples: quotaSeriesStore.allSamples(), refreshWasOnline: wasOnline && stillOnline)
-        }
+        await evaluateNotifications(published, wasOnline: wasOnline)
         updatesContinuation?.yield(published)
         // Last: nothing in-process reads this back (only the external `tokei` CLI/MCP
         // helper does), so it shouldn't gate notification delivery or the UI-facing yield.
         lastProviderSnapshots = snapshots
         await publishAgentSnapshot(published, burn: lastBurn)
         return published
-    }
-
-    /// Await the first OS reading instead of the monitor's uninitialized currentPath.
-    /// Sampling both ends prevents an offline wake from counting after reconnecting.
-    private nonisolated static func hasNetworkPath() async -> Bool {
-        let monitor = NWPathMonitor()
-        defer { monitor.cancel() }
-        for await path in monitor { return path.status == .satisfied }
-        return false
     }
 
     /// Hands the view model's freshly evaluated live burn state to the agent snapshot.
@@ -302,6 +287,25 @@ public actor SyncEngine {
 }
 
 extension SyncEngine {
+    private func evaluateNotifications(_ snapshots: [ProviderSnapshot], wasOnline: Bool) async {
+        if let evaluateThresholds {
+            await evaluateThresholds(snapshots)
+        } else {
+            let stillOnline = await Self.hasNetworkPath()
+            await NotificationEngine.shared.evaluateThresholds(
+                for: snapshots, samples: quotaSeriesStore.allSamples(), refreshWasOnline: wasOnline && stillOnline)
+        }
+    }
+
+    /// Await the first OS reading instead of the monitor's uninitialized currentPath.
+    /// Sampling both ends prevents an offline wake from counting after reconnecting.
+    private nonisolated static func hasNetworkPath() async -> Bool {
+        let monitor = NWPathMonitor()
+        defer { monitor.cancel() }
+        for await path in monitor { return path.status == .satisfied }
+        return false
+    }
+
     private func publishAgentSnapshot(_ snapshots: [ProviderSnapshot], burn: BurnSnapshot?) async {
         let timestamp = now()
         let samples = await quotaSeriesStore.allSamples(since: timestamp.addingTimeInterval(-PaidCapacityUsed.lookback))
