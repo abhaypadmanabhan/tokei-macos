@@ -9,13 +9,24 @@ final class OverviewCapacityTests: XCTestCase {
         let samples = [reading(.codex, 30, now), reading(.claudeCode, 90, now)]
         let result = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
         XCTAssertEqual(result.rows.map(\.text), [
-            "Fictional Claude: 90% of last 7 days used, 10% went unused",
             "Fictional Codex: 30% of last 7 days used, 70% went unused",
+            "Fictional Claude: 90% of last 7 days used, 10% went unused",
             "Fictional Cursor: not enough readings"
         ])
         XCTAssertEqual(result.total, "Total (2 of 3 plans): 60% of last 7 days used, 40% went unused")
         let unknown = OverviewCapacity(snapshots: snapshots, samples: [], now: now)
         XCTAssertEqual(unknown.total, "Total (0 of 3 plans): not enough readings")
+    }
+
+    func testTiesUseDisplayNameAndMissingReadingsGoLast() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.claudeCode, "Zulu"), plan(.codex, "Alpha"), plan(.cursor, "Aardvark")]
+        let result = OverviewCapacity(snapshots: snapshots,
+            samples: [reading(.claudeCode, 40, now), reading(.codex, 40, now)], now: now)
+        XCTAssertEqual(result.rows.map(\.providerName), ["Alpha", "Zulu", "Aardvark"])
+        let reversed = OverviewCapacity(snapshots: Array(snapshots.reversed()),
+            samples: [reading(.codex, 40, now), reading(.claudeCode, 40, now)], now: now)
+        XCTAssertEqual(result.rows, reversed.rows)
     }
 
     func testRecoveryUsesReadingStateAndExistingSetting() {
