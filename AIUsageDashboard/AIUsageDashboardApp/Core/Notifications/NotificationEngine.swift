@@ -137,7 +137,8 @@ public actor NotificationEngine {
         let now = clock.now()
         guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
         let target = RoutePlan.make(snapshots: snapshots, now: now,
-                                    excludedProviders: RoutingPreferences.excludedProviders(in: userDefaults))
+                                    excludedProviders: MorningBriefing.deliveryExclusions(
+                                        snapshots, defaults: userDefaults))
             .recommendation?.providerID
         let command = target.flatMap { provider in
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
@@ -149,11 +150,13 @@ public actor NotificationEngine {
         let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
         let summary = needsSummary
             ? OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence : nil
-        let body = briefing.body + (summary.map { " " + $0 } ?? "")
+        let body = briefing.deliveryBody(snapshots: snapshots, samples: samples, now: now,
+                                         defaults: userDefaults, summary: summary)
         let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
                                           title: "Tokei", body: body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
+            briefing.recordDelivery(at: clock.now(), snapshots: snapshots, in: userDefaults)
             if summary != nil { userDefaults.set(now, forKey: "morningCapacitySummaryDeliveredAt") }
             burnState.morningDay = calendar.startOfDay(for: now)
             burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
@@ -183,6 +186,7 @@ public actor NotificationEngine {
             try await notificationCenter.add(request: NotificationRequest(
                 identifier: "morning_unreadable", title: "Tokei", body: UnreadableMorning.body, sound: false))
             userDefaults.set(true, forKey: deliveredKey)
+            userDefaults.removeObject(forKey: MorningPickOutcome.defaultsKey)
         } catch { return }
     }
 
@@ -196,17 +200,11 @@ public actor NotificationEngine {
               burnState.morningDay != calendar.startOfDay(for: now),
               let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: userDefaults),
-                                                  excludedProviders: RoutingPreferences.excludedProviders(
-                                                    in: userDefaults)),
+                                                  excludedProviders: MorningBriefing.deliveryExclusions(
+                                                    snapshots, defaults: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing
-    }
-
-    private func saveBurnState() {
-        if let data = try? JSONEncoder().encode(burnState) {
-            userDefaults.set(data, forKey: Self.burnStateKey)
-        }
     }
 
     /// Quiet burn notifications share one persisted cap per local day. Failed or denied
@@ -313,6 +311,14 @@ public actor NotificationEngine {
     private nonisolated static func saveFiredKeys(_ keys: Set<FiredNotificationKey>, to defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(keys) {
             defaults.set(data, forKey: firedKeysDefaultsKey)
+        }
+    }
+}
+
+extension NotificationEngine {
+    private func saveBurnState() {
+        if let data = try? JSONEncoder().encode(burnState) {
+            userDefaults.set(data, forKey: Self.burnStateKey)
         }
     }
 }

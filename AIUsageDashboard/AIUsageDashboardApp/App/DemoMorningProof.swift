@@ -19,7 +19,7 @@ extension DemoFixture {
         let unreadable = UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable")
         let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
-        let input = weeklyOnly ? demoSnapshots.map { snapshot in
+        var input = weeklyOnly ? demoSnapshots.map { snapshot in
             ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
                              authStatus: snapshot.authStatus,
                              quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
@@ -28,16 +28,28 @@ extension DemoFixture {
         let suite = "tokei-demo-morning-\(ProcessInfo.processInfo.processIdentifier)"
         guard let store = UserDefaults(suiteName: suite) else { return }
         defer { store.removePersistentDomain(forName: suite) }
-        store.setVolatileDomain(defaults, forName: UserDefaults.argumentDomain)
+        // Preserve proof launch arguments when installing the demo's isolated preferences.
+        installDefaults(into: store)
         if unreadable {
             await showUnreadableMorningProof(now: morning, store: store)
             return
         }
+        let outcome = UserDefaults.standard.string(forKey: "TokeiProofMorningOutcome")
+        if outcome == "down" || outcome == "still" {
+            let previous = morning.addingTimeInterval(-86_400)
+            let old = outcomeSnapshots(now: previous, reset: morning.addingTimeInterval(86_400), used: 38)
+            MorningBriefing.make(snapshots: old, now: previous)?.recordDelivery(at: previous, snapshots: old, in: store)
+            store.set(morning, forKey: "morningCapacitySummaryDeliveredAt")
+            input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
+                                     used: outcome == "down" ? 65 : 38)
+        }
         guard let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: store)) else { return }
-        FileHandle.standardError.write(Data(("MORNING-PROOF " + briefing.body +
-            (OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence.map { " " + $0 } ?? "")
-            + "\n").utf8))
+        let summary = outcome == "down" || outcome == "still" ? nil
+            : OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence
+        let body = briefing.deliveryBody(snapshots: input, samples: samples, now: morning,
+                                         defaults: store, summary: summary)
+        FileHandle.standardError.write(Data(("MORNING-PROOF " + body + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
@@ -46,6 +58,18 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
+        let providers: [ProviderID] = [.codex, .claudeCode]
+        return providers.map { provider in
+            let name = provider == .codex ? "Codex" : "Claude Code"
+            let window = QuotaWindow(providerID: provider, type: .weekly,
+                                     used: provider == .codex ? used : 40, limit: 100, resetAt: reset,
+                                     confidence: .providerReported, source: "demo", observedAt: now)
+            return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
+                                    quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+    }
+
     private static func showUnreadableMorningProof(now: Date, store: UserDefaults) async {
         FileHandle.standardError.write(Data(("MORNING-PROOF " + UnreadableMorning.body + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()

@@ -165,3 +165,21 @@ remain eligible for the warning. This does not extend routing freshness.
 The unreadable proof prints `MORNING-PROOF` plus the warning text before checking
 notification permission; without permission it then prints `FACTORY-BLOCKER`.
 Fixed-clock coverage: `UnreadableMorningTests` (including three idle mornings and lost-reading suppression).
+
+### Yesterday's morning pick
+
+The next successfully delivered briefing, within 48 hours, reports how the previous
+named plan window changed: “Yesterday's pick, Codex weekly, went from 62% to 35%
+unused.” Unchanged rounded readings say “Codex weekly is still 62% unused.” It
+compares the same provider, account, bucket and reset using a trusted reading less
+than 30 minutes old. After a reset it uses the last stored reading from that cycle
+(“ended at 20% unused”); missing evidence stays silent. Hidden plans and routing
+opt-outs are never named. A repeated pick replaces today's unused sentence; a
+weekly capacity summary takes precedence. Failed deliveries preserve the previous
+pick for retry; successful ones consume it and remember today's named window.
+
+Fixed-clock checks: `MorningPickOutcomeTests`. Printed demo proof: launch Debug
+with `-TokeiProofFixture demo -TokeiProofMorning YES -TokeiProofMorningOutcome down`
+or `-TokeiProofMorningOutcome still`. Both use fictional readings, isolated defaults
+and the production delivery-text formatter. Capture the `MORNING-PROOF` output;
+notification permission is checked only after printing, never requested by the demo.
