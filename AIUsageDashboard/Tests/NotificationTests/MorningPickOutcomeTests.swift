@@ -276,6 +276,54 @@ final class MorningPickOutcomeTests: XCTestCase {
     }
 }
 
+extension MorningPickOutcomeTests {
+    func testVerifierOneSecondResetJitterCurrentReading() async throws {
+        let reset = start.addingTimeInterval(3 * 86_400)
+        await seed()
+        let tomorrow = start.addingTimeInterval(86_400)
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow, used: 50, reset: reset.addingTimeInterval(1))])
+        XCTAssertTrue(body.contains("went from 62% to 50% unused."), body)
+    }
+
+    func testVerifierOneSecondResetJitterEndedWindow() async throws {
+        let reset = start.addingTimeInterval(12 * 3600)
+        await seed(reset: reset)
+        let tomorrow = start.addingTimeInterval(86_400)
+        func sample(_ jitter: TimeInterval, _ used: Double, _ before: TimeInterval) -> QuotaSample {
+            QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "weekly", usedPercent: used, used: used,
+                        limit: 100, resetAt: reset.addingTimeInterval(jitter),
+                        sampledAt: reset.addingTimeInterval(-before))
+        }
+        let body = try await requiredBody(tomorrow, [snapshot(tomorrow, reset: start.addingTimeInterval(8 * 86_400))],
+                                          samples: [sample(0, 38, 43_200), sample(1, 80, 60)])
+        XCTAssertTrue(body.contains("ended at 20% unused."), body)
+    }
+
+    func testCurrentResetDriftBoundary() async throws {
+        let reset = start.addingTimeInterval(3 * 86_400)
+        let tomorrow = start.addingTimeInterval(86_400)
+        for drift: TimeInterval in [-601, -600, 600, 601] {
+            await seed()
+            let body = try await requiredBody(tomorrow, [snapshot(tomorrow, used: 50,
+                                                                 reset: reset.addingTimeInterval(drift))], fails: true)
+            XCTAssertEqual(body.contains("went from 62% to 50% unused."), abs(drift) == 600, body)
+        }
+    }
+
+    func testEndedResetDriftBoundary() async throws {
+        let reset = start.addingTimeInterval(12 * 3600)
+        let tomorrow = start.addingTimeInterval(86_400)
+        for drift: TimeInterval in [-601, -600, 600, 601] {
+            await seed(reset: reset)
+            let sample = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "weekly",
+                                     usedPercent: 80, used: 80, limit: 100,
+                                     resetAt: reset.addingTimeInterval(drift), sampledAt: reset.addingTimeInterval(-60))
+            let body = try await requiredBody(tomorrow, [snapshot(tomorrow)], samples: [sample], fails: true)
+            XCTAssertEqual(body.contains("ended at 20% unused."), abs(drift) == 600, body)
+        }
+    }
+}
+
 private struct OutcomeClock: Clock {
     let time: Date
     func now() -> Date { time }

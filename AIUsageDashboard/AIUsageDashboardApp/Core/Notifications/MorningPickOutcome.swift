@@ -50,7 +50,7 @@ struct MorningPickOutcome: Codable, Sendable {
             guard let last = samples.filter({
                 $0.providerID == providerID && $0.accountID == accountID && $0.windowType == windowType
                     && $0.bucketKey == historyBucketKey
-                    && hasSameStoredReset($0.resetAt) && $0.sampledAt <= now && $0.sampledAt < resetAt
+                    && hasSameReset($0.resetAt) && $0.sampledAt <= now && $0.sampledAt < resetAt
                     && $0.usedPercent.isFinite && (0...100).contains($0.usedPercent)
                     && $0.limit.isFinite && $0.limit > 0
             }).max(by: { $0.sampledAt < $1.sampledAt }) else { return nil }
@@ -67,7 +67,7 @@ struct MorningPickOutcome: Codable, Sendable {
             windows = snapshot.quotaWindows
         }
         guard let window = windows.first(where: {
-            $0.type == windowType && ($0.bucketKey ?? $0.type.rawValue) == bucketKey && $0.resetAt == resetAt
+            $0.type == windowType && ($0.bucketKey ?? $0.type.rawValue) == bucketKey && hasSameReset($0.resetAt)
         }), window.confidence == .providerReported || window.confidence == .exact,
               let observed = window.observedAt, observed >= deliveredAt,
               (0..<1800).contains(now.timeIntervalSince(observed)),
@@ -78,10 +78,10 @@ struct MorningPickOutcome: Codable, Sendable {
         return "Yesterday's pick, \(name), went from \(unusedPercent)% to \(current)% unused."
     }
 
-    private func hasSameStoredReset(_ other: Date?) -> Bool {
+    private func hasSameReset(_ other: Date?) -> Bool {
         guard let other else { return false }
-        // QuotaSeriesStore persists ISO-8601 dates at whole-second precision.
-        return floor(other.timeIntervalSince1970) == floor(resetAt.timeIntervalSince1970)
+        // Provider reset estimates can drift within the same quota cycle.
+        return abs(other.timeIntervalSince(resetAt)) <= PredictiveQuotaWarning.Key.resetTolerance
     }
 }
 
