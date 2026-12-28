@@ -35,7 +35,7 @@ extension DashboardViewModel {
             let samples = capacitySamples
             let pricingSource = self.burnPricing
             let (capacity, unusedSentence, evaluation) = await Task.detached(priority: .utility) {
-                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
+                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, monthlyUSD: plans, now: now)
                 let unusedSentence = unusedDollarsSentence(snapshots, samples, plans, now)
                 let evaluation = BurnEngine.evaluate(snapshots: snapshots, monthlyPlanUSD: plans, quotaSamples: samples,
                                     state: state, now: now, calendar: calendar, pricing: pricingSource(),

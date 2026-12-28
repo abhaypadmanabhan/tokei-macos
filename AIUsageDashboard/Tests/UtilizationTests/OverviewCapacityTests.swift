@@ -29,6 +29,19 @@ final class OverviewCapacityTests: XCTestCase {
         XCTAssertEqual(result.rows, reversed.rows)
     }
 
+    func testOrderUsesUnroundedUsageAndObservedFullyUsedPlanPrecedesUnknown() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.claudeCode, "Alpha"), plan(.codex, "Zulu"),
+                         plan(.cursor, "Beta"), plan(.gemini, "Unknown")]
+        let result = OverviewCapacity(snapshots: snapshots,
+            samples: [reading(.claudeCode, 30.4, now), reading(.codex, 30.1, now), reading(.cursor, 100, now)],
+            now: now)
+        XCTAssertEqual(result.rows.map(\.providerName), ["Zulu", "Alpha", "Beta", "Unknown"])
+        let duplicateNames = OverviewCapacity(snapshots: [plan(.codex, "Same"), plan(.claudeCode, "Same")],
+            samples: [reading(.codex, 40, now), reading(.claudeCode, 40, now)], now: now)
+        XCTAssertEqual(duplicateNames.rows.map(\.id), ["claude_code:1", "codex:1"])
+    }
+
     func testRecoveryUsesReadingStateAndExistingSetting() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         for provider in [ProviderID.claudeCode, .codex] {
@@ -47,6 +60,71 @@ final class OverviewCapacityTests: XCTestCase {
             XCTAssertNil(observed.rows[0].recoveryLabel(usageEnabled: false))
             XCTAssertEqual(observed.total, "Total: 30% of last 7 days used, 70% went unused")
         }
+    }
+
+    func testPricedRowsUseSevenDayCostAndOmitMissingOrInvalidPrices() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.codex, "Codex"), plan(.claudeCode, "Claude")]
+        let samples = [reading(.codex, 38, now), reading(.claudeCode, 50, now)]
+        let priced = OverviewCapacity(snapshots: snapshots, samples: samples, monthlyUSD: [.codex: 200], now: now)
+        XCTAssertEqual(priced.rows.map(\.text), [
+            "Codex: 38% of last 7 days used, 62% went unused, about $29",
+            "Claude: 50% of last 7 days used, 50% went unused"
+        ])
+        for price in [0, -20, Double.nan, Double.infinity] {
+            let result = OverviewCapacity(snapshots: snapshots, samples: samples,
+                                          monthlyUSD: [.codex: price], now: now)
+            XCTAssertFalse(result.rows.contains { $0.text.contains("$") })
+        }
+    }
+
+    func testDollarThresholdPrecedesRoundingAndUnknownReadingsKeepRecovery() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for (price, suffix) in [(4.0, ""), (30.0 / 7, ", about $1")] {
+            let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.claudeCode, "Claude")],
+                samples: [reading(.codex, 0, now)], monthlyUSD: [.codex: price, .claudeCode: 200], now: now)
+            XCTAssertEqual(result.rows[0].text, "Codex: 0% of last 7 days used, 100% went unused" + suffix)
+            XCTAssertEqual(result.rows[1].text, "Claude: not enough readings")
+            XCTAssertEqual(result.rows[1].recoveryLabel(usageEnabled: false), "Turn on plan usage")
+        }
+    }
+
+    func testTwoAccountCostsAverageWindowsOnceAndAddToTotalWithinRounding() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let weekly = QuotaWindow(providerID: .codex, type: .weekly, confidence: .unavailable, source: "test")
+        let daily = QuotaWindow(providerID: .codex, type: .daily, confidence: .unavailable, source: "test")
+        let accounts = [
+            ProviderAccountUsage(id: "a", accountID: "codex:a", label: "A",
+                                 quotaWindows: [weekly, daily], todayUsage: .unavailable),
+            ProviderAccountUsage(id: "b", accountID: "codex:b", label: "B",
+                                 quotaWindows: [weekly], todayUsage: .unavailable)
+        ]
+        let codex = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                    todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
+        let snapshots = [codex, plan(.claudeCode, "Claude")]
+        let samples = [reading(.codex, 20, now, account: "codex:a"),
+                       reading(.codex, 40, now, account: "codex:a", window: .daily),
+                       reading(.codex, 90, now, account: "codex:b"), reading(.claudeCode, 50, now)]
+        let prices: [ProviderID: Double] = [.codex: 120, .claudeCode: 20]
+        let result = OverviewCapacity(snapshots: snapshots, samples: samples, monthlyUSD: prices, now: now)
+        XCTAssertEqual(result.rows.map(\.text), [
+            "Codex plan 1: 30% of last 7 days used, 70% went unused, about $20",
+            "Claude: 50% of last 7 days used, 50% went unused, about $2",
+            "Codex plan 2: 90% of last 7 days used, 10% went unused, about $3"
+        ])
+        let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
+        let costs = PaidCapacityUsed.unusedDollarsByPlan(in: metric, monthlyUSD: prices)
+        XCTAssertEqual(try XCTUnwrap(costs["codex:1"]), 19.6, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(costs["codex:2"]), 2.8, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(costs["claude_code:1"]), 7.0 / 3, accuracy: 0.0001)
+        XCTAssertEqual(PaidCapacityUsed.unusedDollarsSentence(
+            snapshots: snapshots, samples: samples, monthlyUSD: prices, now: now),
+            "Last week: $25 of your paid plans went unused")
+        let displayedRowSum = try result.rows.reduce(0.0) { sum, row in
+            let amount = try XCTUnwrap(row.text.split(separator: "$").last)
+            return sum + (try XCTUnwrap(Double(amount)))
+        }
+        XCTAssertEqual(displayedRowSum, 25, accuracy: Double(result.rows.count) / 2 + 0.5)
     }
 
     func testWeekComparisonUpDownSameAndMissing() {
@@ -99,8 +177,10 @@ final class OverviewCapacityTests: XCTestCase {
                          todayUsage: .unavailable, weekUsage: .unavailable)
     }
 
-    private func reading(_ provider: ProviderID, _ percent: Double, _ now: Date) -> QuotaSample {
-        QuotaSample(providerID: provider, windowType: .weekly, bucketKey: "\(provider.rawValue)_weekly",
+    private func reading(_ provider: ProviderID, _ percent: Double, _ now: Date,
+                         account: String? = nil, window: QuotaWindowType = .weekly) -> QuotaSample {
+        QuotaSample(providerID: provider, accountID: account, windowType: window,
+                    bucketKey: "\(provider.rawValue)_\(window.rawValue)",
                     usedPercent: percent, used: percent, limit: 100,
                     resetAt: now.addingTimeInterval(100), sampledAt: now.addingTimeInterval(-100))
     }
