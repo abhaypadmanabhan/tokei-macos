@@ -3,13 +3,24 @@ import Foundation
 import AIUsageDashboardCore
 
 extension DemoFixture {
-    /// `-TokeiDemoRoute long-label|exhausted|stale|one|none`: the same agents with readings that put
+    /// `-TokeiDemoRoute blocked|long-label|exhausted|stale|one|none`: the same agents with readings that put
     /// "Send work here next" in each of its other states, for proof captures.
     static func routeVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoRoute") else { return snapshots }
         return snapshots.map { snapshot in
             let windows: [QuotaWindow] = snapshot.quotaWindows.compactMap { window in
                 switch variant {
+                case "blocked" where snapshot.providerID == .claudeCode:
+                    return QuotaWindow(providerID: window.providerID, type: window.type,
+                                       used: window.type == .fiveHour ? 95 : 40, limit: 100,
+                                       resetAt: now.addingTimeInterval(window.type == .fiveHour ? 7200 : 86_400),
+                                       confidence: .providerReported, source: "demo fixture",
+                                       label: window.type == .fiveHour ? "5-hour" : nil,
+                                       bucketKey: window.bucketKey, observedAt: now)
+                case "blocked" where snapshot.providerID == .codex && window.type == .weekly:
+                    return QuotaWindow(providerID: window.providerID, type: window.type, used: 50, limit: 100,
+                                       resetAt: window.resetAt, confidence: .providerReported,
+                                       source: "demo fixture", bucketKey: window.bucketKey, observedAt: now)
                 case "exhausted":
                     let used = max(window.used ?? 0, 91 + Double(snapshot.providerID.rawValue.count % 7))
                     return QuotaWindow(providerID: window.providerID, type: window.type, used: used, limit: 100,

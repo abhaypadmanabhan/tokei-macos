@@ -14,6 +14,23 @@ final class DemoFixtureTests: XCTestCase {
         return calendar
     }
 
+    func testBlockedRouteFixtureExplainsWhyClaudeWasteRoutesToCodex() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoRoute"] = "blocked"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar))
+        XCTAssertEqual(briefing.window.providerID, .claudeCode)
+        XCTAssertEqual(briefing.window.windowType, .weekly)
+        XCTAssertEqual(briefing.window.unusedPercent, 60)
+        XCTAssertEqual(RoutePlan.make(snapshots: snapshots, now: now).recommendation?.providerID, .codex)
+        XCTAssertTrue(briefing.routeAdvice.hasPrefix("Its 5-hour window is nearly full until "))
+        XCTAssertTrue(briefing.routeAdvice.hasSuffix(", so start with Codex."))
+    }
+
     /// Every string reachable from `value`, through structs, enums, optionals, arrays and
     /// dictionaries, so a field added to a model later is checked without editing this test.
     private func strings(in value: Any) -> [String] {
