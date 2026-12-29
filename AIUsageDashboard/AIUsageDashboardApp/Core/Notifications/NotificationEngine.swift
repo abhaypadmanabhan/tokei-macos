@@ -235,9 +235,8 @@ public actor NotificationEngine {
             }
             let accountNote = command != nil && (provider?.accounts?.count ?? 0) > 1
                 ? " Choose the account in the agent; this command does not select it." : ""
-            let request = NotificationRequest(identifier: "burn_" + candidate.key,
-                                              title: "Tokei", body: candidate.body + accountNote,
-                                              sound: false, command: command)
+            let request = NotificationRequest(identifier: "burn_" + candidate.key, title: "Tokei",
+                                              body: candidate.body + accountNote, sound: false, command: command)
             do {
                 try await notificationCenter.add(request: request)
                 burnState.count += 1
