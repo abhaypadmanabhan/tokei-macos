@@ -4,6 +4,7 @@ import XCTest
 
 enum ReviewCLIProbe {
     struct Output {
+        let pid: Int32
         let status: Int32
         let reason: Process.TerminationReason
         let text: String
@@ -11,7 +12,8 @@ enum ReviewCLIProbe {
     }
 
     static func run(
-        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false, rawSnapshot: String? = nil
+        _ arguments: [String], snapshot: AgentSnapshot? = nil, closedOutput: Bool = false, rawSnapshot: String? = nil,
+        environment: [String: String] = [:], currentDirectory: URL? = nil
     ) throws -> Output {
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -19,6 +21,7 @@ enum ReviewCLIProbe {
         process.executableURL = Bundle(for: FrameCapture.self).bundleURL.deletingLastPathComponent()
             .appendingPathComponent("tokei")
         process.arguments = arguments
+        process.currentDirectoryURL = currentDirectory
         if let snapshot {
             let url = try CLITestSupport.writeSnapshot(snapshot, in: directory)
             var environment = ProcessInfo.processInfo.environment
@@ -32,6 +35,7 @@ enum ReviewCLIProbe {
             environment["TOKEI_SNAPSHOT_PATH"] = url.path
             process.environment = environment
         }
+        process.environment?.merge(environment) { _, override in override }
         let errors = Pipe()
         let output = Pipe()
         process.standardOutput = output
@@ -41,7 +45,8 @@ enum ReviewCLIProbe {
         let data = closedOutput ? Data() : output.fileHandleForReading.readDataToEndOfFile()
         let errorData = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return Output(status: process.terminationStatus, reason: process.terminationReason,
+        return Output(pid: process.processIdentifier, status: process.terminationStatus,
+                      reason: process.terminationReason,
                       text: String(bytes: data, encoding: .utf8) ?? "",
                       stderr: String(bytes: errorData, encoding: .utf8) ?? "")
     }

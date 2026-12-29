@@ -165,7 +165,7 @@ enum RouteFormatting {
         return lines.joined(separator: "\n")
     }
 
-    private static func countdown(_ seconds: TimeInterval) -> String {
+    static func countdown(_ seconds: TimeInterval) -> String {
         guard seconds > 0 else { return "now" }
         let minutes = Int((seconds / 60).rounded(.up))
         if minutes < 60 { return "\(minutes) min" }

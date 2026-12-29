@@ -1,18 +1,9 @@
 import AppKit
 import UserNotifications
 
-/// Shared launch commands for the routing row and morning notification. Never executes a command.
-public enum RouteCopy {
-    public static func copyCommand(for providerID: ProviderID) -> String? {
-        switch providerID {
-        case .codex: return "codex"
-        case .claudeCode: return "claude"
-        case .cursor: return "cursor-agent"
-        case .gemini: return "gemini"
-        case .grok: return "grok"
-        case .opencode: return "opencode"
-        case .copilot, .antigravity, .cline: return nil
-        }
+public extension RouteCopy {
+    static func copyCommand(for providerID: ProviderID) -> String? {
+        copyCommand(for: providerID.rawValue)
     }
 }
 
