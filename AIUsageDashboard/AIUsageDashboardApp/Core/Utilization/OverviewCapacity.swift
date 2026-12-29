@@ -18,6 +18,19 @@ public struct OverviewCapacity: Equatable, Sendable {
             return providerID == .claudeCode ? "Turn on plan usage" : "Turn on live quota"
         }
     }
+    public struct Week: Identifiable, Equatable, Sendable {
+        public let id: Int
+        public let label: String
+        public let usedPercent: Double?
+        public let coverage: String?
+
+        public var value: String {
+            usedPercent.map { "\(Int($0.rounded()))%" } ?? "no readings"
+        }
+    }
+
+    /// Oldest first; empty until at least two periods have observed usage.
+    public let weeks: [Week]
     public let rows: [Row]
     public let total: String
     public let comparison: String?
@@ -26,6 +39,7 @@ public struct OverviewCapacity: Equatable, Sendable {
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample],
                 monthlyUSD: [ProviderID: Double] = [:], now: Date) {
         let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
+        weeks = Self.history(snapshots: snapshots, samples: samples, now: now, current: metric)
         if let weeks = PaidCapacityUsed.comparisonPercentages(snapshots: snapshots, samples: samples, now: now) {
             let current = Int(weeks.current.rounded())
             let previous = Int(weeks.previous.rounded())
@@ -71,6 +85,27 @@ public struct OverviewCapacity: Equatable, Sendable {
         let covered = rows.filter { !$0.hasNoReadings }.count
         let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
         total = "\(title): \(Self.description(metric.usedPercent))"
+    }
+
+    private static func history(snapshots: [ProviderSnapshot], samples: [QuotaSample],
+                                now: Date, current: AgentPaidCapacityUsed) -> [Week] {
+        let metrics = (0..<4).reversed().map { offset in
+            let end = now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback)
+            // As in the comparison, the boundary reading belongs to the newer week.
+            return offset == 0 ? current : PaidCapacityUsed.calculate(
+                snapshots: snapshots, samples: samples.filter { $0.sampledAt < end }, now: end)
+        }
+        guard metrics.filter({ $0.usedPercent != nil }).count >= 2 else { return [] }
+        let plans = metrics.map { metric in
+            Set(metric.windows.filter { $0.usedPercent != nil }.map(\.plan))
+        }
+        let coverageDiffers = plans.contains { $0 != plans[0] }
+        let labels = ["22–28 days ago", "15–21 days ago", "8–14 days ago", "Last 7 days"]
+        return metrics.enumerated().map { index, metric in
+            let total = Set(metric.windows.map(\.plan)).count
+            return Week(id: index, label: labels[index], usedPercent: metric.usedPercent,
+                        coverage: coverageDiffers ? "\(plans[index].count) of \(total) plans" : nil)
+        }
     }
 
     private static func description(_ percent: Double?) -> String {

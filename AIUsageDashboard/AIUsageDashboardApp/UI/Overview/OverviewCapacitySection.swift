@@ -20,6 +20,15 @@ extension OverviewView {
                         .foregroundColor(PadzyTheme.ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if !capacity.weeks.isEmpty {
+                    Text("Paid capacity · Last 4 weeks")
+                        .font(.sans(size: 15, weight: .medium))
+                        .foregroundColor(PadzyTheme.ink)
+                        .padding(.top, PadzySpace.s)
+                    ForEach(capacity.weeks) { week in
+                        capacityWeek(week)
+                    }
+                }
                 Text("Based on stored readings; unobserved resets are not estimated.")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink4)
@@ -38,6 +47,35 @@ extension OverviewView {
                 }
             }
         }
+    }
+
+    private func capacityWeek(_ week: OverviewCapacity.Week) -> some View {
+        HStack(spacing: PadzySpace.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(week.label)
+                    .font(.sans(size: 15))
+                if let coverage = week.coverage {
+                    Text(coverage)
+                        .font(.sans(size: 13))
+                }
+            }
+            .frame(width: 140, alignment: .leading)
+            if let percent = week.usedPercent {
+                ProgressView(value: percent, total: 100)
+                    .progressViewStyle(.linear)
+                    .tint(PadzyTheme.ink3)
+                    .accessibilityHidden(true)
+            } else {
+                Spacer(minLength: 0)
+            }
+            Text(week.value)
+                .font(.sans(size: 15))
+                .monospacedDigit()
+                .frame(width: 90, alignment: .trailing)
+        }
+        .foregroundColor(PadzyTheme.ink3)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(week.label), \(week.value)" + (week.coverage.map { ", " + $0 } ?? ""))
     }
 
     @ViewBuilder
