@@ -28,7 +28,8 @@ final class StartCommandTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 
-    private func row(_ provider: String, id: String? = nil, remaining: Double = 62, label: String? = nil) -> AgentRouteRow {
+    private func row(_ provider: String, id: String? = nil, remaining: Double = 62,
+                     label: String? = nil) -> AgentRouteRow {
         AgentRouteRow(id: id ?? provider, provider: provider, providerName: "untrusted", accountLabel: label,
                       windowType: "weekly", windowLabel: nil, remainingPercent: remaining,
                       resetAt: Date().addingTimeInterval(172_810), secondsToReset: nil, paceState: nil,
