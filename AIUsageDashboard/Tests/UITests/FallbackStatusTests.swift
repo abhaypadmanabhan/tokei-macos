@@ -156,7 +156,7 @@ extension FallbackStatusTests {
                                 watcher: FileWatcher(paths: []), evaluateThresholds: { _ in })
         let model = DashboardViewModel(syncEngine: engine, store: store,
                                        burnStateStore: BurnStateStore(directory: root), quotaSeriesStore: series,
-                                       notifyBurn: { _, _ in })
+                                       notifyBurn: { _, _, _ in })
         let label = MenuBarLabelModel(viewModel: model)
         await model.refresh()
         await model.refresh()
@@ -182,7 +182,7 @@ extension FallbackStatusTests {
                                 watcher: FileWatcher(paths: []), evaluateThresholds: { _ in })
         let model = DashboardViewModel(syncEngine: engine, store: store,
                                        burnStateStore: BurnStateStore(directory: root), quotaSeriesStore: series,
-                                       burnDefaults: defaults, notifyBurn: { _, _ in })
+                                       burnDefaults: defaults, notifyBurn: { _, _, _ in })
         return HeldRig(model: model, provider: provider) {
             try? FileManager.default.removeItem(at: root)
             defaults.removePersistentDomain(forName: suite)

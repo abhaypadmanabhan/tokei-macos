@@ -58,7 +58,7 @@ public final class DashboardViewModel: ObservableObject {
     let burnQuotaSeriesStore: QuotaSeriesStore
     let burnDefaults: UserDefaults
     let burnPricing: @Sendable () -> PricingEngine
-    let notifyBurn: @Sendable (BurnSnapshot, Calendar) async -> Void
+    let notifyBurn: @Sendable (BurnSnapshot, Calendar, [ProviderSnapshot]) async -> Void
     var burnTask: Task<Void, Never>?
     /// A settings change arrived during a sync; `refresh` runs once more when it ends.
     private var refreshQueued = false
@@ -73,8 +73,8 @@ public final class DashboardViewModel: ObservableObject {
         quotaSeriesStore: QuotaSeriesStore = .shared,
         burnDefaults: UserDefaults = .standard,
         burnPricing: @escaping @Sendable () -> PricingEngine = { PricingEngine(table: PricingService.cachedTable()) },
-        notifyBurn: @escaping @Sendable (BurnSnapshot, Calendar) async -> Void = {
-            await NotificationEngine.shared.evaluateBurn($0, calendar: $1)
+        notifyBurn: @escaping @Sendable (BurnSnapshot, Calendar, [ProviderSnapshot]) async -> Void = {
+            await NotificationEngine.shared.evaluateBurn($0, calendar: $1, providers: $2)
         }
     ) {
         self.syncEngine = syncEngine

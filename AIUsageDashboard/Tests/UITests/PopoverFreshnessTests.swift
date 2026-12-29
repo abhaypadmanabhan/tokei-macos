@@ -72,7 +72,7 @@ final class PopoverFreshnessTests: XCTestCase {
             watcher: FileWatcher(paths: []), evaluateThresholds: { _ in })
         let model = DashboardViewModel(syncEngine: engine, store: store,
             burnStateStore: BurnStateStore(directory: root), quotaSeriesStore: series,
-            burnDefaults: defaults, notifyBurn: { _, _ in })
+            burnDefaults: defaults, notifyBurn: { _, _, _ in })
         await model.refresh()
         return model
     }
