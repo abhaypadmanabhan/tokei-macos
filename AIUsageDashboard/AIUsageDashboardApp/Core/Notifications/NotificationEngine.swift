@@ -192,25 +192,6 @@ public actor NotificationEngine {
         } catch { return }
     }
 
-    private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
-        burnState.advance(to: now, calendar: calendar)
-        return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)
-            && (userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
-            && calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults)
-            && burnState.morningDay != calendar.startOfDay(for: now)
-    }
-
-    private func morningSummary(
-        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
-    ) -> String? {
-        guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
-        let week = calendar.dateInterval(of: .weekOfYear, for: now)
-        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
-        guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
-        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
-        return OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence
-    }
-
     private func morningCandidate(
         _ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar
     ) -> MorningBriefing? {
@@ -333,6 +314,25 @@ public actor NotificationEngine {
 }
 
 extension NotificationEngine {
+    private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
+        burnState.advance(to: now, calendar: calendar)
+        return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)
+            && (userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
+            && calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults)
+            && burnState.morningDay != calendar.startOfDay(for: now)
+    }
+
+    private func morningSummary(
+        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
+    ) -> String? {
+        guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)
+        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
+        guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
+        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
+        return OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence
+    }
+
     private func saveBurnState() {
         if let data = try? JSONEncoder().encode(burnState) {
             userDefaults.set(data, forKey: Self.burnStateKey)
