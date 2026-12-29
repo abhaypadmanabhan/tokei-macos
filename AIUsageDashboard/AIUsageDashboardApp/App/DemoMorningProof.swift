@@ -25,8 +25,12 @@ extension DemoFixture {
         guard isActive else { return }
         if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
             await showLastCallProof()
-            return
+        } else {
+            await showMorningProof(samples: samples)
         }
+    }
+
+    private static func showMorningProof(samples: [QuotaSample]) async {
         guard UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
         let calendar = Calendar.current
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
