@@ -77,8 +77,12 @@ public actor NotificationEngine {
         } ?? []
     }
 
-    public func evaluateThresholds(for snapshots: [ProviderSnapshot], samples: [QuotaSample] = []) async {
-        await evaluateMorning(for: snapshots, samples: samples, refreshCompleted: true)
+    public func evaluateThresholds(
+        for snapshots: [ProviderSnapshot], samples: [QuotaSample] = [], refreshWasOnline: Bool = true
+    ) async {
+        // Offline attempts cannot establish that sign-ins need attention. Normal briefings
+        // and quota warnings still evaluate the available readings as before.
+        await evaluateMorning(for: snapshots, samples: samples, refreshCompleted: refreshWasOnline)
         let enabled = userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true
         guard enabled, !isEvaluating else { return }
         isEvaluating = true
@@ -130,33 +134,34 @@ public actor NotificationEngine {
         defer { isEvaluatingBurn = false }
         await evaluateUnreadableMorning(snapshots, samples: samples, calendar: calendar,
                                         refreshCompleted: refreshCompleted)
-        guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil else { return }
+        guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil
+                || morningSummary(snapshots, samples: samples, now: clock.now(), calendar: calendar) != nil
+        else { return }
         do {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
         } catch { return }
         let now = clock.now()
-        guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
-        let target = RoutePlan.make(snapshots: snapshots, now: now,
-                                    excludedProviders: RoutingPreferences.excludedProviders(in: userDefaults))
+        let briefing = morningCandidate(snapshots, now: now, calendar: calendar)
+        let summary = morningSummary(snapshots, samples: samples, now: now, calendar: calendar)
+        guard briefing != nil || summary != nil else { return }
+        let target = briefing == nil ? nil : RoutePlan.make(snapshots: snapshots, now: now,
+                                    excludedProviders: MorningBriefing.deliveryExclusions(
+                                        snapshots, defaults: userDefaults))
             .recommendation?.providerID
         let command = target.flatMap { provider in
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
                 .flatMap { RouteCopy.copyCommand(for: $0.providerID) }
         }
-        let week = calendar.dateInterval(of: .weekOfYear, for: now)
-        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
-        let needsSummary = lastSummary.map { week?.contains($0) != true } ?? true
-        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
-        let summary = needsSummary
-            ? OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence : nil
-        let body = briefing.body + (summary.map { " " + $0 } ?? "")
-        let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
+        let body = briefing?.deliveryBody(snapshots: snapshots, samples: samples, now: now,
+                                          defaults: userDefaults, summary: summary) ?? summary ?? ""
+        let request = NotificationRequest(identifier: "morning_" + (briefing?.window.id ?? "capacity_summary"),
                                           title: "Tokei", body: body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
+            briefing?.recordDelivery(at: clock.now(), snapshots: snapshots, in: userDefaults)
             if summary != nil { userDefaults.set(now, forKey: "morningCapacitySummaryDeliveredAt") }
             burnState.morningDay = calendar.startOfDay(for: now)
-            burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
+            if let briefing { burnState.dailyWindows.update(with: briefing.window.burnNudgeKey) }
             saveBurnState()
         } catch { return }
     }
@@ -183,30 +188,21 @@ public actor NotificationEngine {
             try await notificationCenter.add(request: NotificationRequest(
                 identifier: "morning_unreadable", title: "Tokei", body: UnreadableMorning.body, sound: false))
             userDefaults.set(true, forKey: deliveredKey)
+            userDefaults.removeObject(forKey: MorningPickOutcome.defaultsKey)
         } catch { return }
     }
 
     private func morningCandidate(
         _ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar
     ) -> MorningBriefing? {
-        burnState.advance(to: now, calendar: calendar)
-        guard userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
-              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
-              calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults),
-              burnState.morningDay != calendar.startOfDay(for: now),
+        guard morningDeliveryAllowed(now: now, calendar: calendar),
               let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: userDefaults),
-                                                  excludedProviders: RoutingPreferences.excludedProviders(
-                                                    in: userDefaults)),
+                                                  excludedProviders: MorningBriefing.deliveryExclusions(
+                                                    snapshots, defaults: userDefaults)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing
-    }
-
-    private func saveBurnState() {
-        if let data = try? JSONEncoder().encode(burnState) {
-            userDefaults.set(data, forKey: Self.burnStateKey)
-        }
     }
 
     /// Quiet burn notifications share one persisted cap per local day. Failed or denied
@@ -317,9 +313,37 @@ public actor NotificationEngine {
     }
 }
 
+extension NotificationEngine {
+    private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
+        burnState.advance(to: now, calendar: calendar)
+        return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)
+            && (userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
+            && calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults)
+            && burnState.morningDay != calendar.startOfDay(for: now)
+    }
+
+    private func morningSummary(
+        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
+    ) -> String? {
+        guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)
+        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
+        guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
+        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
+        return OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence
+    }
+
+    private func saveBurnState() {
+        if let data = try? JSONEncoder().encode(burnState) {
+            userDefaults.set(data, forKey: Self.burnStateKey)
+        }
+    }
+}
+
 /// Real notification center wrapper. Marked `@unchecked Sendable` because
 /// `UNUserNotificationCenter.current()` is a thread-safe singleton.
-public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked Sendable {
+public struct UserNotificationCenterWrapper: UserNotificationCenter,
+    NotificationAuthorizationReading, @unchecked Sendable {
     private let center: UNUserNotificationCenter
 
     public init(center: UNUserNotificationCenter = .current()) {
@@ -333,6 +357,10 @@ public struct UserNotificationCenterWrapper: UserNotificationCenter, @unchecked 
 
     public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
         try await center.requestAuthorization(options: options)
+    }
+
+    public func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
     }
 
     public func add(request: NotificationRequest) async throws {

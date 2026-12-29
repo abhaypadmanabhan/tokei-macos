@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import Network
 
 public actor SyncEngine {
     public static let shared = SyncEngine()
@@ -10,7 +11,7 @@ public actor SyncEngine {
     private let quotaSeriesStore: QuotaSeriesStore
     private let agentSnapshotWriter: AgentSnapshotWriter
     private let watcher: FileWatcher
-    private let evaluateThresholds: @Sendable ([ProviderSnapshot]) async -> Void
+    private let evaluateThresholds: (@Sendable ([ProviderSnapshot]) async -> Void)?
     private let sleep: @Sendable (TimeInterval) async throws -> Void
     private let isLowPowerModeEnabled: @Sendable () -> Bool
     private var periodicSyncTask: Task<Void, Never>?
@@ -61,9 +62,7 @@ public actor SyncEngine {
         self.watcher = watcher
         self.sleep = sleep
         self.isLowPowerModeEnabled = isLowPowerModeEnabled
-        self.evaluateThresholds = evaluateThresholds ?? {
-            await NotificationEngine.shared.evaluateThresholds(for: $0, samples: quotaSeriesStore.allSamples())
-        }
+        self.evaluateThresholds = evaluateThresholds
         self.now = now
         self.isVisible = isVisible
         var continuation: AsyncStream<[ProviderSnapshot]>.Continuation!
@@ -125,6 +124,7 @@ public actor SyncEngine {
     }
 
     private func collectRefresh(providers: Set<ProviderID>?, userInitiated: Bool) async -> [ProviderSnapshot] {
+        let wasOnline = evaluateThresholds == nil ? await Self.hasNetworkPath() : false
         await watcher.refreshWatchPaths()
         var refreshed = await registry.snapshots(for: providers, userInitiated: userInitiated)
         let refreshedAt = now()
@@ -147,7 +147,7 @@ public actor SyncEngine {
         await store.save(snapshots: snapshots)
         let published = SharedQuotaPool.deduplicated(snapshots, now: refreshedAt)
         await quotaSeriesStore.append(from: published)
-        await evaluateThresholds(published)
+        await evaluateNotifications(published, wasOnline: wasOnline)
         updatesContinuation?.yield(published)
         // Last: nothing in-process reads this back (only the external `tokei` CLI/MCP
         // helper does), so it shouldn't gate notification delivery or the UI-facing yield.
@@ -287,6 +287,25 @@ public actor SyncEngine {
 }
 
 extension SyncEngine {
+    private func evaluateNotifications(_ snapshots: [ProviderSnapshot], wasOnline: Bool) async {
+        if let evaluateThresholds {
+            await evaluateThresholds(snapshots)
+        } else {
+            let stillOnline = await Self.hasNetworkPath()
+            await NotificationEngine.shared.evaluateThresholds(
+                for: snapshots, samples: quotaSeriesStore.allSamples(), refreshWasOnline: wasOnline && stillOnline)
+        }
+    }
+
+    /// Await the first OS reading instead of the monitor's uninitialized currentPath.
+    /// Sampling both ends prevents an offline wake from counting after reconnecting.
+    private nonisolated static func hasNetworkPath() async -> Bool {
+        let monitor = NWPathMonitor()
+        defer { monitor.cancel() }
+        for await path in monitor { return path.status == .satisfied }
+        return false
+    }
+
     private func publishAgentSnapshot(_ snapshots: [ProviderSnapshot], burn: BurnSnapshot?) async {
         let timestamp = now()
         let samples = await quotaSeriesStore.allSamples(since: timestamp.addingTimeInterval(-PaidCapacityUsed.lookback))

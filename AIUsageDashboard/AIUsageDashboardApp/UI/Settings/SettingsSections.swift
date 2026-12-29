@@ -167,6 +167,7 @@ struct QuotaAlertsSection: View {
 
 /// Morning delivery has its own opt-out and local whole-hour preference.
 struct MorningBriefingSection: View {
+    @State private var authorization = NotificationAuthorizationModel.live()
     @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
     @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
@@ -174,6 +175,16 @@ struct MorningBriefingSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Morning briefing")
+            if authorization.isDenied {
+                Text("macOS is blocking Tokei's notifications, so the briefing can't reach you.")
+                    .font(.sans(size: 11))
+                    .foregroundColor(PadzyTheme.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open System Settings") {
+                    NSWorkspace.shared.open(NotificationAuthorizationModel.settingsURL)
+                }
+                .font(.sans(size: 12, weight: .medium))
+            }
             Toggle("Morning briefing", isOn: $briefingEnabled)
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink2)
@@ -194,6 +205,10 @@ struct MorningBriefingSection: View {
                 .font(.sans(size: 11))
                 .foregroundColor(PadzyTheme.ink3)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .task { await authorization.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await authorization.refresh() }
         }
     }
 }

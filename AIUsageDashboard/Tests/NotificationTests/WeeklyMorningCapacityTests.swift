@@ -17,10 +17,10 @@ final class WeeklyMorningCapacityTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    private func snapshot(_ provider: ProviderID = .codex, time: Date? = nil) -> ProviderSnapshot {
+    private func snapshot(_ provider: ProviderID = .codex, time: Date? = nil, used: Double = 36) -> ProviderSnapshot {
         let instant = time ?? now
         return ProviderSnapshot(providerID: provider, displayName: provider.rawValue, authStatus: .authenticated,
-            quotaWindows: [QuotaWindow(providerID: provider, type: .weekly, used: 36, limit: 100,
+            quotaWindows: [QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
                 resetAt: instant.addingTimeInterval(86_400), confidence: .providerReported,
                 source: "fixture", observedAt: instant)], todayUsage: .unavailable, weekUsage: .unavailable)
     }
@@ -106,6 +106,82 @@ final class WeeklyMorningCapacityTests: XCTestCase {
         let sent = await center.requests
         XCTAssertTrue(sent.first?.body.hasSuffix("Last 7 days: 80% of your paid plans used; " +
             "on the plans measured both weeks: 62%, up from 54%.") == true)
+    }
+}
+
+extension WeeklyMorningCapacityTests {
+    func testNoWasteSendsSummaryAloneOncePerCalendarWeek() async throws {
+        let center = WeeklyMorningCenter()
+        for days in [0, 0, 1, 7] {
+            let instant = try XCTUnwrap(calendar.date(byAdding: .day, value: days, to: now))
+            let input = [snapshot(time: instant, used: 81)]
+            XCTAssertNil(MorningBriefing.make(snapshots: input, now: instant, calendar: calendar))
+            await engine(center, time: instant).evaluateMorning(for: input, calendar: calendar,
+                samples: [capacityReading(.codex, 81, at: instant),
+                          capacityReading(.codex, 74, at: instant.addingTimeInterval(-8 * 86_400))])
+        }
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertEqual(sent.first?.body,
+                       "Last 7 days: 81% of your paid plans used; up from 74% the week before.")
+        XCTAssertEqual(sent.last?.body, sent.first?.body)
+        XCTAssertEqual(sent.first?.sound, false)
+        XCTAssertNil(sent.first?.command)
+        XCTAssertEqual(sent.first.map { NotificationDestination.destination(for: $0.identifier) }, .overview)
+    }
+
+    func testSummaryAndWasteBriefingShareDailyCapInEitherOrder() async {
+        for summaryFirst in [true, false] {
+            defaults.removePersistentDomain(forName: suite)
+            let center = WeeklyMorningCenter()
+            for used in summaryFirst ? [81.0, 36.0] : [36.0, 81.0] {
+                await engine(center).evaluateMorning(for: [snapshot(used: used)], calendar: calendar,
+                                                     samples: [capacityReading(at: now)])
+            }
+            let sent = await center.requests
+            XCTAssertEqual(sent.count, 1)
+            XCTAssertTrue(sent.first?.body.contains("Last 7 days:") == true)
+            XCTAssertEqual(sent.first?.body.contains("unused"), !summaryFirst)
+        }
+    }
+
+    func testStandaloneSummaryRespectsHourSwitchesAndReadings() async {
+        let center = WeeklyMorningCenter()
+        let input = [snapshot(used: 81)]
+        let samples = [capacityReading(at: now)]
+        defaults.set(10, forKey: MorningBriefing.hourKey)
+        await engine(center).evaluateMorning(for: input, samples: samples)
+        defaults.set(8, forKey: MorningBriefing.hourKey)
+        for key in [NotificationEngine.notificationsEnabledKey, MorningBriefing.enabledKey] {
+            defaults.set(false, forKey: key)
+            await engine(center).evaluateMorning(for: input, samples: samples)
+            defaults.set(true, forKey: key)
+        }
+        await engine(center).evaluateMorning(for: input)
+        await engine(center).evaluateMorning(for: [], samples: samples)
+        defaults.set(true, forKey: "provider_hidden_codex")
+        await engine(center).evaluateMorning(for: input, samples: samples)
+        let suppressed = await center.requests
+        XCTAssertTrue(suppressed.isEmpty)
+        XCTAssertNil(defaults.object(forKey: "morningCapacitySummaryDeliveredAt"))
+        defaults.set(false, forKey: "provider_hidden_codex")
+        await engine(center).evaluateMorning(for: input, samples: samples)
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+    }
+
+    func testStandaloneSummaryFailedAndDeniedDeliveryCanRetrySameMorning() async {
+        let center = WeeklyMorningCenter()
+        for (granted, fails) in [(false, false), (true, true)] {
+            await center.configure(granted: granted, fails: fails)
+            await engine(center).evaluateMorning(for: [snapshot(used: 81)], samples: [capacityReading(at: now)])
+            XCTAssertNil(defaults.object(forKey: "morningCapacitySummaryDeliveredAt"))
+        }
+        await center.configure(granted: true, fails: false)
+        await engine(center).evaluateMorning(for: [snapshot(used: 81)], samples: [capacityReading(at: now)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(defaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date, now)
     }
 }
 

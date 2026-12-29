@@ -58,6 +58,20 @@ final class BurnViewModelTests: XCTestCase {
         XCTAssertEqual(model.unusedPaidPlansSentence, "Last week: $18 of your paid plans went unused")
     }
 
+    func testOverviewRowsReceiveTheSameSavedPricesAsUnusedTotal() async {
+        let window = QuotaWindow(providerID: .codex, type: .weekly, used: 38, limit: 100,
+                                 confidence: .providerReported, source: "fixture")
+        let snapshot = f.snapshot(days: [:], windows: [window])
+        let (model, _, _, _, _) = setup(snapshot: snapshot, probe: BurnProbe())
+        MaxxerPlanCostStore(defaults: defaults).setMonthlyUSD(200, for: "codex")
+        model.snapshots = [snapshot]
+        await model.burnQuotaSeriesStore.append(from: [snapshot])
+        await model.recomputeBurn(saved: true)
+        XCTAssertEqual(model.overviewCapacity?.rows.first?.text,
+                       "Codex: 38% of last 7 days used, 62% went unused, about $29")
+        XCTAssertEqual(model.unusedPaidPlansSentence, "Last week: $29 of your paid plans went unused")
+    }
+
     func testRefreshSetsBurnAndPersistsOffMainAndNotifiesFromLive() async {
         let probe = BurnProbe()
         let offMain = OSAllocatedUnfairLock(initialState: false)
