@@ -398,3 +398,81 @@ extension MorningBriefingTests {
         XCTAssertNil(MorningBriefing.make(snapshots: input, now: now.addingTimeInterval(1800))?.wasteSentence)
     }
 }
+
+
+extension MorningBriefingTests {
+    private func plan(_ provider: ProviderID, name: String, used: Double,
+                      accounts: [ProviderAccountUsage]? = nil) -> ProviderSnapshot {
+        ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
+                         quotaWindows: snapshot(provider, used: used).quotaWindows,
+                         todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
+    }
+
+    func testOneWastedPlanKeepsExactBody() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [snapshot()], now: now))
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " Route today's work to Codex.")
+    }
+
+    func testTwoWastedPlansNamesSecondAfterRouteAdvice() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            plan(.grok, name: "Grok", used: 45), snapshot(used: 38)
+        ], now: now))
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice +
+                       " Also going to waste: Grok (55%).")
+        XCTAssertFalse(briefing.wasteSentence.contains("Grok"), "Compact surfaces keep one plan")
+    }
+
+    func testThreeWastedPlansRetainsCandidateOrder() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            plan(.copilot, name: "Copilot", used: 52), snapshot(used: 38),
+            plan(.grok, name: "Grok", used: 45)
+        ], now: now))
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice +
+                       " Also going to waste: Grok (55%), Copilot (48%).")
+    }
+
+    func testFiveWastedPlansCapsNamesAndCountsRemainder() throws {
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            plan(.cursor, name: "Cursor", used: 58), plan(.gemini, name: "Gemini", used: 57),
+            plan(.copilot, name: "Copilot", used: 52), plan(.grok, name: "Grok", used: 45),
+            snapshot(used: 38)
+        ], now: now))
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice +
+                       " Also going to waste: Grok (55%), Copilot (48%), and 2 more.")
+    }
+
+    func testTwoAccountsOnOneProviderAreSeparatePlans() throws {
+        let accounts = [("work", 38.0), ("personal", 45.0)].map { label, used in
+            ProviderAccountUsage(id: label, accountID: label, label: label,
+                                 quotaWindows: snapshot(used: used).quotaWindows, todayUsage: .unavailable)
+        }
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
+            plan(.codex, name: "Codex", used: 38, accounts: accounts)
+        ], now: now))
+        XCTAssertTrue(briefing.wasteSentence.hasPrefix("Codex (work) weekly: 62% unused"))
+        XCTAssertTrue(briefing.body.hasSuffix(" Also going to waste: Codex (personal) (55%)."))
+    }
+
+    func testMultipleWindowsOnEachPlanAreListedOnce() throws {
+        let input = [snapshot(used: 38), snapshot(used: 5, type: .fiveHour),
+                     snapshot(.claudeCode, used: 45), snapshot(.claudeCode, used: 10, type: .fiveHour)]
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: now))
+        XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice +
+                       " Also going to waste: Claude Code (55%).")
+    }
+
+    func testExcludedAndHiddenPlansNeverAppearAmongExtras() async throws {
+        defaults.set(["grok"], forKey: "routingExcludedProviderIDs")
+        defaults.set(true, forKey: "provider_hidden_copilot")
+        let center = MorningCenter()
+        await engine(center).evaluateMorning(for: [
+            snapshot(used: 38), plan(.grok, name: "Grok", used: 45),
+            plan(.copilot, name: "Copilot", used: 48), snapshot(.claudeCode, used: 50)
+        ])
+        let sent = await center.requests
+        let body = try XCTUnwrap(sent.first?.body)
+        XCTAssertFalse(body.contains("Grok"))
+        XCTAssertFalse(body.contains("Copilot"))
+        XCTAssertTrue(body.hasSuffix(" Also going to waste: Claude Code (50%)."))
+    }
+}
