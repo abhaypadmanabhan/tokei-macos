@@ -399,7 +399,6 @@ extension MorningBriefingTests {
     }
 }
 
-
 extension MorningBriefingTests {
     private func plan(_ provider: ProviderID, name: String, used: Double,
                       accounts: [ProviderAccountUsage]? = nil) -> ProviderSnapshot {
@@ -444,7 +443,8 @@ extension MorningBriefingTests {
     func testTwoAccountsOnOneProviderAreSeparatePlans() throws {
         let accounts = [("work", 38.0), ("personal", 45.0)].map { label, used in
             ProviderAccountUsage(id: label, accountID: label, label: label,
-                                 quotaWindows: snapshot(used: used).quotaWindows, todayUsage: .unavailable)
+                                 quotaWindows: snapshot(used: used).quotaWindows, todayUsage: .unavailable,
+                                 quotaStatus: .eligible)
         }
         let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: [
             plan(.codex, name: "Codex", used: 38, accounts: accounts)
@@ -459,6 +459,38 @@ extension MorningBriefingTests {
         let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: now))
         XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice +
                        " Also going to waste: Claude Code (55%).")
+    }
+
+    func testDemoOneAndThreePlanBriefingsUseRequestedCount() throws {
+        for count in [1, 3] {
+            let input = DemoFixture.morningWasteSnapshots(count: count, now: now)
+            let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: now))
+            XCTAssertEqual(input.count, count)
+            XCTAssertTrue(briefing.wasteSentence.hasPrefix("Codex weekly: 62% unused"))
+            if count == 1 {
+                XCTAssertEqual(briefing.body, briefing.wasteSentence + " " + briefing.routeAdvice)
+            } else {
+                XCTAssertTrue(briefing.body.hasSuffix("Also going to waste: Claude Code (55%), Gemini (48%)."))
+            }
+        }
+    }
+
+    func testWeeklySummaryRemainsAfterOtherPlans() throws {
+        let input = [snapshot(), snapshot(.claudeCode, used: 50)]
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: now))
+        let body = briefing.deliveryBody(snapshots: input, samples: [], now: now, defaults: defaults,
+                                        summary: "Last 7 days: 60% of your paid plans used.")
+        XCTAssertTrue(body.hasSuffix("Also going to waste: Claude Code (50%). " +
+                                     "Last 7 days: 60% of your paid plans used."))
+    }
+
+    func testRepeatedPickKeepsOutcomeAndOtherPlans() throws {
+        let input = [snapshot(), snapshot(.claudeCode, used: 50)]
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: now))
+        briefing.recordDelivery(at: now.addingTimeInterval(-86_400), snapshots: input, in: defaults)
+        let body = briefing.deliveryBody(snapshots: input, samples: [], now: now, defaults: defaults, summary: nil)
+        XCTAssertEqual(body, "Codex weekly is still 64% unused. " + briefing.routeAdvice +
+                       " Also going to waste: Claude Code (50%).")
     }
 
     func testExcludedAndHiddenPlansNeverAppearAmongExtras() async throws {

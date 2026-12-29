@@ -35,6 +35,10 @@ extension DemoFixture {
                              quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
                              todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
         } : demoSnapshots
+        let planCount = UserDefaults.standard.integer(forKey: "TokeiProofMorningPlanCount")
+        if planCount == 1 || planCount == 3 {
+            input = morningWasteSnapshots(count: planCount, now: morning)
+        }
         let suite = "tokei-demo-morning-\(ProcessInfo.processInfo.processIdentifier)"
         guard let store = UserDefaults(suiteName: suite) else { return }
         defer { store.removePersistentDomain(forName: suite) }
@@ -68,6 +72,20 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    /// One/three-plan notification captures use only fictional, fresh plan readings.
+    static func morningWasteSnapshots(count: Int, now: Date) -> [ProviderSnapshot] {
+        let plans: [(ProviderID, String, Double)] = [
+            (.codex, "Codex", 38), (.claudeCode, "Claude Code", 45), (.gemini, "Gemini", 52)
+        ]
+        return plans.prefix(count).map { provider, name, used in
+            let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
+                                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                                     source: "demo", observedAt: now, windowDuration: 0)
+            return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
+                                    quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+    }
+
     private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
         let providers: [ProviderID] = [.codex, .claudeCode]
         return providers.map { provider in

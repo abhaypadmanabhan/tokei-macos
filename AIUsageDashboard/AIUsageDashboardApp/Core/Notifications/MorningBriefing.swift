@@ -20,10 +20,13 @@ public struct MorningBriefing: Sendable {
     }
 
     public let window: ExpiringHeadroom
-    /// Shared with the popover when the morning notification was missed.
+    /// Single-plan text shared with the compact widget and popover.
     public let wasteSentence: String
     public let routeAdvice: String
-    public var body: String { wasteSentence + " " + routeAdvice }
+    let additionalWasteSentence: String?
+    public var body: String {
+        [wasteSentence, routeAdvice, additionalWasteSentence].compactMap { $0 }.joined(separator: " ")
+    }
 
     /// All surfaces use the same candidates and ordering as the morning notification.
     public static func candidates(
@@ -50,8 +53,21 @@ public struct MorningBriefing: Sendable {
         snapshots: [ProviderSnapshot], now: Date, calendar: Calendar = .current,
         planCosts: MaxxerPlanCostStore? = nil, excludedProviders: Set<ProviderID> = []
     ) -> Self? {
-        guard let window = candidates(snapshots: snapshots, now: now,
-                                      excludedProviders: excludedProviders).first else { return nil }
+        var seen: [ProviderID: Set<String?>] = [:]
+        let plans = candidates(snapshots: snapshots, now: now, excludedProviders: excludedProviders).filter {
+            seen[$0.providerID, default: []].insert($0.accountID).inserted
+        }
+        guard let window = plans.first else { return nil }
+        let others = plans.dropFirst()
+        var additionalWaste: String?
+        if !others.isEmpty {
+            let names = others.prefix(2).map { plan in
+                let account = plan.accountLabel.map { " (\($0))" } ?? ""
+                return "\(plan.providerName)\(account) (\(Int(plan.unusedPercent.rounded()))%)"
+            }.joined(separator: ", ")
+            let remainder = others.count > 2 ? ", and \(others.count - 2) more" : ""
+            additionalWaste = "Also going to waste: \(names)\(remainder)."
+        }
         let route = RoutePlan.make(snapshots: snapshots, now: now, excludedProviders: excludedProviders).recommendation
         let advice: String
         if let route {
@@ -78,6 +94,7 @@ public struct MorningBriefing: Sendable {
         }
         return Self(window: window, wasteSentence: "\(window.providerName)\(account) \(label): " +
                     "\(Int(window.unusedPercent.rounded()))% unused\(value), " +
-                    "resets \(formatter.string(from: window.resetAt)).", routeAdvice: advice)
+                    "resets \(formatter.string(from: window.resetAt)).", routeAdvice: advice,
+                    additionalWasteSentence: additionalWaste)
     }
 }
