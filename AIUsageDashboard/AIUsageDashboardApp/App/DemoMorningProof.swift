@@ -74,10 +74,14 @@ extension DemoFixture {
     }
     /// One/three-plan notification captures use only fictional, fresh plan readings.
     static func morningWasteSnapshots(count: Int, now: Date) -> [ProviderSnapshot] {
-        let plans: [(ProviderID, String, Double)] = [
-            (.codex, "Codex", 38), (.claudeCode, "Claude Code", 45), (.gemini, "Gemini", 52)
-        ]
-        return plans.prefix(count).map { provider, name, used in
+        let plans: [(ProviderID, Double)] = [(.codex, 38), (.claudeCode, 45), (.gemini, 52)]
+        return plans.prefix(count).map { provider, used in
+            let name: String
+            switch provider {
+            case .codex: name = "Codex"
+            case .claudeCode: name = "Claude Code"
+            default: name = "Gemini"
+            }
             let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
                                      resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
                                      source: "demo", observedAt: now, windowDuration: 0)
