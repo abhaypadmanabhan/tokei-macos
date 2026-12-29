@@ -159,7 +159,7 @@ final class StartCommandTests: XCTestCase {
 
 extension StartCommandTests {
     private func savedAccount(_ selector: AccountSelector? = nil) -> AgentAccount {
-        AgentAccount(id: "synthetic", label: nil, windows: [], tokensToday: nil, selector: selector)
+        AgentAccount(id: "synthetic", label: "synthetic", windows: [], tokensToday: nil, selector: selector)
     }
 
     func testMissingOrGoneSelectorSkipsToNextAccountBeforeAnnouncingStart() throws {
