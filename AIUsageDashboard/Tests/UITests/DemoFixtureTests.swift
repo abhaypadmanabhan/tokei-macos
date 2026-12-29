@@ -279,6 +279,23 @@ final class DemoFixtureTests: XCTestCase {
 }
 
 extension DemoFixtureTests {
+    func testBlockedRouteFixtureExplainsWhyClaudeWasteRoutesToCodex() throws {
+        let store = UserDefaults.standard
+        let before = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(before, forName: UserDefaults.argumentDomain) }
+        var arguments = before
+        arguments["TokeiDemoRoute"] = "blocked"
+        store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        let snapshots = DemoFixture.snapshots(now: now, calendar: calendar)
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar))
+        XCTAssertEqual(briefing.window.providerID, .claudeCode)
+        XCTAssertEqual(briefing.window.windowType, .weekly)
+        XCTAssertEqual(briefing.window.unusedPercent, 60)
+        XCTAssertEqual(RoutePlan.make(snapshots: snapshots, now: now).recommendation?.providerID, .codex)
+        XCTAssertTrue(briefing.routeAdvice.hasPrefix("Its 5-hour window is nearly full until "))
+        XCTAssertTrue(briefing.routeAdvice.hasSuffix(", so start with Codex."))
+    }
+
     func testEmptyFixtureNeverLabelsProviderWindowsAsGrokBuildCredits() {
         let snapshots = DemoFixture.emptySnapshots(now: now, calendar: calendar)
         XCTAssertFalse(snapshots.isEmpty)

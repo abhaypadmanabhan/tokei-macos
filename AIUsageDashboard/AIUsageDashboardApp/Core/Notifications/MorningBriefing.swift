@@ -52,18 +52,26 @@ public struct MorningBriefing: Sendable {
     ) -> Self? {
         guard let window = candidates(snapshots: snapshots, now: now,
                                       excludedProviders: excludedProviders).first else { return nil }
-        let route = RoutePlan.make(snapshots: snapshots, now: now, excludedProviders: excludedProviders).recommendation
-        let advice: String
-        if let route {
-            let account = route.accountLabel.map { " (\($0))" } ?? ""
-            advice = "Route today's work to \(route.providerName)\(account)."
-        } else {
-            advice = "Check Route for fresh capacity before sending work."
-        }
+        let plan = RoutePlan.make(snapshots: snapshots, now: now, excludedProviders: excludedProviders)
         let formatter = DateFormatter()
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.dateFormat = "EEE HH:mm"
+        let advice: String
+        if let route = plan.recommendation {
+            let account = route.accountLabel.map { " (\($0))" } ?? ""
+            if let wasted = routeRow(for: window, snapshots: snapshots, plan: plan),
+               wasted.id != route.id, wasted.disposition == .avoid {
+                let label = wasted.windowLabel
+                    ?? (wasted.windowType == .fiveHour ? "5-hour" : wasted.windowType.rawValue)
+                let until = wasted.resetAt.map { " until \(formatter.string(from: $0))" } ?? ""
+                advice = "Its \(label) window is nearly full\(until), so start with \(route.providerName)\(account)."
+            } else {
+                advice = "Route today's work to \(route.providerName)\(account)."
+            }
+        } else {
+            advice = "Check Route for fresh capacity before sending work."
+        }
         let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
         let account = window.accountLabel.map { " (\($0))" } ?? ""
         var value = ""
@@ -79,5 +87,27 @@ public struct MorningBriefing: Sendable {
         return Self(window: window, wasteSentence: "\(window.providerName)\(account) \(label): " +
                     "\(Int(window.unusedPercent.rounded()))% unused\(value), " +
                     "resets \(formatter.string(from: window.resetAt)).", routeAdvice: advice)
+    }
+
+    /// Resolve Route's positional row using the waste candidate's account identity,
+    /// never the displayed label (two accounts may have the same label).
+    private static func routeRow(
+        for window: ExpiringHeadroom, snapshots: [ProviderSnapshot], plan: RoutePlan
+    ) -> RoutePlan.Row? {
+        guard let snapshot = snapshots.first(where: { $0.providerID == window.providerID }) else { return nil }
+        let accounts = snapshot.accounts ?? []
+        let id: String
+        if accounts.isEmpty {
+            id = window.providerID.rawValue
+        } else if let identity = window.accountID,
+                  let index = accounts.firstIndex(where: { $0.accountID == identity }) {
+            id = "\(window.providerID.rawValue):\(index + 1)"
+        } else if accounts.count == 1 {
+            id = "\(window.providerID.rawValue):1"
+        } else {
+            // Without identity, an explanation could blame a different account.
+            return nil
+        }
+        return plan.rows.first { $0.id == id }
     }
 }
