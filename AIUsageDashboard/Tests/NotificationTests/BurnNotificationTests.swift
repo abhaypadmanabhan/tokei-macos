@@ -37,7 +37,8 @@ final class BurnNotificationTests: XCTestCase {
 
     func testCodexWindowHasCopyCommand() async {
         let center = BurnTestCenter()
-        await engine(center).evaluateBurn(snapshot(windows: [window()]), calendar: f.calendar)
+        await engine(center).evaluateBurn(snapshot(windows: [window()]), calendar: f.calendar,
+                                          providers: [provider(.codex), provider(.claudeCode)])
         let sent = await center.requests
         XCTAssertEqual(sent.first?.command, "codex")
         XCTAssertEqual(sent.first?.categoryIdentifier, MorningCommand.category)
@@ -184,6 +185,60 @@ final class BurnNotificationTests: XCTestCase {
         }
         let requests = await center.requests
         XCTAssertEqual(requests.count, 2)
+    }
+}
+
+extension BurnNotificationTests {
+    private func provider(_ id: ProviderID, installed: Bool = true, accountCount: Int = 0) -> ProviderSnapshot {
+        let accounts = (0..<accountCount).map {
+            ProviderAccountUsage(id: "account-\($0)", label: "Demo \($0)", quotaWindows: [], todayUsage: .unavailable)
+        }
+        return ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
+                                todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts,
+                                availability: installed ? .installed : .notInstalled)
+    }
+
+    func testWindowWithoutCommandOrInstallationHasNoButton() async {
+        for input in [provider(.codex, installed: false), provider(.antigravity)] {
+            defaults.removePersistentDomain(forName: suite)
+            let center = BurnTestCenter()
+            let expiring = ExpiringHeadroom(providerID: input.providerID, providerName: input.displayName,
+                accountID: nil, windowType: .weekly, bucketKey: "weekly", usedPercent: 55,
+                resetAt: f.now.addingTimeInterval(5 * 3600), observedAt: f.now, confidence: .providerReported)
+            await engine(center).evaluateBurn(snapshot(windows: [expiring]), calendar: f.calendar, providers: [input])
+            let sent = await center.requests
+            XCTAssertEqual(sent.count, 1)
+            XCTAssertNil(sent.first?.command)
+            XCTAssertEqual(sent.first?.categoryIdentifier, "")
+        }
+    }
+
+    func testMissingProviderDoesNotOfferCommand() async {
+        let center = BurnTestCenter()
+        await engine(center).evaluateBurn(snapshot(windows: [window()]), calendar: f.calendar,
+                                          providers: [provider(.claudeCode)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNil(sent.first?.command)
+    }
+
+    func testMultipleAccountsExplainCommandDoesNotSelectAccount() async {
+        let center = BurnTestCenter()
+        await engine(center).evaluateBurn(snapshot(windows: [window(account: "account-1")]), calendar: f.calendar,
+                                          providers: [provider(.codex, accountCount: 2)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.command, "codex")
+        XCTAssertEqual(sent.first?.body, "Codex 5-hour window: 62% left, resets in 41 min. Burn it before it's gone. " +
+                       "Choose the account in the agent; this command does not select it.")
+    }
+
+    func testBadgesAndRecordsNeverOfferCommand() async {
+        let center = BurnTestCenter()
+        await engine(center).evaluateBurn(snapshot(moments: [.badge(.millionDay), .record(.bestDay)]),
+                                          calendar: f.calendar, providers: [provider(.codex)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 2)
+        XCTAssertTrue(sent.allSatisfy { $0.command == nil && $0.categoryIdentifier.isEmpty })
     }
 }
 

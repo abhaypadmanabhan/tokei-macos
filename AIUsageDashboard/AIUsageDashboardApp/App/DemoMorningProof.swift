@@ -22,7 +22,12 @@ extension DemoFixture {
     /// Demo-only banner proof. Never opens a notification permission prompt or changes saved preferences.
     /// Launch with `-TokeiProofFixture demo -TokeiProofMorning YES`.
     static func showMorningProofIfRequested(samples: [QuotaSample]) async {
-        guard isActive, UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
+        guard isActive else { return }
+        if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
+            await showLastCallProof()
+            return
+        }
+        guard UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
         let calendar = Calendar.current
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
         let samples = DashboardViewModel.demoCapacitySamples(samples)
@@ -71,6 +76,31 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    /// Uses the real nudge engine and action handler, with only demo quota data.
+    private static func showLastCallProof() async {
+        let now = Date()
+        let suite = "tokei-demo-last-call-\(ProcessInfo.processInfo.processIdentifier)"
+        guard let store = UserDefaults(suiteName: suite) else { return }
+        defer { store.removePersistentDomain(forName: suite) }
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission last-call\n".utf8))
+            return
+        }
+        let window = ExpiringHeadroom(providerID: .codex, providerName: "Codex", accountID: nil,
+                                      windowType: .weekly, bucketKey: "demo-weekly", usedPercent: 55,
+                                      resetAt: now.addingTimeInterval(5 * 3600), observedAt: now,
+                                      confidence: .providerReported)
+        let empty = BurnSnapshot.empty(now: now)
+        let burn = BurnSnapshot(generatedAt: now, today: empty.today, streak: empty.streak, expiring: [window],
+                                records: empty.records, leaderboard: [], badges: [], recentWindows: [],
+                                tier: nil, monthValueMultiple: nil, moments: [])
+        let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                                        todayUsage: .unavailable, weekUsage: .unavailable)
+        let engine = NotificationEngine(clock: DemoMorningClock(time: now), userDefaults: store)
+        await engine.evaluateBurn(burn, providers: [provider])
+    }
+
     private static func summarySnapshots(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
         snapshots.map { snapshot in
             let windows = snapshot.quotaWindows.filter { $0.type == .weekly }.map { window in

@@ -207,7 +207,8 @@ public actor NotificationEngine {
 
     /// Quiet burn notifications share one persisted cap per local day. Failed or denied
     /// deliveries never consume that cap or suppress a later successful attempt.
-    public func evaluateBurn(_ snapshot: BurnSnapshot, calendar: Calendar = .current) async {
+    public func evaluateBurn(_ snapshot: BurnSnapshot, calendar: Calendar = .current,
+                             providers: [ProviderSnapshot] = []) async {
         guard burnNotificationsEnabled, !isEvaluatingBurn else { return }
         isEvaluatingBurn = true
         defer { isEvaluatingBurn = false }
@@ -228,8 +229,12 @@ public actor NotificationEngine {
         )
         for candidate in candidates {
             guard burnNotificationsEnabled, burnState.count < BurnNudgePolicy.maxPerDay else { break }
+            let provider = candidate.windowKey.flatMap { key in providers.first { $0.providerID == key.providerID } }
+            let command = provider.flatMap { $0.availability == .installed ? RouteCopy.copyCommand(for: $0.providerID) : nil }
+            let accountNote = command != nil && (provider?.accounts?.count ?? 0) > 1
+                ? " Choose the account in the agent; this command does not select it." : ""
             let request = NotificationRequest(identifier: "burn_" + candidate.key,
-                                              title: "Tokei", body: candidate.body, sound: false)
+                                              title: "Tokei", body: candidate.body + accountNote, sound: false, command: command)
             do {
                 try await notificationCenter.add(request: request)
                 burnState.count += 1

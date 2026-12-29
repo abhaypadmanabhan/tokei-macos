@@ -58,7 +58,7 @@ extension DashboardViewModel {
             }
             guard !Task.isCancelled, self.burnGeneration == generation else { return }
             let notifyBurn = self.notifyBurn
-            Task { await notifyBurn(evaluation.snapshot, calendar) }
+            Task { await notifyBurn(evaluation.snapshot, calendar, snapshots) }
         }
         burnTask = task
         await task.value

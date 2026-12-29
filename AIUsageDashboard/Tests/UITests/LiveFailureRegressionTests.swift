@@ -48,7 +48,7 @@ final class LiveFailureRegressionTests: XCTestCase {
             syncEngine: engine, store: UsageStore(directory: root), now: { now },
             burnStateStore: BurnStateStore(directory: root), quotaSeriesStore: QuotaSeriesStore(directory: root),
             burnDefaults: defaults, burnPricing: { PricingEngine(table: PricingTable(rates: [:])) },
-            notifyBurn: { _, _ in }
+            notifyBurn: { _, _, _ in }
         )
     }
 

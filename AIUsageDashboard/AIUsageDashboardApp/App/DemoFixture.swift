@@ -89,7 +89,7 @@ enum DemoFixture {
         return DashboardViewModel(
             syncEngine: engine, store: UsageStore(directory: folder),
             burnStateStore: BurnStateStore(directory: folder), quotaSeriesStore: series,
-            notifyBurn: { _, _ in }
+            notifyBurn: { _, _, _ in }
         )
     }
     /// One demo agent. The initial stale interval proves silent recovery; `firstSyncFailed`
