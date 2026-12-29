@@ -54,8 +54,7 @@ extension DemoFixture {
                                      used: outcome == "down" ? 65 : 38)
         }
         if UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary") {
-            input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
-                                     used: 81, claudeUsed: 81)
+            input = summarySnapshots(demoSnapshots, now: morning)
         }
         let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
                                              planCosts: MaxxerPlanCostStore(defaults: store))
@@ -72,13 +71,25 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
-    private static func outcomeSnapshots(now: Date, reset: Date, used: Double,
-                                         claudeUsed: Double = 40) -> [ProviderSnapshot] {
+    private static func summarySnapshots(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        snapshots.map { snapshot in
+            let windows = snapshot.quotaWindows.filter { $0.type == .weekly }.map { window in
+                QuotaWindow(providerID: snapshot.providerID, type: window.type, used: 81, limit: 100,
+                            resetAt: window.resetAt, confidence: .providerReported, source: "demo",
+                            bucketKey: window.bucketKey, observedAt: now)
+            }
+            return ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                                    authStatus: snapshot.authStatus, quotaWindows: windows,
+                                    todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
+        }
+    }
+
+    private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
         let providers: [ProviderID] = [.codex, .claudeCode]
         return providers.map { provider in
             let name = provider == .codex ? "Codex" : "Claude Code"
             let window = QuotaWindow(providerID: provider, type: .weekly,
-                                     used: provider == .codex ? used : claudeUsed, limit: 100, resetAt: reset,
+                                     used: provider == .codex ? used : 40, limit: 100, resetAt: reset,
                                      confidence: .providerReported, source: "demo", observedAt: now)
             return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                                     quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
