@@ -170,6 +170,77 @@ final class OverviewCapacityTests: XCTestCase {
         XCTAssertEqual(result.comparison, "On the plans measured both weeks: 41%, up from 34%")
     }
 
+    func testFourFullWeeksOldestFirstAndNewestEqualsTotal() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.codex, "Codex")]
+        let samples = (0..<4).map { offset in
+            reading(.codex, Double(80 - offset * 20),
+                    now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
+        }
+        let result = OverviewCapacity(snapshots: snapshots, samples: samples, now: now)
+        XCTAssertEqual(result.weeks.map(\.usedPercent), [20, 40, 60, 80])
+        XCTAssertEqual(result.weeks.map(\.label),
+                       ["22–28 days ago", "15–21 days ago", "8–14 days ago", "Last 7 days"])
+        XCTAssertTrue(result.weeks.allSatisfy { $0.coverage == nil })
+        let newest = try XCTUnwrap(result.weeks.last)
+        XCTAssertEqual(newest.usedPercent,
+                       PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now).usedPercent)
+        XCTAssertEqual(newest.value, "80%")
+        XCTAssertEqual(result.total, "Total: 80% of last 7 days used, 20% went unused")
+    }
+
+    func testGapWeekIsNoReadingsAndMeasuredZeroIsStillMeasured() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let samples = [reading(.codex, 0, now),
+                       reading(.codex, 40, now.addingTimeInterval(-2 * PaidCapacityUsed.lookback))]
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples, now: now)
+        XCTAssertEqual(result.weeks.map(\.usedPercent), [nil, 40, nil, 0])
+        XCTAssertEqual(result.weeks.map(\.value), ["no readings", "40%", "no readings", "0%"])
+        XCTAssertEqual(result.weeks.map(\.coverage),
+                       ["0 of 1 plans", "1 of 1 plans", "0 of 1 plans", "1 of 1 plans"])
+    }
+
+    func testFewerThanTwoMeasuredWeeksHidesHistory() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for samples in [[], [reading(.codex, 30, now)],
+                        [reading(.codex, 30, now.addingTimeInterval(-2 * PaidCapacityUsed.lookback))]] {
+            XCTAssertTrue(OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+                                            samples: samples, now: now).weeks.isEmpty)
+        }
+    }
+
+    func testPlanAddedMidMonthDisclosesWeeklyCoverage() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let samples = (0..<4).flatMap { offset -> [QuotaSample] in
+            let end = now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback)
+            return [reading(.codex, 20, end)] + (offset < 2 ? [reading(.cursor, 80, end)] : [])
+        }
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.cursor, "Cursor")],
+                                      samples: samples, now: now)
+        XCTAssertEqual(result.weeks.map(\.usedPercent), [20, 20, 50, 50])
+        XCTAssertEqual(result.weeks.map(\.coverage),
+                       ["1 of 2 plans", "1 of 2 plans", "2 of 2 plans", "2 of 2 plans"])
+    }
+
+    func testDifferentPlansWithSameCountStillDiscloseCoverage() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.cursor, "Cursor")],
+            samples: [reading(.codex, 20, now),
+                      reading(.cursor, 80, now.addingTimeInterval(-PaidCapacityUsed.lookback))], now: now)
+        XCTAssertEqual(result.weeks.suffix(2).map(\.coverage), ["1 of 2 plans", "1 of 2 plans"])
+    }
+
+    func testBoundaryReadingOnlyBelongsToNewerWeek() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let boundary = now.addingTimeInterval(-PaidCapacityUsed.lookback)
+        let exact = QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
+                                usedPercent: 80, used: 80, limit: 100,
+                                resetAt: now.addingTimeInterval(100), sampledAt: boundary)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: [exact, reading(.codex, 20, boundary)], now: now)
+        XCTAssertEqual(result.weeks.map(\.usedPercent), [nil, nil, 20, 80])
+    }
+
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,

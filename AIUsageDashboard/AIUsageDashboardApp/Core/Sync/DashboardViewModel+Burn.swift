@@ -80,6 +80,23 @@ extension DashboardViewModel {
                             sampledAt: sample.sampledAt.addingTimeInterval(-8 * 86_400))
             }
         }
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityFourWeeks") {
+            let current = samples
+            // Separate fictional reset periods, with an optional missing second-oldest week.
+            for offset in 1...3 {
+                if offset == 2 && UserDefaults.standard.bool(forKey: "TokeiDemoCapacityGap") { continue }
+                samples += current.map { sample in
+                    let shift = -Double(offset) * PaidCapacityUsed.lookback
+                    let percent = Double(55 - offset * 12)
+                    return QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
+                                       windowType: sample.windowType, bucketKey: sample.bucketKey,
+                                       usedPercent: percent, used: sample.limit * percent / 100, limit: sample.limit,
+                                       resetAt: sample.resetAt?.addingTimeInterval(shift),
+                                       sampledAt: sample.sampledAt.addingTimeInterval(shift))
+                }
+            }
+        }
         return samples
     }
     #endif
