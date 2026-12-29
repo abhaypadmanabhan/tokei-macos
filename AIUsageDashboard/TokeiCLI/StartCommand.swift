@@ -32,10 +32,16 @@ enum StartCommand {
                 continue
             }
             let account = row.accountLabel.map { " (\($0))" } ?? ""
+            let selector = selector(for: row, snapshot: snapshot)
+            let accountCount = snapshot.providers.first(where: { $0.id == row.provider })?.accounts?.count ?? 0
+            if selector == nil && (row.accountLabel != nil || accountCount > 1) {
+                write("Skipping \(row.providerName)\(account): its saved profile folder is missing or unusable.")
+                continue
+            }
             let reset = row.secondsToReset.map { "resets in \(RouteFormatting.countdown($0))" } ?? "reset unknown"
             write("Starting \(row.providerName)\(account): \(Int(row.remainingPercent.rounded()))% unused, \(reset)")
             if options.printOnly { return 0 }
-            for (key, value) in selector(for: row, snapshot: snapshot)?.env ?? [:] {
+            for (key, value) in selector?.env ?? [:] {
                 guard setenv(key, value, 1) == 0 else {
                     write("tokei start: could not set the account selector.")
                     return 69
@@ -43,7 +49,7 @@ enum StartCommand {
             }
             return replaceProcess(executable, arguments: [command] + options.agentArguments)
         }
-        write("tokei start: no ready plan has an installed launch command.")
+        write("tokei start: no ready plan could be started.")
         return 69
     }
 
