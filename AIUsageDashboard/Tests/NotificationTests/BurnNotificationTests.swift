@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 import UserNotifications
 @testable import AIUsageDashboardCore
@@ -32,6 +33,14 @@ final class BurnNotificationTests: XCTestCase {
                             records: BurnRecords(bestDay: BurnRecord(kind: .bestDay, value: recordValue, unit: .usd, achievedAt: f.day(0)),
                                                  bestWeek: nil, bestMonthMultiple: nil, longestStreak: nil),
                             leaderboard: [], badges: [], recentWindows: [], tier: nil, monthValueMultiple: nil, moments: moments)
+    }
+
+    func testCodexWindowHasCopyCommand() async {
+        let center = BurnTestCenter()
+        await engine(center).evaluateBurn(snapshot(windows: [window()]), calendar: f.calendar)
+        let sent = await center.requests
+        XCTAssertEqual(sent.first?.command, "codex")
+        XCTAssertEqual(sent.first?.categoryIdentifier, MorningCommand.category)
     }
 
     func testExpiringFirstThenBadgeInsideOneQuietCapAndNoDuplicatesAfterRestart() async {
