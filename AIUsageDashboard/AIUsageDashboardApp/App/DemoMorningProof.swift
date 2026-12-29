@@ -53,12 +53,15 @@ extension DemoFixture {
             input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
                                      used: outcome == "down" ? 65 : 38)
         }
-        guard let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
-                                                  planCosts: MaxxerPlanCostStore(defaults: store)) else { return }
+        if UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary") {
+            input = summarySnapshots(demoSnapshots, now: morning)
+        }
+        let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
+                                             planCosts: MaxxerPlanCostStore(defaults: store))
         let summary = outcome == "down" || outcome == "still" ? nil
             : OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence
-        let body = briefing.deliveryBody(snapshots: input, samples: samples, now: morning,
-                                         defaults: store, summary: summary)
+        guard let body = briefing?.deliveryBody(snapshots: input, samples: samples, now: morning,
+                                                defaults: store, summary: summary) ?? summary else { return }
         FileHandle.standardError.write(Data(("MORNING-PROOF " + body + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
@@ -68,6 +71,19 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    private static func summarySnapshots(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+        snapshots.map { snapshot in
+            let windows = snapshot.quotaWindows.filter { $0.type == .weekly }.map { window in
+                QuotaWindow(providerID: snapshot.providerID, type: window.type, used: 81, limit: 100,
+                            resetAt: window.resetAt, confidence: .providerReported, source: "demo",
+                            bucketKey: window.bucketKey, observedAt: now)
+            }
+            return ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                                    authStatus: snapshot.authStatus, quotaWindows: windows,
+                                    todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
+        }
+    }
+
     private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
         let providers: [ProviderID] = [.codex, .claudeCode]
         return providers.map { provider in
