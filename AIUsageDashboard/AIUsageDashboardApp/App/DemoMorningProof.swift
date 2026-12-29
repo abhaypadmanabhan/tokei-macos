@@ -53,12 +53,16 @@ extension DemoFixture {
             input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
                                      used: outcome == "down" ? 65 : 38)
         }
-        guard let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
-                                                  planCosts: MaxxerPlanCostStore(defaults: store)) else { return }
+        if UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary") {
+            input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
+                                     used: 81, claudeUsed: 81)
+        }
+        let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
+                                             planCosts: MaxxerPlanCostStore(defaults: store))
         let summary = outcome == "down" || outcome == "still" ? nil
             : OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence
-        let body = briefing.deliveryBody(snapshots: input, samples: samples, now: morning,
-                                         defaults: store, summary: summary)
+        guard let body = briefing?.deliveryBody(snapshots: input, samples: samples, now: morning,
+                                                defaults: store, summary: summary) ?? summary else { return }
         FileHandle.standardError.write(Data(("MORNING-PROOF " + body + "\n").utf8))
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
@@ -68,12 +72,13 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
-    private static func outcomeSnapshots(now: Date, reset: Date, used: Double) -> [ProviderSnapshot] {
+    private static func outcomeSnapshots(now: Date, reset: Date, used: Double,
+                                         claudeUsed: Double = 40) -> [ProviderSnapshot] {
         let providers: [ProviderID] = [.codex, .claudeCode]
         return providers.map { provider in
             let name = provider == .codex ? "Codex" : "Claude Code"
             let window = QuotaWindow(providerID: provider, type: .weekly,
-                                     used: provider == .codex ? used : 40, limit: 100, resetAt: reset,
+                                     used: provider == .codex ? used : claudeUsed, limit: 100, resetAt: reset,
                                      confidence: .providerReported, source: "demo", observedAt: now)
             return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                                     quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)

@@ -134,13 +134,17 @@ public actor NotificationEngine {
         defer { isEvaluatingBurn = false }
         await evaluateUnreadableMorning(snapshots, samples: samples, calendar: calendar,
                                         refreshCompleted: refreshCompleted)
-        guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil else { return }
+        guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil
+                || morningSummary(snapshots, samples: samples, now: clock.now(), calendar: calendar) != nil
+        else { return }
         do {
             guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
         } catch { return }
         let now = clock.now()
-        guard let briefing = morningCandidate(snapshots, now: now, calendar: calendar) else { return }
-        let target = RoutePlan.make(snapshots: snapshots, now: now,
+        let briefing = morningCandidate(snapshots, now: now, calendar: calendar)
+        let summary = morningSummary(snapshots, samples: samples, now: now, calendar: calendar)
+        guard briefing != nil || summary != nil else { return }
+        let target = briefing == nil ? nil : RoutePlan.make(snapshots: snapshots, now: now,
                                     excludedProviders: MorningBriefing.deliveryExclusions(
                                         snapshots, defaults: userDefaults))
             .recommendation?.providerID
@@ -148,22 +152,16 @@ public actor NotificationEngine {
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
                 .flatMap { RouteCopy.copyCommand(for: $0.providerID) }
         }
-        let week = calendar.dateInterval(of: .weekOfYear, for: now)
-        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
-        let needsSummary = lastSummary.map { week?.contains($0) != true } ?? true
-        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
-        let summary = needsSummary
-            ? OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence : nil
-        let body = briefing.deliveryBody(snapshots: snapshots, samples: samples, now: now,
-                                         defaults: userDefaults, summary: summary)
-        let request = NotificationRequest(identifier: "morning_" + briefing.window.id,
+        let body = briefing?.deliveryBody(snapshots: snapshots, samples: samples, now: now,
+                                          defaults: userDefaults, summary: summary) ?? summary ?? ""
+        let request = NotificationRequest(identifier: "morning_" + (briefing?.window.id ?? "capacity_summary"),
                                           title: "Tokei", body: body, sound: false, command: command)
         do {
             try await notificationCenter.add(request: request)
-            briefing.recordDelivery(at: clock.now(), snapshots: snapshots, in: userDefaults)
+            briefing?.recordDelivery(at: clock.now(), snapshots: snapshots, in: userDefaults)
             if summary != nil { userDefaults.set(now, forKey: "morningCapacitySummaryDeliveredAt") }
             burnState.morningDay = calendar.startOfDay(for: now)
-            burnState.dailyWindows.update(with: briefing.window.burnNudgeKey)
+            if let briefing { burnState.dailyWindows.update(with: briefing.window.burnNudgeKey) }
             saveBurnState()
         } catch { return }
     }
@@ -194,14 +192,29 @@ public actor NotificationEngine {
         } catch { return }
     }
 
+    private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
+        burnState.advance(to: now, calendar: calendar)
+        return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)
+            && (userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
+            && calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults)
+            && burnState.morningDay != calendar.startOfDay(for: now)
+    }
+
+    private func morningSummary(
+        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
+    ) -> String? {
+        guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
+        let week = calendar.dateInterval(of: .weekOfYear, for: now)
+        let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
+        guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
+        let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
+        return OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence
+    }
+
     private func morningCandidate(
         _ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar
     ) -> MorningBriefing? {
-        burnState.advance(to: now, calendar: calendar)
-        guard userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
-              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
-              calendar.component(.hour, from: now) >= MorningBriefing.hour(in: userDefaults),
-              burnState.morningDay != calendar.startOfDay(for: now),
+        guard morningDeliveryAllowed(now: now, calendar: calendar),
               let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: userDefaults),
                                                   excludedProviders: MorningBriefing.deliveryExclusions(

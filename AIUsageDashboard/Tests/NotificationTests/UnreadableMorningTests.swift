@@ -13,6 +13,8 @@ final class UnreadableMorningTests: XCTestCase {
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.set([Int](), forKey: "notificationThresholds.codex")
         defaults.set(false, forKey: "predictiveQuotaWarningsEnabled")
+        // Isolate loss-of-readings warnings from the separately tested weekly summary.
+        defaults.set(now, forKey: "morningCapacitySummaryDeliveredAt")
     }
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
