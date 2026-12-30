@@ -51,7 +51,8 @@ struct ClaudeStatusRegistration {
     }
 
     init?(command: String) {
-        guard let prefix = [Self.commandPrefix, Self.legacyPrefix].first(where: { command.hasPrefix($0) }) else { return nil }
+        let prefixes = [Self.commandPrefix, Self.legacyPrefix]
+        guard let prefix = prefixes.first(where: { command.hasPrefix($0) }) else { return nil }
         let parts = command.dropFirst(prefix.count).split(separator: " ")
         guard parts.count == 5, let helper = Self.decoded(parts[0]), let home = Self.decoded(parts[1]),
               let id = UUID(uuidString: String(parts[2])), let previous = Self.decoded(parts[4]),

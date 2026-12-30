@@ -52,18 +52,18 @@ struct ClaudeStatusLineRow: View {
 
     private var wasteToggle: some View {
         Toggle("Show plans going to waste in Claude Code", isOn: Binding(
-                    get: { showsWaste }, set: { value in
-                        do {
-                            try statusLine.setShowsWaste(value)
-                            showsWaste = statusLine.showsWaste
-                            failure = nil
-                        } catch {
-                            failure = "Couldn’t update Claude Code’s status line. Try again."
-                        }
-                    }
-                ))
-                .font(.sans(size: 11))
-                .padding(.leading, 28)
+            get: { showsWaste }, set: { value in
+                do {
+                    try statusLine.setShowsWaste(value)
+                    showsWaste = statusLine.showsWaste
+                    failure = nil
+                } catch {
+                    failure = "Couldn’t update Claude Code’s status line. Try again."
+                }
+            }
+        ))
+        .font(.sans(size: 11))
+        .padding(.leading, 28)
     }
 
     private var isEnabled: Bool {

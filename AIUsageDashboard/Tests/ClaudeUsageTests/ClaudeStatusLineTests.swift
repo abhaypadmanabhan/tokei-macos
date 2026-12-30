@@ -288,7 +288,7 @@ extension ClaudeStatusLineTests {
         try Data("true".utf8).write(to: statusLine.readingsDirectory.appendingPathComponent("show-waste"))
         let shown = try run(command, with: payload(now: Date()))
         XCTAssertTrue(shown.starts(with: expected))
-        let note = String(decoding: shown.dropFirst(expected.count), as: UTF8.self)
+        let note = try text(shown.dropFirst(expected.count))
         XCTAssertTrue(note.contains("Codex (work): 62% unused, resets in 2 d · tokei start"))
         XCTAssertLessThan(note.trimmingCharacters(in: .whitespacesAndNewlines).count, 60)
         for (provider, age) in [("codex", 601.0), ("codex", -120.0), ("claude_code", 0.0)] {
@@ -297,12 +297,12 @@ extension ClaudeStatusLineTests {
         }
         let snapshot = home.appendingPathComponent("Library/Application Support/AIUsageDashboard/agent-snapshot.json")
         try writeWasteSnapshot(label: "person@example.com")
-        let privateOutput = String(decoding: try run(command, with: payload(now: Date())), as: UTF8.self)
+        let privateOutput = try text(run(command, with: payload(now: Date())))
         XCTAssertTrue(privateOutput.contains("Codex (account):"))
         XCTAssertFalse(privateOutput.contains("person@"))
         try writeWasteSnapshot(label: String(repeating: "a", count: 48))
         let longOutput = try run(command, with: payload(now: Date()))
-        let longNote = String(decoding: longOutput.dropFirst(expected.count), as: UTF8.self)
+        let longNote = try text(longOutput.dropFirst(expected.count))
         XCTAssertLessThan(longNote.trimmingCharacters(in: .whitespacesAndNewlines).count, 60)
         try writeWasteSnapshot(empty: true)
         XCTAssertEqual(try run(command, with: payload(now: Date())), expected)
@@ -318,16 +318,21 @@ extension ClaudeStatusLineTests {
             try statusLine.enable(helper: helper)
             try Data("true".utf8).write(to: statusLine.readingsDirectory.appendingPathComponent("show-waste"))
             try writeWasteSnapshot()
-            let output = String(decoding: try run(registration().command, with: payload(now: Date())), as: UTF8.self)
+            let output = try text(run(registration().command, with: payload(now: Date())))
             XCTAssertTrue(output.hasPrefix("previous\nCodex (work): 62% unused"))
             try statusLine.disable()
         }
     }
 
+    private func text(_ data: Data) throws -> String {
+        try XCTUnwrap(String(data: data, encoding: .utf8))
+    }
+
     private func writeWasteSnapshot(provider: String = "codex", age: TimeInterval = 0,
                                     label: String = "work", empty: Bool = false) throws {
         let now = Date()
-        let window = AgentWasteWindow(provider: provider, accountLabel: label, windowType: "weekly", windowLabel: nil,
+        let window = AgentWasteWindow(provider: provider, accountLabel: label,
+                                      windowType: "weekly", windowLabel: nil,
                                       unusedPercent: 62, resetAt: now.addingTimeInterval(2 * 86_400 + 60), observedAt: now)
         let snapshot = AgentSnapshot(generatedAt: now.addingTimeInterval(-age), providers: [],
                                      aggregateUtilizationPercent: nil, recommendation: nil,
@@ -337,7 +342,6 @@ extension ClaudeStatusLineTests {
         try AgentSnapshot.makeEncoder().encode(snapshot).write(to: url)
     }
 }
-
 
 extension ClaudeStatusLineTests {
     func testWasteSwitchUpgradesLegacyWrapperAndDisableRestoresOriginal() throws {
@@ -352,7 +356,7 @@ extension ClaudeStatusLineTests {
         XCTAssertEqual(try registration().id, registered.id)
         XCTAssertEqual(try registration().command, registered.command)
         try writeWasteSnapshot()
-        XCTAssertTrue(String(decoding: try run(registration().command, with: payload(now: Date())), as: UTF8.self)
+        XCTAssertTrue(try text(run(registration().command, with: payload(now: Date())))
             .hasPrefix("legacy\nCodex"))
         try statusLine.setShowsWaste(false)
         XCTAssertEqual(try run(registration().command, with: payload(now: Date())), Data("legacy".utf8))
