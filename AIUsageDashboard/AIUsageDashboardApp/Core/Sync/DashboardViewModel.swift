@@ -44,7 +44,10 @@ public final class DashboardViewModel: ObservableObject {
             routingExcludedProviders.insert(provider)
         }
         RoutingPreferences.save(routingExcludedProviders, in: burnDefaults)
-        Task { await syncEngine.publishRoutingPreferences() }
+        Task {
+            await syncEngine.publishRoutingPreferences()
+            await recomputeBurn(saved: true)
+        }
     }
 
     let syncEngine: SyncEngine

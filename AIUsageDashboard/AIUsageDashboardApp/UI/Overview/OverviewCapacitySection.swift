@@ -29,6 +29,12 @@ extension OverviewView {
                         capacityWeek(week)
                     }
                 }
+                if let sentence = capacity.lowUseSentence {
+                    Text(sentence)
+                        .font(.sans(size: 15, weight: .medium))
+                        .foregroundColor(PadzyTheme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("Based on stored readings; unobserved resets are not estimated.")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink4)

@@ -18,6 +18,7 @@ extension DashboardViewModel {
         let previous = burnTask
         let snapshots = visibleSnapshots
         let hiddenProviders = hiddenProviders
+        let excludedProviders = routingExcludedProviders
         let calendar = analyticsCalendar
         let now = now()
         let costs = MaxxerPlanCostStore(defaults: burnDefaults)
@@ -35,7 +36,8 @@ extension DashboardViewModel {
             let samples = capacitySamples
             let pricingSource = self.burnPricing
             let (capacity, unusedSentence, evaluation) = await Task.detached(priority: .utility) {
-                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, monthlyUSD: plans, now: now)
+                let capacity = OverviewCapacity(snapshots: snapshots, samples: samples, monthlyUSD: plans,
+                                                excludedProviders: excludedProviders, now: now)
                 let unusedSentence = unusedDollarsSentence(snapshots, samples, plans, now)
                 let evaluation = BurnEngine.evaluate(snapshots: snapshots, monthlyPlanUSD: plans, quotaSamples: samples,
                                     state: state, now: now, calendar: calendar, pricing: pricingSource(),
@@ -95,6 +97,15 @@ extension DashboardViewModel {
                                        resetAt: sample.resetAt?.addingTimeInterval(shift),
                                        sampledAt: sample.sampledAt.addingTimeInterval(shift))
                 }
+            }
+        }
+        if UserDefaults.standard.string(forKey: "TokeiProofFixture") == "demo",
+           UserDefaults.standard.bool(forKey: "TokeiDemoCapacityLowUse") {
+            samples = samples.map { sample in
+                QuotaSample(providerID: sample.providerID, accountID: sample.accountID,
+                            windowType: sample.windowType, bucketKey: sample.bucketKey,
+                            usedPercent: 10, used: sample.limit * 0.1, limit: sample.limit,
+                            resetAt: sample.resetAt, sampledAt: sample.sampledAt)
             }
         }
         return samples

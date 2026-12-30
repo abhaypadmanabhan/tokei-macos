@@ -241,18 +241,6 @@ final class OverviewCapacityTests: XCTestCase {
         XCTAssertEqual(result.weeks.map(\.usedPercent), [nil, nil, 20, 80])
     }
 
-    func testFourLowWeeksShowMonthlyCostFact() {
-        let now = Date(timeIntervalSince1970: 2_000_000_000)
-        let samples = (0..<4).map { offset in
-            reading(.codex, Double(offset * 5), now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
-        }
-        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples,
-                                      monthlyUSD: [.codex: 39], now: now)
-        // Reflection keeps this regression executable against dev before the sentence exists.
-        let sentence = Mirror(reflecting: result).children.first { $0.label == "lowUseSentence" }?.value as? String
-        XCTAssertEqual(sentence, "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
-    }
-
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,
@@ -267,4 +255,100 @@ final class OverviewCapacityTests: XCTestCase {
                     usedPercent: percent, used: percent, limit: 100,
                     resetAt: now.addingTimeInterval(100), sampledAt: now.addingTimeInterval(-100))
     }
+}
+
+extension OverviewCapacityTests {
+    func testFourLowWeeksShowMonthlyCostFact() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let samples = (0..<4).map { offset in
+            reading(.codex, Double(offset * 5), now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
+        }
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples,
+                                      monthlyUSD: [.codex: 39], now: now)
+        // Reflection keeps this regression executable against dev before the sentence exists.
+        let sentence = Mirror(reflecting: result).children.first { $0.label == "lowUseSentence" }?.value as? String
+        XCTAssertEqual(sentence, "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+    }
+
+    func testLowUseRequiresEveryWeekStrictlyBelowTwenty() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for exceptionalWeek in 0..<4 {
+            let samples = lowReadings(.codex, [10, 10, 10, 10], now)
+            let high = lowReadings(.codex, (0..<4).map { $0 == exceptionalWeek ? 20 : 10 }, now)
+            for input in [high, samples.enumerated().filter { $0.offset != exceptionalWeek }.map(\.element)] {
+                XCTAssertNil(OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: input,
+                                              now: now).lowUseSentence)
+            }
+        }
+        XCTAssertNotNil(OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: lowReadings(.codex, [19.99, 0, 10, 15], now), now: now).lowUseSentence)
+    }
+
+    func testLowUseChoosesHighestPriceThenLowestFourWeekUse() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.codex, "Codex"), plan(.cursor, "Cursor")]
+        let samples = lowReadings(.codex, [1, 1, 1, 19], now) + lowReadings(.cursor, [10, 10, 10, 0], now)
+        let priced = OverviewCapacity(snapshots: snapshots, samples: samples,
+                                      monthlyUSD: [.codex: 20, .cursor: 39], now: now)
+        XCTAssertEqual(priced.lowUseSentence,
+                       "Cursor: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+        let tied = OverviewCapacity(snapshots: snapshots, samples: samples,
+                                    monthlyUSD: [.codex: 39, .cursor: 39], now: now)
+        XCTAssertEqual(tied.lowUseSentence,
+                       "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+    }
+
+    func testLowUseWithoutValidPriceStatesOnlyTheFact() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for price in [nil, 0, -1, Double.nan, Double.infinity] as [Double?] {
+            let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+                samples: lowReadings(.codex, [0, 0, 0, 0], now),
+                monthlyUSD: price.map { [.codex: $0] } ?? [:], now: now)
+            XCTAssertEqual(result.lowUseSentence, "Codex: under 20% used in each of the last 4 weeks.")
+        }
+    }
+
+    func testLowUseOmitsRoutingExcludedPlans() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [plan(.codex, "Codex"), plan(.cursor, "Cursor")]
+        let samples = lowReadings(.codex, [0, 0, 0, 0], now) + lowReadings(.cursor, [10, 10, 10, 10], now)
+        let result = OverviewCapacity(snapshots: snapshots, samples: samples,
+            monthlyUSD: [.codex: 200, .cursor: 39], excludedProviders: [.codex], now: now)
+        XCTAssertEqual(result.lowUseSentence,
+                       "Cursor: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+        XCTAssertNil(OverviewCapacity(snapshots: snapshots, samples: samples,
+            excludedProviders: [.codex, .cursor], now: now).lowUseSentence)
+    }
+
+    func testLowUseSharedPoolUsesTheExistingCanonicalOwnerOnce() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let snapshots = [ProviderID.cursor, .grok].map { provider in
+            ProviderSnapshot(providerID: provider, displayName: provider == .grok ? "Grok" : "Cursor",
+                authStatus: .authenticated, quotaWindows: [
+                    QuotaWindow(providerID: provider, type: .weekly, used: 10, limit: 100,
+                                resetAt: now.addingTimeInterval(100), confidence: .providerReported,
+                                source: "test", bucketKey: SharedQuotaPool.superGrokBucketKey, observedAt: now)
+                ], todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+        let samples = [ProviderID.cursor, .grok].flatMap { provider in
+            (0..<4).map { offset in
+                let end = now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback)
+                return QuotaSample(providerID: provider, windowType: .weekly,
+                    bucketKey: SharedQuotaPool.superGrokBucketKey, usedPercent: 10, used: 10, limit: 100,
+                    resetAt: end.addingTimeInterval(100), sampledAt: end.addingTimeInterval(-100))
+            }
+        }
+        let result = OverviewCapacity(snapshots: SharedQuotaPool.deduplicated(snapshots, now: now),
+            samples: samples, monthlyUSD: [.cursor: 200, .grok: 30], now: now)
+        XCTAssertEqual(result.rows.count, 1)
+        XCTAssertEqual(result.lowUseSentence,
+                       "Grok: under 20% used in each of the last 4 weeks. It costs $30 a month.")
+    }
+
+    private func lowReadings(_ provider: ProviderID, _ percentages: [Double], _ now: Date) -> [QuotaSample] {
+        percentages.enumerated().map { offset, percent in
+            reading(provider, percent, now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
+        }
+    }
+
 }
