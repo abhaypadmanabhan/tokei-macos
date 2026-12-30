@@ -93,6 +93,7 @@ struct SettingsDrawer: View {
     let onClose: () -> Void
 
     @EnvironmentObject private var viewModel: DashboardViewModel
+    @State private var loginItem = LoginItemModel.live()
 
     /// What the system menu-bar item renders — shared key with `MenuBarLabel`.
     @AppStorage(MenuBarDisplayMode.storageKey)
@@ -137,11 +138,15 @@ struct SettingsDrawer: View {
                 providers: quotaProviders.filter { !ProviderMetadata.billingOnlyProviders.contains($0) },
                 displayName: displayName
             )
-            MorningBriefingSection()
+            MorningBriefingSection(loginItem: loginItem)
             BurnNudgesSection()
             appearanceSection
-            LaunchAtLoginSection()
+            LaunchAtLoginSection(loginItem: loginItem)
             versionSection
+        }
+        .onAppear { loginItem.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
         }
     }
 
