@@ -323,3 +323,54 @@ extension RouteSuggestionTests {
         XCTAssertTrue(route.spoken.contains("Grok family pool window"), route.spoken)
     }
 }
+
+
+extension RouteSuggestionTests {
+    func testTwoAccountCopyUsesInstalledCurrentHelperAndSingleAccountStaysBare() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let windows = snapshot(.codex, used: 10).quotaWindows
+        let accounts = (1...2).map {
+            ProviderAccountUsage(id: "demo-\($0)", accountID: "stable-\($0)",
+                selector: AccountSelector(env: ["CODEX_HOME": folder.path]), label: "Demo \($0)",
+                quotaWindows: windows, todayUsage: .unavailable, quotaStatus: .eligible)
+        }
+        for count in [1, 2] {
+            let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable,
+                accounts: Array(accounts.prefix(count)))
+            let snapshots = [provider, snapshot(.claudeCode, used: 70)]
+            let plan = RoutePlan.make(snapshots: snapshots, now: now)
+            let route = RouteSuggestion.make(plan, snapshots: snapshots, now: now, helperIsCurrent: true)
+            XCTAssertEqual(route.copyCommand, count == 2 ? "tokei start --for codex" : "codex")
+            let fallback = RouteSuggestion.make(plan, snapshots: snapshots, now: now, helperIsCurrent: false)
+            XCTAssertEqual(fallback.copyCommand, "codex", "missing or old helper keeps the bare command")
+            XCTAssertEqual(RouteCopy.copyCommand(for: "codex"), "codex", "start must never launch itself")
+            if count == 2 {
+                XCTAssertEqual(RouteCopy.copyCommand(for: .codex, snapshots: snapshots, now: now,
+                    accountID: "stable-2", helperIsCurrent: true), "codex", "last call names a different account")
+                XCTAssertEqual(RouteCopy.copyCommand(for: .codex, snapshots: snapshots, now: now,
+                    accountID: "stable-1", helperIsCurrent: true), "tokei start --for codex")
+            }
+        }
+    }
+
+    func testHelperVersionMissingOldCurrentAndNewer() throws {
+        XCTAssertFalse(RouteCopy.helperVersionIsCurrent(nil, appVersion: "1.2.3"))
+        XCTAssertFalse(RouteCopy.helperVersionIsCurrent("1.2.2", appVersion: "1.2.3"))
+        XCTAssertTrue(RouteCopy.helperVersionIsCurrent("1.2.3", appVersion: "1.2.3"))
+        XCTAssertTrue(RouteCopy.helperVersionIsCurrent("1.2.10", appVersion: "1.2.3"))
+        XCTAssertFalse(RouteCopy.helperVersionIsCurrent("garbage", appVersion: "1.2.3"))
+        XCTAssertFalse(RouteCopy.helperVersionIsCurrent("1.2.3", appVersion: nil))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertFalse(RouteCopy.installedHelperIsCurrent(home: folder, path: folder.path, appVersion: "1.2.3"))
+        let helper = Bundle(for: FrameCapture.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tokei")
+        let result = try ReviewCLIProbe.run(["version"])
+        let version = result.text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "tokei ", with: "")
+        XCTAssertTrue(RouteCopy.installedHelperIsCurrent(home: folder, path: helper.deletingLastPathComponent().path,
+                                                        appVersion: version))
+        XCTAssertFalse(RouteCopy.installedHelperIsCurrent(home: folder, path: helper.deletingLastPathComponent().path,
+                                                         appVersion: "9999.0.0"))
+    }
+}
