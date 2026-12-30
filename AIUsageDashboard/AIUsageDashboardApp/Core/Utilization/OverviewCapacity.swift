@@ -92,7 +92,7 @@ public struct OverviewCapacity: Equatable, Sendable {
     }
 
     private static func historyMetrics(snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                                now: Date, current: AgentPaidCapacityUsed) -> [AgentPaidCapacityUsed] {
+                                       now: Date, current: AgentPaidCapacityUsed) -> [AgentPaidCapacityUsed] {
         return (0..<4).reversed().map { offset in
             let end = now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback)
             // As in the comparison, the boundary reading belongs to the newer week.
@@ -115,14 +115,21 @@ public struct OverviewCapacity: Equatable, Sendable {
         }
     }
 
+    private struct LowUsePlan {
+        let row: Row
+        let price: Double
+        let use: Double
+    }
+
     private static func lowUseSentence(rows: [Row], metrics: [AgentPaidCapacityUsed],
-                                       monthlyUSD: [ProviderID: Double], excludedProviders: Set<ProviderID>) -> String? {
-        let candidates = rows.compactMap { row -> (row: Row, price: Double, use: Double)? in
+                                       monthlyUSD: [ProviderID: Double],
+                                       excludedProviders: Set<ProviderID>) -> String? {
+        let candidates = rows.compactMap { row -> LowUsePlan? in
             guard let provider = row.providerID, !excludedProviders.contains(provider) else { return nil }
             let usage = metrics.compactMap { PaidCapacityUsed.usedPercent(forPlan: row.id, in: $0) }
             guard usage.count == 4, usage.allSatisfy({ $0 < 20 }) else { return nil }
             let price = monthlyUSD[provider].flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
-            return (row, price, usage.reduce(0, +) / 4)
+            return LowUsePlan(row: row, price: price, use: usage.reduce(0, +) / 4)
         }.sorted {
             if $0.price != $1.price { return $0.price > $1.price }
             if $0.use != $1.use { return $0.use < $1.use }
