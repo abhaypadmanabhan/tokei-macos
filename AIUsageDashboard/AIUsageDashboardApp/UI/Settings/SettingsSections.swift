@@ -1,9 +1,8 @@
-import ServiceManagement
 import SwiftUI
 import AIUsageDashboardCore
 
 // The Settings drawer's live-quota, alert and login-item sections. Their own file because
-// each is a self-contained block with its own store; `SettingsDrawer.swift` arranges them.
+// `SettingsDrawer.swift` arranges them and shares the login-item model.
 
 /// One switch per provider that can read live quota over the network (from
 /// `ProviderMetadata`). The switch
@@ -167,6 +166,7 @@ struct QuotaAlertsSection: View {
 
 /// Morning delivery has its own opt-out and local whole-hour preference.
 struct MorningBriefingSection: View {
+    let loginItem: LoginItemModel
     @State private var authorization = NotificationAuthorizationModel.live()
     @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
     @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
@@ -175,16 +175,7 @@ struct MorningBriefingSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Morning briefing")
-            if authorization.isDenied {
-                Text("macOS is blocking Tokei's notifications, so the briefing can't reach you.")
-                    .font(.sans(size: 11))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Open System Settings") {
-                    NSWorkspace.shared.open(NotificationAuthorizationModel.settingsURL)
-                }
-                .font(.sans(size: 12, weight: .medium))
-            }
+            availabilityWarning
             Toggle("Morning briefing", isOn: $briefingEnabled)
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink2)
@@ -209,6 +200,35 @@ struct MorningBriefingSection: View {
         .task { await authorization.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await authorization.refresh() }
+        }
+    }
+
+    @ViewBuilder private var availabilityWarning: some View {
+        switch loginItem.briefingWarning(
+            briefingEnabled: briefingEnabled, alertsEnabled: notificationsEnabled,
+            notificationsDenied: authorization.isDenied
+        ) {
+        case .notificationsBlocked:
+            Text("macOS is blocking Tokei's notifications, so the briefing can't reach you.")
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open System Settings") {
+                NSWorkspace.shared.open(NotificationAuthorizationModel.settingsURL)
+            }
+            .font(.sans(size: 12, weight: .medium))
+        case .loginDisabled:
+            Text("Tokei has to be open to brief you. It won't open by itself after a restart.")
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open at login") { loginItem.setEnabled(true) }
+                .font(.sans(size: 12, weight: .medium))
+            LoginItemFailureRow(loginItem: loginItem)
+        case .loginApproval:
+            LoginItemApprovalRow(loginItem: loginItem)
+        case nil:
+            EmptyView()
         }
     }
 }
@@ -321,50 +341,53 @@ private struct AlertThresholdRow: View {
     }
 }
 
-/// Launch at login through `SMAppService.mainApp`. Its status is read back after every
-/// change, so the row shows what macOS decided, including "needs approval".
+/// Startup and the morning briefing read the same macOS status and action failures.
 struct LaunchAtLoginSection: View {
-    @State private var status = SMAppService.mainApp.status
-    @State private var failure: String?
+    let loginItem: LoginItemModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.s) {
             SectionHeading("Startup")
-            Toggle(isOn: Binding(get: { status == .enabled || status == .requiresApproval }, set: set)) {
+            Toggle(isOn: Binding(get: { loginItem.isOn }, set: loginItem.setEnabled)) {
                 Text("Open Tokei at login")
                     .font(.sans(size: 13))
                     .foregroundColor(PadzyTheme.ink2)
             }
             .toggleStyle(.padzy)
-            if status == .requiresApproval {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Needs approval in System Settings › General › Login Items.")
-                        .font(.sans(size: 11))
-                        .foregroundColor(PadzyTheme.ink3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Open") { SMAppService.openSystemSettingsLoginItems() }
-                        .buttonStyle(.plain)
-                        .font(.sans(size: 11, weight: .semibold))
-                        .foregroundColor(PadzyTheme.ink)
-                }
+            if loginItem.status == .requiresApproval {
+                LoginItemApprovalRow(loginItem: loginItem)
             }
-            if let failure {
-                Text(failure)
-                    .font(.sans(size: 11))
-                    .foregroundColor(PadzyTheme.ink3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            LoginItemFailureRow(loginItem: loginItem)
         }
-        .onAppear { status = SMAppService.mainApp.status }
     }
+}
 
-    private func set(_ enabled: Bool) {
-        do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            failure = nil
-        } catch {
-            failure = "macOS did not change it: \(error.localizedDescription). Nothing else was changed."
+private struct LoginItemApprovalRow: View {
+    let loginItem: LoginItemModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Needs approval in System Settings › General › Login Items.")
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open") { loginItem.openSettings() }
+                .buttonStyle(.plain)
+                .font(.sans(size: 11, weight: .semibold))
+                .foregroundColor(PadzyTheme.ink)
         }
-        status = SMAppService.mainApp.status
+    }
+}
+
+private struct LoginItemFailureRow: View {
+    let loginItem: LoginItemModel
+
+    var body: some View {
+        if let failure = loginItem.failure {
+            Text(failure)
+                .font(.sans(size: 11))
+                .foregroundColor(PadzyTheme.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
