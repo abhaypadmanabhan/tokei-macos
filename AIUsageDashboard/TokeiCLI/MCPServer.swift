@@ -225,7 +225,8 @@ final class MCPServer {
             case .routeRecommendation:
                 return textContent(try recommendationText(snapshot), warning: staleWarning(snapshot))
             case .route:
-                var route = RouteFormatting.output(snapshot, now: reader.now(), provider: provider, appIsRunning: reader.appIsRunning)
+                var route = RouteFormatting.output(snapshot, now: reader.now(), provider: provider,
+                                                   appIsRunning: reader.appIsRunning)
                 if let workers { route.planParallelWork(workers) }
                 return textContent(try encode(route))
             }
@@ -259,7 +260,8 @@ private extension MCPServer {
     /// Keep content[0] machine-parseable JSON; the optional second block is for models.
     func staleWarning(_ snapshot: AgentSnapshot) -> String? {
         guard snapshot.stale == true else { return nil }
-        return SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: reader.now(), appIsRunning: reader.appIsRunning)
+        return SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: reader.now(),
+                                          appIsRunning: reader.appIsRunning)
     }
 
     struct UsageSummary: Encodable {

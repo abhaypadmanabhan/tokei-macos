@@ -17,7 +17,8 @@ enum StartCommand {
             write(reader.missingSnapshotAdvice())
             return 69
         }
-        let route = RouteFormatting.output(snapshot, now: reader.now(), provider: options.provider, appIsRunning: reader.appIsRunning)
+        let route = RouteFormatting.output(snapshot, now: reader.now(), provider: options.provider,
+                                           appIsRunning: reader.appIsRunning)
         guard route.exitCode == 0 else {
             write(RouteFormatting.render(route))
             return route.exitCode

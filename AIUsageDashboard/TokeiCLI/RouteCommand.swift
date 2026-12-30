@@ -21,7 +21,8 @@ enum RouteCommand {
         }
         let result: RouteOutput
         if let snapshot = try? reader.read() {
-            result = RouteFormatting.output(snapshot, now: reader.now(), provider: provider, appIsRunning: reader.appIsRunning)
+            result = RouteFormatting.output(snapshot, now: reader.now(), provider: provider,
+                                            appIsRunning: reader.appIsRunning)
         } else {
             result = RouteOutput(generatedAt: reader.now(), stale: true, status: "unavailable", rows: [], unknown: [],
                                  advice: reader.missingSnapshotAdvice())

@@ -10,7 +10,8 @@ enum StatusCommand {
             do {
                 snapshot = try reader.read()
                 if snapshot.stale == true {
-                    advice = SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: now, appIsRunning: reader.appIsRunning)
+                    advice = SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: now,
+                                                        appIsRunning: reader.appIsRunning)
                 }
             } catch let error as SnapshotReadError {
                 FileHandle.standardError.write(Data((error.message + "\n").utf8))

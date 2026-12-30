@@ -41,7 +41,8 @@ final class StoppedAppAdviceTests: XCTestCase {
             XCTAssertFalse(content.isError)
             let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
             XCTAssertEqual(payload["advice"] as? String, expected)
-            XCTAssertEqual(Set(payload.keys), ["generatedAt", "stale", "status", "rows", "unknown", "advice", "going_to_waste"])
+            XCTAssertEqual(Set(payload.keys),
+                           ["generatedAt", "stale", "status", "rows", "unknown", "advice", "going_to_waste"])
             server.handle(line: #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_usage"}}"#)
             let usage = try XCTUnwrap(try capture.object(at: 1)["result"] as? [String: Any])
             let blocks = try XCTUnwrap(usage["content"] as? [[String: Any]])
@@ -101,7 +102,8 @@ final class StoppedAppAdviceTests: XCTestCase {
         XCTAssertTrue(status.text.contains(advice), status.text)
         let json = try ReviewCLIProbe.run(["status", "--json"], snapshot: snapshot)
         let decoded = try AgentSnapshot.makeDecoder().decode(AgentSnapshot.self, from: Data(json.text.utf8))
-        XCTAssertEqual(decoded.generatedAt.timeIntervalSince1970, snapshot.generatedAt.timeIntervalSince1970, accuracy: 1)
+        XCTAssertEqual(decoded.generatedAt.timeIntervalSince1970,
+                       snapshot.generatedAt.timeIntervalSince1970, accuracy: 1)
         XCTAssertTrue(json.stderr.contains(advice), json.stderr)
         XCTAssertEqual(json.status, 69)
     }
