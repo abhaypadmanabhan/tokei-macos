@@ -75,6 +75,30 @@ public struct ClaudeStatusLine: Sendable {
         settings.setCommand(registration.previousCommand)
         try save(settings)
         try? files.removeItem(at: readingURL(registration.id))
+        try? files.removeItem(at: wastePreferenceURL)
+    }
+
+    private var wastePreferenceURL: URL { readingsDirectory.appendingPathComponent("show-waste") }
+
+    public var showsWaste: Bool {
+        (try? Data(contentsOf: wastePreferenceURL)) == Data("true".utf8)
+    }
+
+    public func setShowsWaste(_ enabled: Bool) throws {
+        var settings = try settings()
+        guard let registration = settings.registration, registration.home == home.path,
+              registration.matches(accountID) else { throw SetupError.settingsChanged }
+        // Upgrade old wrappers while preserving the original command and reading identity.
+        settings.setCommand(registration.command)
+        try save(settings)
+        try checkReadingsDirectory()
+        try Data((enabled ? "true" : "false").utf8).write(to: wastePreferenceURL, options: .atomic)
+    }
+
+    public func showsWaste(registrationID: UUID, configOverride: String?) -> Bool {
+        guard showsWaste, let registration = try? settings().registration else { return false }
+        return registration.id == registrationID && registration.home == home.path
+            && registration.matches(accountID) && registration.matches(accountID(for: configOverride))
     }
 
     /// Called by the bundled status-line executable. A replaced entry, changed account,

@@ -51,18 +51,22 @@ struct ClaudeStatusRegistration {
     }
 
     init?(command: String) {
-        guard command.hasPrefix(Self.commandPrefix) else { return nil }
-        let parts = command.dropFirst(Self.commandPrefix.count).split(separator: " ")
+        let prefixes = [Self.commandPrefix, Self.legacyPrefix]
+        guard let prefix = prefixes.first(where: { command.hasPrefix($0) }) else { return nil }
+        let parts = command.dropFirst(prefix.count).split(separator: " ")
         guard parts.count == 5, let helper = Self.decoded(parts[0]), let home = Self.decoded(parts[1]),
               let id = UUID(uuidString: String(parts[2])), let previous = Self.decoded(parts[4]),
               parts[3].count == 64, parts[3].allSatisfy({ "0123456789abcdef".contains($0) }) else { return nil }
         self.init(helper: helper, home: home, id: id, identity: String(parts[3]),
                   previousCommand: previous.isEmpty ? nil : previous)
-        guard self.command == command else { return nil }
+        guard self.command == command || legacyCommand == command else { return nil }
     }
 
-    var command: String {
-        Self.commandPrefix + [
+    var command: String { Self.commandPrefix + arguments }
+    var legacyCommand: String { Self.legacyPrefix + arguments }
+
+    private var arguments: String {
+        [
             Self.encoded(helper), Self.encoded(home), id.uuidString, identity, Self.encoded(previousCommand ?? "")
         ].joined(separator: " ")
     }
@@ -81,12 +85,28 @@ struct ClaudeStatusRegistration {
     }
 
     // The previous command lives in the settings entry itself, with shell-safe arguments.
-    // Keep an exact in-memory copy of stdin (including final newlines), and let only the
-    // previous command own stdout. It still runs if Tokei is moved, removed, or fails.
+    // Keep stdin byte-for-byte. The previous command prints before Tokei and still
+    // runs if Tokei is moved, removed, or fails. Keep parsing the prior wrapper.
     private static let commandPrefix = "/bin/sh -c '" + wrapper.replacingOccurrences(of: "'", with: "'\\''")
         + "' tokei-claude-statusline-v1 "
 
+    private static let legacyPrefix = "/bin/sh -c '" + legacyWrapper.replacingOccurrences(of: "'", with: "'\\''")
+        + "' tokei-claude-statusline-v1 "
+
     private static let wrapper = """
+    decode() { printf '%s' "${1#b}" | /usr/bin/base64 -D; }
+    helper=$(decode "$1"; printf .)
+    home=$(decode "$2"; printf .)
+    original=$(decode "$5"; printf .)
+    input=$(/bin/cat; printf .)
+    if [ "$original" != "." ]; then
+        printf '%s' "${input%.}" | /bin/sh -c "${original%.}"
+    fi
+    printf '%s' "${input%.}" | "${helper%.}" _claude-statusline "${home%.}" "$3" 2>/dev/null
+    exit 0
+    """
+
+    private static let legacyWrapper = """
     decode() { printf '%s' "${1#b}" | /usr/bin/base64 -D; }
     helper=$(decode "$1"; printf .)
     home=$(decode "$2"; printf .)
