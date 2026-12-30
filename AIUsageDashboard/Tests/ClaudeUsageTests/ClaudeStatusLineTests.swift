@@ -333,7 +333,8 @@ extension ClaudeStatusLineTests {
         let now = Date()
         let window = AgentWasteWindow(provider: provider, accountLabel: label,
                                       windowType: "weekly", windowLabel: nil,
-                                      unusedPercent: 62, resetAt: now.addingTimeInterval(2 * 86_400 + 60), observedAt: now)
+                                      unusedPercent: 62, resetAt: now.addingTimeInterval(2 * 86_400 + 60),
+                                      observedAt: now)
         let snapshot = AgentSnapshot(generatedAt: now.addingTimeInterval(-age), providers: [],
                                      aggregateUtilizationPercent: nil, recommendation: nil,
                                      route: AgentRoute(generatedAt: now.addingTimeInterval(-age), rows: [], unknown: [],
