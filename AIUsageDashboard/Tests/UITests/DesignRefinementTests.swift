@@ -131,6 +131,9 @@ final class DesignRefinementTests: XCTestCase {
         guard managerName.trimmingCharacters(in: .whitespacesAndNewlines) == "Aqua" else {
             throw XCTSkip("needs an Aqua launchd session for focus rendering (#180)")
         }
+        if session?["CGSSessionScreenIsLocked"] as? Bool == true {
+            throw XCTSkip("screen is locked; focus pixels not checked")
+        }
     }
 
     func testRealPrimaryButtonReceivesClicksInItsPaddingAndKeepsTextContrast() throws {
