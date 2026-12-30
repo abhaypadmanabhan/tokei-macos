@@ -119,6 +119,27 @@ final class RouteTerminalLaunchTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
     }
 
+    func testDemoSnapshotIsPassedLiterallyAndRealHelperStartsOnlyTheFakeAgent() throws {
+        let actualHelper = Bundle(for: FrameCapture.self).bundleURL.deletingLastPathComponent()
+            .appendingPathComponent("tokei")
+        let now = Date()
+        let row = AgentRouteRow(id: "codex", provider: "codex", providerName: "Codex", accountLabel: nil,
+            windowType: "weekly", windowLabel: nil, remainingPercent: 70,
+            resetAt: now.addingTimeInterval(300), secondsToReset: nil, paceState: nil,
+            disposition: "ready", reason: "fictional", validUntil: now.addingTimeInterval(300), expiringAt: nil)
+        let value = AgentSnapshot(generatedAt: now, providers: [], aggregateUtilizationPercent: nil,
+            recommendation: nil, route: AgentRoute(generatedAt: now, rows: [row], unknown: []))
+        let snapshot = root.appendingPathComponent("demo snapshot ' $ `\n.json")
+        try AgentSnapshot.makeEncoder().encode(value).write(to: snapshot)
+        let actual = RouteTerminalLaunch(provider: "codex", helper: actualHelper, searchPath: bin.path)
+        let file = try actual.prepare(in: commands, folder: root, snapshot: snapshot)
+        let output = try execute(file)
+        XCTAssertEqual(output.0, 37, output.1)
+        XCTAssertTrue(output.1.contains("Starting Codex:"), output.1)
+        XCTAssertTrue(output.1.hasSuffix(root.resolvingSymlinksInPath().path + "\n"), output.1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     private func execute(_ file: URL) throws -> (Int32, String) {
         let process = Process()
         process.executableURL = file

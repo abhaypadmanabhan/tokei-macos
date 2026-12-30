@@ -36,7 +36,7 @@ public struct RouteTerminalLaunch {
         return usableFolder(folder) ? folder : nil
     }
 
-    public func prepare(in directory: URL, folder: URL) throws -> URL {
+    public func prepare(in directory: URL, folder: URL, snapshot: URL? = nil) throws -> URL {
         guard isAvailable else { throw LaunchError.unavailable }
         guard Self.usableFolder(folder) else { throw LaunchError.folderUnavailable }
         let manager = FileManager.default
@@ -54,12 +54,13 @@ public struct RouteTerminalLaunch {
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         do {
+            let snapshotEnvironment = snapshot.map { "export TOKEI_SNAPSHOT_PATH=\(Self.quote($0.path))\n" } ?? ""
             let script = """
             #!/bin/sh
             /bin/rm -- \(Self.quote(file.path)) || exit 1
             cd -- \(Self.quote(folder.path)) || exit 1
             export PATH=\(Self.quote(searchPath))
-            exec \(Self.quote(helper.path)) start --for \(Self.quote(provider))
+            \(snapshotEnvironment)exec \(Self.quote(helper.path)) start --for \(Self.quote(provider))
 
             """
             try handle.write(contentsOf: Data(script.utf8))

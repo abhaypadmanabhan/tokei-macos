@@ -7,6 +7,16 @@ struct RouteStartButton: View {
     let suggestion: RouteSuggestion
     @State private var launching = false
     @State private var failure: String?
+    @State private var demoFolder: URL?
+
+    private var rememberedFolder: URL? {
+        #if DEBUG
+        if DemoFixture.isActive {
+            return demoFolder.flatMap { RouteTerminalLaunch.usableFolder($0) ? $0 : nil }
+        }
+        #endif
+        return RouteTerminalLaunch.rememberedFolder(in: .standard)
+    }
 
     private var launch: RouteTerminalLaunch? {
         guard suggestion.copyCommand != nil, let provider = suggestion.target else { return nil }
@@ -61,16 +71,22 @@ struct RouteStartButton: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.directoryURL = RouteTerminalLaunch.rememberedFolder(in: .standard)
+        panel.directoryURL = rememberedFolder
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let folder = panel.url,
               RouteTerminalLaunch.usableFolder(folder) else { return nil }
+        #if DEBUG
+        if DemoFixture.isActive {
+            demoFolder = folder
+            return folder
+        }
+        #endif
         UserDefaults.standard.set(folder.path, forKey: "routeProjectFolder")
         return folder
     }
 
     private func start(_ launch: RouteTerminalLaunch) {
-        guard let folder = RouteTerminalLaunch.rememberedFolder(in: .standard) ?? chooseFolder() else { return }
+        guard let folder = rememberedFolder ?? chooseFolder() else { return }
         guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
             failure = "Terminal couldn't be found."
             return
@@ -78,7 +94,17 @@ struct RouteStartButton: View {
         do {
             let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                 appropriateFor: nil, create: true).appendingPathComponent("Tokei/LaunchCommands", isDirectory: true)
-            let file = try launch.prepare(in: directory, folder: folder)
+            var snapshot: URL?
+            #if DEBUG
+            if DemoFixture.isActive {
+                guard let demoSnapshot = DemoFixture.launchSnapshotURL else {
+                    failure = "The demo snapshot isn't ready. Try Start after the next sync."
+                    return
+                }
+                snapshot = demoSnapshot
+            }
+            #endif
+            let file = try launch.prepare(in: directory, folder: folder, snapshot: snapshot)
             launching = true
             // Launch Services opens a document, with no Apple Events or Automation grant.
             NSWorkspace.shared.open([file], withApplicationAt: terminal,

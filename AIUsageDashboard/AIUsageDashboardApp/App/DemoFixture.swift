@@ -19,6 +19,8 @@ private func demoReadingTime() -> Date {
 /// `DemoFixtureTests` checks the whole set for a home-directory path or an `@`.
 enum DemoFixture {
     static let launchValue = "demo"
+    /// Start's bundled helper must read this fictional snapshot, never the real account store.
+    @MainActor static var launchSnapshotURL: URL?
     /// Settings the screens read from `UserDefaults`, fixed for the demo: plan prices, every
     /// agent shown, live quota on. Merged into the argument domain, which is never saved, so
     /// the real preferences are neither read for these keys nor changed.
@@ -70,6 +72,7 @@ enum DemoFixture {
             URL(fileURLWithPath: name).lastPathComponent, isDirectory: true
         )
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        launchSnapshotURL = folder.appendingPathComponent(AgentSnapshot.defaultFileName)
         let series = QuotaSeriesStore(directory: folder)
         let providers: [any UsageProvider] = ProviderOrder.demo.map { DemoProvider(id: $0) }
         let proofInterval = UserDefaults.standard.double(forKey: "TokeiProofRefreshInterval")
