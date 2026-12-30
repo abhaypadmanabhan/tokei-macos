@@ -91,8 +91,7 @@ public struct MorningBriefing: Sendable {
         let label = window.windowLabel ?? (window.windowType == .fiveHour ? "5-hour" : window.windowType.rawValue)
         let account = window.accountLabel.map { " (\($0))" } ?? ""
         var value = ""
-        if window.windowType == .weekly,
-           let monthly = planCosts?.monthlyUSD(for: window.providerID.rawValue) {
+        if window.windowType == .weekly, let monthly = planCosts?.monthlyUSD(for: window.providerID.rawValue) {
             let weekly = monthly * (7.0 / 30)
             let unused = (weekly * (window.unusedPercent / 100)).rounded()
             if unused >= 1 {

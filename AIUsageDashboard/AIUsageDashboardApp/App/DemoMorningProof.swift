@@ -66,9 +66,8 @@ extension DemoFixture {
             input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
                                      used: outcome == "down" ? 65 : 38)
         }
-        if UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary") {
-            input = summarySnapshots(demoSnapshots, now: morning)
-        }
+        input = UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary")
+            ? summarySnapshots(demoSnapshots, now: morning) : input
         let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
                                              planCosts: MaxxerPlanCostStore(defaults: store))
         let summary = outcome == "down" || outcome == "still" ? nil

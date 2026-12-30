@@ -42,7 +42,8 @@ final class MorningBriefingRouteTests: XCTestCase {
         XCTAssertEqual(value.window.providerID, .claudeCode)
         XCTAssertEqual(RoutePlan.make(snapshots: input, now: now).recommendation?.providerID, .codex)
         XCTAssertEqual(value.body, "Claude Code weekly: 60% unused, resets Tue 08:00. " +
-                       "Its 5-hour window is nearly full until Mon 10:00, so start with Codex.")
+                       "Its 5-hour window is nearly full until Mon 10:00, so start with Codex. " +
+                       "Also going to waste: Codex (50%).")
     }
 
     func testSameProviderDifferentAccountUsesWastedAccountsWindow() throws {
