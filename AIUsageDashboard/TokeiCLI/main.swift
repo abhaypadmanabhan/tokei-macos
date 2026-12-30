@@ -27,6 +27,8 @@ func printUsage(to handle: FileHandle = .standardOutput) {
       tokei limits --json     Print the versioned quota limits export
       tokei guard [--provider P] [--min-headroom N]  Exit 0 when fresh headroom meets N (default 15)
       tokei route [--json] [--for <agent>]  Rank flat-rate plans for the next task
+      tokei start [--print] [--for <provider ID>] [-- <agent args>]
+                              Open the next ready agent in the current folder
       tokei burn              Show expiring plan windows, today's goal and streak
       tokei mcp               Run the read-only stdio MCP server (4 tools)
       tokei mcp install [--client claude|codex|cursor|all] [--dry-run]
@@ -64,6 +66,8 @@ case "guard":
     exit(GuardCommand.run(arguments: Array(arguments.dropFirst())))
 case "route":
     exit(RouteCommand.run(arguments: Array(arguments.dropFirst())))
+case "start":
+    exit(StartCommand.run(arguments: Array(arguments.dropFirst())))
 case "install":
     exit(AgentCommands.install(Array(arguments.dropFirst())))
 case "burn":

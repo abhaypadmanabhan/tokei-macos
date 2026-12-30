@@ -40,9 +40,9 @@ final class BurnViewModelTests: XCTestCase {
         let model = DashboardViewModel(syncEngine: sync, store: store, calendar: f.calendar, now: { clock?.withLock { $0 } ?? f.now },
                                        burnStateStore: burnStore, quotaSeriesStore: quota, burnDefaults: defaults,
                                        burnPricing: { offMain.withLock { $0 = !Thread.isMainThread }; return f.pricing },
-                                       notifyBurn: { snapshot, _ in
+                                       notifyBurn: { snapshot, _, providers in
                                            if let notificationGate { await notificationGate.wait() }
-                                           await probe.add(snapshot)
+                                           await probe.add(snapshot, providers: providers)
                                        })
         return (model, sync, burnStore, store, watcher)
     }
@@ -85,6 +85,9 @@ final class BurnViewModelTests: XCTestCase {
         XCTAssertTrue(state.initialized)
         let notified = await delivered(probe, count: 1)
         XCTAssertEqual(notified, [model.burn])
+        let providers = await probe.providers
+        XCTAssertEqual(providers.map(\.providerID), [.codex])
+        XCTAssertEqual(providers.first?.availability, .installed)
     }
 
     func testSavedComputesWithoutMomentsNudgesOrChangingDurableStateThenLiveUpdates() async throws {
@@ -264,7 +267,11 @@ private struct BurnProvider: UsageProvider {
 
 private actor BurnProbe {
     private(set) var snapshots: [BurnSnapshot] = []
-    func add(_ snapshot: BurnSnapshot) { snapshots.append(snapshot) }
+    private(set) var providers: [ProviderSnapshot] = []
+    func add(_ snapshot: BurnSnapshot, providers: [ProviderSnapshot]) {
+        snapshots.append(snapshot)
+        self.providers = providers
+    }
 }
 
 private actor BurnEvaluationGate {
