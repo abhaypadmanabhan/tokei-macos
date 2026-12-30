@@ -35,11 +35,13 @@ public struct OverviewCapacity: Equatable, Sendable {
     public let total: String
     public let comparison: String?
     public let briefingSentence: String?
+    public let lowUseSentence: String?
 
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                monthlyUSD: [ProviderID: Double] = [:], now: Date) {
+                monthlyUSD: [ProviderID: Double] = [:], excludedProviders: Set<ProviderID> = [], now: Date) {
         let metric = PaidCapacityUsed.calculate(snapshots: snapshots, samples: samples, now: now)
-        weeks = Self.history(snapshots: snapshots, samples: samples, now: now, current: metric)
+        let metrics = Self.historyMetrics(snapshots: snapshots, samples: samples, now: now, current: metric)
+        weeks = Self.history(metrics)
         if let weeks = PaidCapacityUsed.comparisonPercentages(snapshots: snapshots, samples: samples, now: now) {
             let current = Int(weeks.current.rounded())
             let previous = Int(weeks.previous.rounded())
@@ -82,19 +84,24 @@ public struct OverviewCapacity: Equatable, Sendable {
             if $0.row.providerName != $1.row.providerName { return $0.row.providerName < $1.row.providerName }
             return $0.row.id < $1.row.id
         }.map(\.row)
+        lowUseSentence = Self.lowUseSentence(rows: rows, metrics: metrics, monthlyUSD: monthlyUSD,
+                                             excludedProviders: excludedProviders)
         let covered = rows.filter { !$0.hasNoReadings }.count
         let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
         total = "\(title): \(Self.description(metric.usedPercent))"
     }
 
-    private static func history(snapshots: [ProviderSnapshot], samples: [QuotaSample],
-                                now: Date, current: AgentPaidCapacityUsed) -> [Week] {
-        let metrics = (0..<4).reversed().map { offset in
+    private static func historyMetrics(snapshots: [ProviderSnapshot], samples: [QuotaSample],
+                                       now: Date, current: AgentPaidCapacityUsed) -> [AgentPaidCapacityUsed] {
+        return (0..<4).reversed().map { offset in
             let end = now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback)
             // As in the comparison, the boundary reading belongs to the newer week.
             return offset == 0 ? current : PaidCapacityUsed.calculate(
                 snapshots: snapshots, samples: samples.filter { $0.sampledAt < end }, now: end)
         }
+    }
+
+    private static func history(_ metrics: [AgentPaidCapacityUsed]) -> [Week] {
         guard metrics.filter({ $0.usedPercent != nil }).count >= 2 else { return [] }
         let plans = metrics.map { metric in
             Set(metric.windows.filter { $0.usedPercent != nil }.map(\.plan))
@@ -106,6 +113,34 @@ public struct OverviewCapacity: Equatable, Sendable {
             return Week(id: index, label: labels[index], usedPercent: metric.usedPercent,
                         coverage: coverageDiffers ? "\(plans[index].count) of \(total) plans" : nil)
         }
+    }
+
+    private struct LowUsePlan {
+        let row: Row
+        let price: Double
+        let use: Double
+    }
+
+    private static func lowUseSentence(rows: [Row], metrics: [AgentPaidCapacityUsed],
+                                       monthlyUSD: [ProviderID: Double],
+                                       excludedProviders: Set<ProviderID>) -> String? {
+        let candidates = rows.compactMap { row -> LowUsePlan? in
+            guard let provider = row.providerID, !excludedProviders.contains(provider) else { return nil }
+            let usage = metrics.compactMap { PaidCapacityUsed.usedPercent(forPlan: row.id, in: $0) }
+            guard usage.count == 4, usage.allSatisfy({ $0 < 20 }) else { return nil }
+            let price = monthlyUSD[provider].flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? 0
+            return LowUsePlan(row: row, price: price, use: usage.reduce(0, +) / 4)
+        }.sorted {
+            if $0.price != $1.price { return $0.price > $1.price }
+            if $0.use != $1.use { return $0.use < $1.use }
+            return $0.row.id < $1.row.id
+        }
+        guard let plan = candidates.first else { return nil }
+        let fact = "\(plan.row.providerName): under 20% used in each of the last 4 weeks."
+        guard plan.price > 0 else { return fact }
+        let price = plan.price.formatted(.number.locale(Locale(identifier: "en_US"))
+            .precision(.fractionLength(0...2)))
+        return fact + " It costs $\(price) a month."
     }
 
     private static func description(_ percent: Double?) -> String {
