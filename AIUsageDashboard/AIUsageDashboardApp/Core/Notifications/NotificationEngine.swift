@@ -1,8 +1,6 @@
 import Foundation
 import UserNotifications
 
-// MARK: - Clock
-
 /// Injectable source of "now" so threshold logic can be tested deterministically.
 public protocol Clock: Sendable {
     func now() -> Date
@@ -12,8 +10,6 @@ public struct SystemClock: Clock {
     public init() {}
     public func now() -> Date { Date() }
 }
-
-// MARK: - Notification Center
 
 /// Abstracted notification center so tests never touch the real UNUserNotificationCenter.
 public protocol UserNotificationCenter: Sendable {
