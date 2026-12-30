@@ -324,7 +324,6 @@ extension RouteSuggestionTests {
     }
 }
 
-
 extension RouteSuggestionTests {
     func testTwoAccountCopyUsesInstalledCurrentHelperAndSingleAccountStaysBare() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -367,10 +366,12 @@ extension RouteSuggestionTests {
         XCTAssertFalse(RouteCopy.installedHelperIsCurrent(home: folder, path: folder.path, appVersion: "1.2.3"))
         let helper = Bundle(for: FrameCapture.self).bundleURL.deletingLastPathComponent().appendingPathComponent("tokei")
         let result = try ReviewCLIProbe.run(["version"])
-        let version = result.text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "tokei ", with: "")
-        XCTAssertTrue(RouteCopy.installedHelperIsCurrent(home: folder, path: helper.deletingLastPathComponent().path,
+        let version = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "tokei ", with: "")
+        let path = helper.deletingLastPathComponent().path
+        XCTAssertTrue(RouteCopy.installedHelperIsCurrent(home: folder, path: path,
                                                         appVersion: version))
-        XCTAssertFalse(RouteCopy.installedHelperIsCurrent(home: folder, path: helper.deletingLastPathComponent().path,
+        XCTAssertFalse(RouteCopy.installedHelperIsCurrent(home: folder, path: path,
                                                          appVersion: "9999.0.0"))
     }
 }

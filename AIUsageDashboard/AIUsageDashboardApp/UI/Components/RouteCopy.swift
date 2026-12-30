@@ -96,14 +96,12 @@ struct RouteSuggestion: Equatable {
                 return RouteSuggestion(
                     state: .none, title: "No plan to compare yet", window: nil,
                     detail: "Tokei suggests where to send work once two agents on a plan report live quota.",
-                    target: nil, others: []
-                )
+                    target: nil, others: [])
             }
             return RouteSuggestion(
                 state: .waiting, title: "Waiting for fresh readings", window: nil,
                 detail: "No plan has a fresh, confirmed reading right now. Tokei suggests one after the next sync.",
-                target: nil, others: []
-            )
+                target: nil, others: [])
         }
         guard let pick = plan.recommendation else {
             let soonest = plan.rows.compactMap { row in row.resetAt.map { (row, $0) } }.min { $0.1 < $1.1 }
@@ -120,8 +118,7 @@ struct RouteSuggestion: Equatable {
                 state: .onlyOne, title: "One plan reporting", window: nil,
                 detail: "With one plan there is nothing to choose between. \(name(first)) has "
                     + "\(percent(first.remainingPercent)) left.\(staleNote)",
-                target: nil, others: []
-            )
+                target: nil, others: [])
         }
         // The waste reason reports its own unused window; keep the binding quota here.
         // Expiry and pace reasons omit capacity. Add the one quota reading here, in

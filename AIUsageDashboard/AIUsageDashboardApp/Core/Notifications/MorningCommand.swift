@@ -38,7 +38,9 @@ public extension RouteCopy {
         path: String = ProcessInfo.processInfo.environment["PATH"] ?? "",
         appVersion: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     ) -> Bool {
-        let candidates = path.split(separator: ":").map { URL(fileURLWithPath: String($0)).appendingPathComponent("tokei") }
+        let candidates = path.split(separator: ":").map {
+            URL(fileURLWithPath: String($0)).appendingPathComponent("tokei")
+        }
             + [home.appendingPathComponent(".local/bin/tokei")]
         guard let helper = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }),
               let info = CFBundleCopyInfoDictionaryForURL(helper.resolvingSymlinksInPath() as CFURL) as? [String: Any],
