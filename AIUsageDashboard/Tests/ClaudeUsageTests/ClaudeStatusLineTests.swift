@@ -275,3 +275,53 @@ final class ClaudeStatusLineTests: XCTestCase {
         return result
     }
 }
+
+
+extension ClaudeStatusLineTests {
+    func testWasteNoteOptInAndSnapshotFailuresThroughInstalledCommand() throws {
+        let original = "printf 'original\\n\\033[32munchanged\\033[0m'"
+        try writeSettings(["statusLine": ["type": "command", "command": original]])
+        try statusLine.enable(helper: helper)
+        let command = try registration().command
+        let expected = Data("original\n\u{1B}[32munchanged\u{1B}[0m".utf8)
+        try writeWasteSnapshot()
+        XCTAssertEqual(try run(command, with: payload(now: Date())), expected)
+        try Data("true".utf8).write(to: statusLine.readingsDirectory.appendingPathComponent("show-waste"))
+        let shown = try run(command, with: payload(now: Date()))
+        XCTAssertTrue(shown.starts(with: expected))
+        let note = String(decoding: shown.dropFirst(expected.count), as: UTF8.self)
+        XCTAssertTrue(note.contains("Codex (work): 62% unused, resets in 2 d · tokei start"))
+        XCTAssertLessThan(note.trimmingCharacters(in: .whitespacesAndNewlines).count, 60)
+        for (provider, age) in [("codex", 601.0), ("claude_code", 0.0)] {
+            try writeWasteSnapshot(provider: provider, age: age)
+            XCTAssertEqual(try run(command, with: payload(now: Date())), expected)
+        }
+        let snapshot = home.appendingPathComponent("Library/Application Support/AIUsageDashboard/agent-snapshot.json")
+        try Data("broken".utf8).write(to: snapshot)
+        XCTAssertEqual(try run(command, with: payload(now: Date())), expected)
+    }
+
+    func testWasteNoteFollowsFailingAndSlowPreviousCommands() throws {
+        for original in ["printf previous; exit 7", "/bin/sleep 0.2; printf previous"] {
+            try writeSettings(["statusLine": ["type": "command", "command": original]])
+            try statusLine.enable(helper: helper)
+            try Data("true".utf8).write(to: statusLine.readingsDirectory.appendingPathComponent("show-waste"))
+            try writeWasteSnapshot()
+            let output = String(decoding: try run(registration().command, with: payload(now: Date())), as: UTF8.self)
+            XCTAssertTrue(output.hasPrefix("previous\nCodex (work): 62% unused"))
+            try statusLine.disable()
+        }
+    }
+
+    private func writeWasteSnapshot(provider: String = "codex", age: TimeInterval = 0) throws {
+        let now = Date()
+        let window = AgentWasteWindow(provider: provider, accountLabel: "work", windowType: "weekly", windowLabel: nil,
+                                      unusedPercent: 62, resetAt: now.addingTimeInterval(2 * 86_400 + 60), observedAt: now)
+        let snapshot = AgentSnapshot(generatedAt: now.addingTimeInterval(-age), providers: [],
+                                     aggregateUtilizationPercent: nil, recommendation: nil,
+                                     route: AgentRoute(generatedAt: now.addingTimeInterval(-age), rows: [], unknown: [],
+                                                       goingToWaste: [window]))
+        let url = home.appendingPathComponent("Library/Application Support/AIUsageDashboard/agent-snapshot.json")
+        try AgentSnapshot.makeEncoder().encode(snapshot).write(to: url)
+    }
+}
