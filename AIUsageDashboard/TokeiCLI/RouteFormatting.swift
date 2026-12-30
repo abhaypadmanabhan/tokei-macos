@@ -168,6 +168,15 @@ enum RouteFormatting {
         return lines.joined(separator: "\n")
     }
 
+    static func statusLine(_ snapshot: AgentSnapshot, now: Date) -> String? {
+        guard let window = output(snapshot, now: now, appIsRunning: { nil }).goingToWaste
+            .first(where: { $0.provider != "claude_code" }) else { return nil }
+        let suffix = ": \(Int(window.unusedPercent.rounded()))% unused, resets in "
+            + "\(countdown(window.resetAt.timeIntervalSince(now))) · tokei start"
+        let name = providerName(window.provider) + (window.accountLabel.map { " (\($0))" } ?? "")
+        return String(name.prefix(max(0, 59 - suffix.count))) + suffix
+    }
+
     static func countdown(_ seconds: TimeInterval) -> String {
         guard seconds > 0 else { return "now" }
         let minutes = Int((seconds / 60).rounded(.up))
