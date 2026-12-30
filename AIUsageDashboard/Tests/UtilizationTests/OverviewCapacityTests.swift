@@ -241,6 +241,18 @@ final class OverviewCapacityTests: XCTestCase {
         XCTAssertEqual(result.weeks.map(\.usedPercent), [nil, nil, 20, 80])
     }
 
+    func testFourLowWeeksShowMonthlyCostFact() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let samples = (0..<4).map { offset in
+            reading(.codex, Double(offset * 5), now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
+        }
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples,
+                                      monthlyUSD: [.codex: 39], now: now)
+        // Reflection keeps this regression executable against dev before the sentence exists.
+        let sentence = Mirror(reflecting: result).children.first { $0.label == "lowUseSentence" }?.value as? String
+        XCTAssertEqual(sentence, "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+    }
+
     private func plan(_ provider: ProviderID, _ name: String) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: provider, type: .weekly,
