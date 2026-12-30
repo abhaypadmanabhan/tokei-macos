@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 // See the note in MCPServer.swift: set only on this file's copy in the test bundle.
 #if TOKEI_CLI_TESTS
@@ -44,14 +45,45 @@ enum SnapshotReadError: Error {
 struct SnapshotReader {
     let fileURL: URL
     let now: () -> Date
+    let appIsRunning: () -> Bool?
 
     init(
         fileURL: URL = SnapshotReader.defaultFileURL(),
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        appIsRunning: @escaping () -> Bool? = SnapshotReader.releaseAppIsRunning
     ) {
         self.fileURL = fileURL
         self.now = now
+        self.appIsRunning = appIsRunning
     }
+
+    /// Query live processes by the release identity; Debug and similarly named
+    /// processes do not establish that the release app is refreshing readings.
+    static func releaseAppIsRunning() -> Bool? {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "ai.padzy.tokei").isEmpty
+    }
+
+    func missingSnapshotAdvice() -> String {
+        if appIsRunning() == false {
+            return "Tokei isn't running. No usage snapshot is available. Open it with: open -a Tokei"
+        }
+        return "No usage snapshot is available. Launch Tokei and retry."
+    }
+
+    static func staleAdvice(generatedAt: Date, now: Date, appIsRunning: () -> Bool?) -> String {
+        let refresh = staleRefreshAdvice
+        guard let running = appIsRunning() else { return refresh }
+        let seconds = max(0, now.timeIntervalSince(generatedAt))
+        let unit = seconds >= 86_400 ? (86_400.0, "day") : seconds >= 3_600 ? (3_600.0, "hour")
+            : seconds >= 60 ? (60.0, "minute") : (1.0, "second")
+        let count = Int(seconds / unit.0)
+        let age = "\(count) \(unit.1)\(count == 1 ? "" : "s")"
+        let lastReading = "Last reading: \(age) ago."
+        return running ? "\(refresh) \(lastReading)"
+            : "Tokei isn't running. \(lastReading) Open it with: open -a Tokei"
+    }
+
+    static let staleRefreshAdvice = "Plan readings are out of date. Refresh Tokei before routing work."
 
     /// The app-support snapshot path, unless `TOKEI_SNAPSHOT_PATH` overrides it — a
     /// hook for tests and for pointing the helper at a non-default location.

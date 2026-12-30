@@ -14,10 +14,11 @@ enum StatusFormatting {
         return formatter
     }()
 
-    static func table(for snapshot: AgentSnapshot) -> String {
+    static func table(for snapshot: AgentSnapshot, advice: String? = nil) -> String {
         var lines: [String] = []
         lines.append("Tokei — agent usage snapshot (schema v\(snapshot.schemaVersion))")
         lines.append(headerLine(for: snapshot))
+        if let advice { lines.append(advice) }
         if let aggregate = snapshot.aggregateUtilizationPercent {
             lines.append("Aggregate utilization: \(percent(aggregate))%")
         } else {

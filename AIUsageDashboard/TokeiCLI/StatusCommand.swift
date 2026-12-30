@@ -6,12 +6,17 @@ enum StatusCommand {
         do {
             let now = reader.now()
             var snapshot: AgentSnapshot
+            var advice: String?
             do {
                 snapshot = try reader.read()
+                if snapshot.stale == true {
+                    advice = SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: now, appIsRunning: reader.appIsRunning)
+                }
             } catch let error as SnapshotReadError {
                 FileHandle.standardError.write(Data((error.message + "\n").utf8))
                 snapshot = AgentSnapshot(generatedAt: now, providers: [], aggregateUtilizationPercent: nil,
                                          recommendation: nil, stale: true)
+                advice = reader.missingSnapshotAdvice()
             }
             if snapshot.paidCapacityUsed == nil {
                 snapshot.paidCapacityUsed = AgentPaidCapacityUsed(
@@ -19,6 +24,7 @@ enum StatusCommand {
                     usedPercent: nil, windows: [], excluded: [])
             }
             if json {
+                if let advice { FileHandle.standardError.write(Data((advice + "\n").utf8)) }
                 let encoder = AgentSnapshot.makeEncoder()
                 encoder.outputFormatting.insert(.prettyPrinted)
                 let data = try encoder.encode(snapshot)
@@ -28,7 +34,7 @@ enum StatusCommand {
                 }
                 print(text)
             } else {
-                print(StatusFormatting.table(for: snapshot))
+                print(StatusFormatting.table(for: snapshot, advice: advice))
             }
             // A stale read still succeeds — it's flagged in the output, not an error.
             return snapshot.paidCapacityUsed?.usedPercent == nil ? 69 : 0
