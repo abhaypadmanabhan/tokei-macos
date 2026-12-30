@@ -78,7 +78,8 @@ final class RouteMCPTests: XCTestCase {
 
     func testMissingSnapshotExplainsAbsenceWithoutExposingItsPath() throws {
         let capture = FrameCapture()
-        let server = MCPServer(reader: SnapshotReader(fileURL: CLITestSupport.missingSnapshotURL()),
+        let reader = SnapshotReader(fileURL: CLITestSupport.missingSnapshotURL(), appIsRunning: { nil })
+        let server = MCPServer(reader: reader,
                                version: mcpTestVersion, output: capture.write)
         server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"#)
         let result = try XCTUnwrap(try capture.onlyObject()["result"] as? [String: Any])

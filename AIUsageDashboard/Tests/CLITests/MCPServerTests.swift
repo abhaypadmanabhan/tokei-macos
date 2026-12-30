@@ -260,8 +260,8 @@ final class MCPServerTests: XCTestCase {
       let content = try XCTUnwrap(result["content"] as? [[String: Any]])
       XCTAssertEqual(content.count, 2, "\(tool): structured JSON first, warning second")
       let warning = try XCTUnwrap(content[1]["text"] as? String)
-      XCTAssertTrue(warning.hasPrefix("⚠︎ Tokei data is stale"), "\(tool): missing stale warning")
-      XCTAssertTrue(warning.contains("2h old"), "\(tool): the warning must state the age")
+      XCTAssertTrue(warning.contains("Last reading: 2 hours ago."), "\(tool): the warning must state the age")
+      XCTAssertTrue(warning.contains("Tokei"), "\(tool): the warning must name the app")
     }
   }
 

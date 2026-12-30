@@ -14,10 +14,11 @@ enum StartCommand {
             return 64
         }
         guard let snapshot = try? reader.read() else {
-            write("No usage snapshot is available. Launch Tokei and retry.")
+            write(reader.missingSnapshotAdvice())
             return 69
         }
-        let route = RouteFormatting.output(snapshot, now: reader.now(), provider: options.provider)
+        let route = RouteFormatting.output(snapshot, now: reader.now(), provider: options.provider,
+                                           appIsRunning: reader.appIsRunning)
         guard route.exitCode == 0 else {
             write(RouteFormatting.render(route))
             return route.exitCode

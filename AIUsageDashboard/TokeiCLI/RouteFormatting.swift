@@ -44,7 +44,8 @@ struct RouteOutput: Encodable {
 }
 
 enum RouteFormatting {
-    static func output(_ snapshot: AgentSnapshot, now: Date, provider: String? = nil) -> RouteOutput {
+    static func output(_ snapshot: AgentSnapshot, now: Date, provider: String? = nil,
+                       appIsRunning: () -> Bool? = SnapshotReader.releaseAppIsRunning) -> RouteOutput {
         let route = snapshot.route
         let stale = snapshot.stale == true || snapshot.isStale(asOf: now)
             || snapshot.generatedAt > now.addingTimeInterval(60)
@@ -81,8 +82,10 @@ enum RouteFormatting {
                                       validUntil: row.validUntil, expiringAt: row.expiringAt))
         }
         let (status, advice) = decision(rows: rows, unknown: unknown, stale: stale, route: route, provider: provider)
+        let message = stale ? SnapshotReader.staleAdvice(generatedAt: route?.generatedAt ?? snapshot.generatedAt,
+                                                        now: now, appIsRunning: appIsRunning) : advice
         return RouteOutput(generatedAt: route?.generatedAt ?? snapshot.generatedAt, stale: stale,
-                           status: status, rows: rows, unknown: unknown, advice: advice,
+                           status: status, rows: rows, unknown: unknown, advice: message,
                            goingToWaste: wasteWindows(route, stale: stale, now: now, provider: provider),
                            evaluatedAt: now)
     }
@@ -102,7 +105,7 @@ enum RouteFormatting {
             if !stale, route != nil, let provider, rows.isEmpty, unknown.isEmpty {
                 advice = "\(providerName(provider)) has no flat-rate plan to route to."
             } else {
-                advice = stale ? "Plan readings are out of date. Refresh Tokei before routing work."
+                advice = stale ? SnapshotReader.staleRefreshAdvice
                     : "No fresh plan recommendation is available. Refresh Tokei before routing work."
             }
         }

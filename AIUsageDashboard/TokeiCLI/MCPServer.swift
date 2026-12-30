@@ -225,13 +225,14 @@ final class MCPServer {
             case .routeRecommendation:
                 return textContent(try recommendationText(snapshot), warning: staleWarning(snapshot))
             case .route:
-                var route = RouteFormatting.output(snapshot, now: reader.now(), provider: provider)
+                var route = RouteFormatting.output(snapshot, now: reader.now(), provider: provider,
+                                                   appIsRunning: reader.appIsRunning)
                 if let workers { route.planParallelWork(workers) }
                 return textContent(try encode(route))
             }
         } catch let error as SnapshotReadError {
             if name == .route {
-                return textContent("No usage snapshot is available. Launch Tokei and retry.", isError: true)
+                return textContent(reader.missingSnapshotAdvice(), isError: true)
             }
             return textContent(error.message, isError: true)
         } catch {
@@ -259,8 +260,8 @@ private extension MCPServer {
     /// Keep content[0] machine-parseable JSON; the optional second block is for models.
     func staleWarning(_ snapshot: AgentSnapshot) -> String? {
         guard snapshot.stale == true else { return nil }
-        let age = snapshot.ageSeconds.map(StatusFormatting.humanAge(seconds:)) ?? "unknown age"
-        return "⚠︎ Tokei data is stale (\(age) old); the app may not be running. Values may be outdated."
+        return SnapshotReader.staleAdvice(generatedAt: snapshot.generatedAt, now: reader.now(),
+                                          appIsRunning: reader.appIsRunning)
     }
 
     struct UsageSummary: Encodable {
