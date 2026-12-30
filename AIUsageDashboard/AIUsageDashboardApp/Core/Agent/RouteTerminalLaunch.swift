@@ -13,6 +13,16 @@ public struct RouteTerminalLaunch {
         self.searchPath = searchPath
     }
 
+    /// Finder's environment often omits user-installed CLIs. Only absolute search roots are used.
+    public static var defaultSearchPath: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let inherited = ProcessInfo.processInfo.environment["PATH"] ?? ""
+        let paths = inherited.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
+            + [home.appendingPathComponent(".local/bin").path,
+               "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        return paths.joined(separator: ":")
+    }
+
     public var isAvailable: Bool {
         guard let command = RouteCopy.copyCommand(for: provider), Self.isExecutable(helper) else { return false }
         return searchPath.split(separator: ":").contains { component in

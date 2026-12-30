@@ -20,13 +20,9 @@ struct RouteStartButton: View {
 
     private var launch: RouteTerminalLaunch? {
         guard suggestion.copyCommand != nil, let provider = suggestion.target else { return nil }
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let inherited = ProcessInfo.processInfo.environment["PATH"] ?? ""
-        let paths = inherited.split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
-            + [home.appendingPathComponent(".local/bin").path, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         let launch = RouteTerminalLaunch(provider: provider.rawValue,
             helper: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/tokei"),
-            searchPath: paths.joined(separator: ":"))
+            searchPath: RouteTerminalLaunch.defaultSearchPath)
         return launch.isAvailable ? launch : nil
     }
 

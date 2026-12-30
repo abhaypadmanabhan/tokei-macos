@@ -14,7 +14,12 @@ final class RouteTerminalLaunchTests: XCTestCase {
     override func setUpWithError() throws {
         root = try CLITestSupport.temporaryDirectory()
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        try executable(helper, script: "#!/bin/sh\n[ \"$1\" = start ] && [ \"$2\" = --for ] && [ \"$3\" = codex ] || exit 64\nexec codex\n")
+        try executable(helper, script: """
+        #!/bin/sh
+        [ "$1" = start ] && [ "$2" = --for ] && [ "$3" = codex ] || exit 64
+        exec codex
+
+        """)
         try executable(bin.appendingPathComponent("codex"), script: "#!/bin/sh\n/bin/pwd -P\nexit 37\n")
     }
 
@@ -43,7 +48,13 @@ final class RouteTerminalLaunchTests: XCTestCase {
             let file = try launch.prepare(in: commands, folder: folder)
             let output = try execute(file)
             XCTAssertEqual(output.0, 37, output.1)
-            XCTAssertEqual(output.1, folder.resolvingSymlinksInPath().path + "\n")
+            // /var and /private/var alias on macOS; compare the actual directory identity.
+            let reported = URL(fileURLWithPath: String(output.1.dropLast()))
+            XCTAssertEqual(reported.lastPathComponent, name)
+            let actual = try FileManager.default.attributesOfItem(atPath: reported.path)
+            let expected = try FileManager.default.attributesOfItem(atPath: folder.path)
+            XCTAssertEqual(actual[.systemFileNumber] as? NSNumber, expected[.systemFileNumber] as? NSNumber)
+            XCTAssertEqual(actual[.systemNumber] as? NSNumber, expected[.systemNumber] as? NSNumber)
             XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
             XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("INJECTED").path))
             XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("INJECTED").path))
@@ -113,7 +124,8 @@ final class RouteTerminalLaunchTests: XCTestCase {
     func testLaunchDirectoryCannotBeASymlink() throws {
         let target = root.appendingPathComponent("other")
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: commands.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: commands.deletingLastPathComponent(),
+                                               withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: commands, withDestinationURL: target)
         XCTAssertThrowsError(try launch.prepare(in: commands, folder: root))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.path), [])
@@ -136,7 +148,7 @@ final class RouteTerminalLaunchTests: XCTestCase {
         let output = try execute(file)
         XCTAssertEqual(output.0, 37, output.1)
         XCTAssertTrue(output.1.contains("Starting Codex:"), output.1)
-        XCTAssertTrue(output.1.hasSuffix(root.resolvingSymlinksInPath().path + "\n"), output.1)
+        XCTAssertTrue(output.1.hasSuffix(root.lastPathComponent + "\n"), output.1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
@@ -151,6 +163,6 @@ final class RouteTerminalLaunchTests: XCTestCase {
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+        return (process.terminationStatus, try XCTUnwrap(String(bytes: data, encoding: .utf8)))
     }
 }

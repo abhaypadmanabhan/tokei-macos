@@ -154,10 +154,6 @@ struct MenuBarView: View {
 
     var numberInk: Color { freshness.isStale ? PadzyTheme.staleInk : PadzyTheme.ink }
 
-    func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
-        ProviderStatusLine.line(for: snapshot, now: clock)
-    }
-
     /// Keep the quota summary intact; Start and plan value share a second compact row.
     @ViewBuilder
     var compactActionLine: some View {
@@ -318,4 +314,10 @@ struct MenuBarView: View {
         }
     }
 
+}
+
+extension MenuBarView {
+    func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
+        ProviderStatusLine.line(for: snapshot, now: clock)
+    }
 }
