@@ -232,6 +232,33 @@ extension BurnNotificationTests {
                        "Choose the account in the agent; this command does not select it.")
     }
 
+    func testLastCallSelectsOnlyTheAccountNamedInTheMessage() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let quota = QuotaWindow(providerID: .codex, type: .weekly, used: 38, limit: 100,
+            resetAt: f.now.addingTimeInterval(3600), confidence: .providerReported,
+            source: "fixture", observedAt: f.now)
+        let accounts = (1...2).map {
+            ProviderAccountUsage(id: "local-\($0)", accountID: "stable-\($0)",
+                selector: AccountSelector(env: ["CODEX_HOME": folder.path]), label: "Demo \($0)",
+                quotaWindows: [quota], todayUsage: .unavailable, quotaStatus: .eligible)
+        }
+        let provider = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
+        for (account, selects) in [("stable-1", true), ("stable-2", false)] {
+            defaults.removePersistentDomain(forName: suite)
+            let center = BurnTestCenter()
+            let engine = NotificationEngine(notificationCenter: center, clock: BurnTestClock(time: f.now),
+                userDefaults: defaults, helperIsCurrent: { true })
+            await engine.evaluateBurn(snapshot(windows: [window(account: account)]), calendar: f.calendar,
+                                      providers: [provider])
+            let sent = await center.requests
+            XCTAssertEqual(sent.first?.command, selects ? "tokei start --for codex" : "codex")
+            XCTAssertEqual(sent.first?.body.contains("this command does not select it"), !selects)
+        }
+    }
+
     func testBadgesAndRecordsNeverOfferCommand() async {
         let center = BurnTestCenter()
         await engine(center).evaluateBurn(snapshot(moments: [.badge(.millionDay), .record(.bestDay)]),
