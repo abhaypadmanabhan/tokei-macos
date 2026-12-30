@@ -111,7 +111,10 @@ extension MorningBriefing {
               let outcome = previous.sentence(snapshots: snapshots, samples: samples, now: now,
                                               excludedProviders: Self.deliveryExclusions(snapshots, defaults: defaults))
         else { return body }
-        return (previous.isSameWindow(as: window) ? outcome + " " + routeAdvice : body + " " + outcome)
+        if previous.isSameWindow(as: window) {
+            return [outcome, routeAdvice, additionalWasteSentence].compactMap { $0 }.joined(separator: " ")
+        }
+        return body + " " + outcome
     }
 
     static func deliveryExclusions(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> Set<ProviderID> {

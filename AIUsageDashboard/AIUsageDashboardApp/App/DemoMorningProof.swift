@@ -44,6 +44,10 @@ extension DemoFixture {
                              quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
                              todayUsage: snapshot.todayUsage, weekUsage: snapshot.weekUsage)
         } : demoSnapshots
+        let planCount = UserDefaults.standard.integer(forKey: "TokeiProofMorningPlanCount")
+        if planCount == 1 || planCount == 3 {
+            input = morningWasteSnapshots(count: planCount, now: morning)
+        }
         let suite = "tokei-demo-morning-\(ProcessInfo.processInfo.processIdentifier)"
         guard let store = UserDefaults(suiteName: suite) else { return }
         defer { store.removePersistentDomain(forName: suite) }
@@ -62,9 +66,8 @@ extension DemoFixture {
             input = outcomeSnapshots(now: morning, reset: morning.addingTimeInterval(86_400),
                                      used: outcome == "down" ? 65 : 38)
         }
-        if UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary") {
-            input = summarySnapshots(demoSnapshots, now: morning)
-        }
+        input = UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary")
+            ? summarySnapshots(demoSnapshots, now: morning) : input
         let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
                                              planCosts: MaxxerPlanCostStore(defaults: store))
         let summary = outcome == "down" || outcome == "still" ? nil
@@ -80,6 +83,24 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    /// One/three-plan notification captures use only fictional, fresh plan readings.
+    static func morningWasteSnapshots(count: Int, now: Date) -> [ProviderSnapshot] {
+        let plans: [(ProviderID, Double)] = [(.codex, 38), (.claudeCode, 45), (.gemini, 52)]
+        return plans.prefix(count).map { provider, used in
+            let name: String
+            switch provider {
+            case .codex: name = "Codex"
+            case .claudeCode: name = "Claude Code"
+            default: name = "Gemini"
+            }
+            let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
+                                     resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                                     source: "demo", observedAt: now, windowDuration: 0)
+            return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
+                                    quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+    }
+
     /// Uses the real nudge engine and action handler, with only demo quota data.
     private static func showLastCallProof() async {
         let now = Date()
