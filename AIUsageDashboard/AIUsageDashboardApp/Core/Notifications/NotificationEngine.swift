@@ -1,8 +1,6 @@
 import Foundation
 import UserNotifications
 
-// MARK: - Clock
-
 /// Injectable source of "now" so threshold logic can be tested deterministically.
 public protocol Clock: Sendable {
     func now() -> Date
@@ -12,8 +10,6 @@ public struct SystemClock: Clock {
     public init() {}
     public func now() -> Date { Date() }
 }
-
-// MARK: - Notification Center
 
 /// Abstracted notification center so tests never touch the real UNUserNotificationCenter.
 public protocol UserNotificationCenter: Sendable {
@@ -51,6 +47,7 @@ public actor NotificationEngine {
 
     private let notificationCenter: UserNotificationCenter
     private let clock: Clock
+    private let helperIsCurrent: @Sendable () -> Bool
     private let userDefaults: UserDefaults
     private var firedKeys: Set<FiredNotificationKey>
     private var predictiveKeys: Set<PredictiveQuotaWarning.Key>
@@ -62,11 +59,13 @@ public actor NotificationEngine {
     public init(
         notificationCenter: UserNotificationCenter = UserNotificationCenterWrapper(),
         clock: Clock = SystemClock(),
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        helperIsCurrent: @escaping @Sendable () -> Bool = { RouteCopy.installedHelperIsCurrent() }
     ) {
         MorningBriefing.migratePreferences(in: userDefaults)
         self.notificationCenter = notificationCenter
         self.clock = clock
+        self.helperIsCurrent = helperIsCurrent
         self.userDefaults = userDefaults
         self.firedKeys = Self.loadFiredKeys(from: userDefaults)
         self.burnState = userDefaults.data(forKey: Self.burnStateKey).flatMap {
@@ -150,7 +149,8 @@ public actor NotificationEngine {
             .recommendation?.providerID
         let command = target.flatMap { provider in
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
-                .flatMap { RouteCopy.copyCommand(for: $0.providerID) }
+                .flatMap { RouteCopy.copyCommand(for: $0.providerID, snapshots: snapshots, now: now,
+                                                 helperIsCurrent: helperIsCurrent()) }
         }
         let body = briefing?.deliveryBody(snapshots: snapshots, samples: samples, now: now,
                                           defaults: userDefaults, summary: summary) ?? summary ?? ""
@@ -230,11 +230,7 @@ public actor NotificationEngine {
         for candidate in candidates {
             guard burnNotificationsEnabled, burnState.count < BurnNudgePolicy.maxPerDay else { break }
             let provider = candidate.windowKey.flatMap { key in providers.first { $0.providerID == key.providerID } }
-            let command = provider.flatMap {
-                $0.availability == .installed ? RouteCopy.copyCommand(for: $0.providerID) : nil
-            }
-            let accountNote = command != nil && (provider?.accounts?.count ?? 0) > 1
-                ? " Choose the account in the agent; this command does not select it." : ""
+            let (command, accountNote) = burnCommand(provider, candidate: candidate, now: deliveryTime)
             let request = NotificationRequest(identifier: "burn_" + candidate.key, title: "Tokei",
                                               body: candidate.body + accountNote, sound: false, command: command)
             do {
@@ -321,6 +317,19 @@ public actor NotificationEngine {
 }
 
 extension NotificationEngine {
+    private func burnCommand(_ provider: ProviderSnapshot?, candidate: BurnNudge, now: Date) -> (String?, String) {
+        let command = provider.flatMap {
+            $0.availability == .installed ? RouteCopy.copyCommand(
+                for: $0.providerID, snapshots: [$0], now: now, accountID: candidate.windowKey?.accountID,
+                helperIsCurrent: candidate.windowKey?.accountID != nil && helperIsCurrent()
+            ) : nil
+        }
+        let selectsAccount = command?.hasPrefix("tokei start --for ") == true
+        let note = command != nil && !selectsAccount && (provider?.accounts?.count ?? 0) > 1
+            ? " Choose the account in the agent; this command does not select it." : ""
+        return (command, note)
+    }
+
     private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
         burnState.advance(to: now, calendar: calendar)
         return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)

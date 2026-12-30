@@ -3,8 +3,8 @@ import SwiftUI
 import AIUsageDashboardCore
 
 /// "Send work here next": the top row of `RoutePlan` with its reason, and the next plans on
-/// demand. Drawn in the menu bar popover (`compact`) and on Overview. Plain ink only: the
-/// popover's one accent stays on Open Tokei, and a plan to avoid says "Avoid" in words.
+/// demand. Overview offers Copy command; compact presentations keep only the summary.
+/// Plain ink only; a plan to avoid says "Avoid" in words.
 struct RouteNextView: View {
     let suggestion: RouteSuggestion
     var compact = false
@@ -28,7 +28,7 @@ struct RouteNextView: View {
                 summary
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(suggestion.spoken)
-                if compact, let command = suggestion.copyCommand {
+                if !compact, let command = suggestion.copyCommand {
                     Spacer(minLength: 0)
                     RouteCommandButton(command: command, providerName: suggestion.title)
                         .id(command)

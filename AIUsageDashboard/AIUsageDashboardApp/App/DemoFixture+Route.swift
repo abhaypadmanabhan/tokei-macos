@@ -39,7 +39,11 @@ extension DemoFixture {
                 monthUsage: snapshot.monthUsage, lifetimeUsage: snapshot.lifetimeUsage, costUsage: snapshot.costUsage,
                 warnings: snapshot.warnings, lastSyncedAt: snapshot.lastSyncedAt, dailyTotals: snapshot.dailyTotals,
                 hourlyTotals: snapshot.hourlyTotals, dailyModelUsage: snapshot.dailyModelUsage,
-                accounts: variant == "long-label" && snapshot.providerID == .codex ? [
+                accounts: variant == "two-accounts" && snapshot.providerID == .codex ? (1...2).map { index in
+                    ProviderAccountUsage(id: "demo-\(index)", accountID: "demo-\(index)",
+                        selector: AccountSelector(env: ["CODEX_HOME": "/tmp"]), label: "Demo \(index)",
+                        quotaWindows: windows, todayUsage: snapshot.todayUsage, quotaStatus: .eligible)
+                } : variant == "long-label" && snapshot.providerID == .codex ? [
                     ProviderAccountUsage(id: "demo-long", label: "demo-workspace-with-a-very-long-account-label",
                         quotaWindows: windows, todayUsage: snapshot.todayUsage, quotaStatus: .eligible),
                     ProviderAccountUsage(id: "demo-secondary", label: "demo-secondary",

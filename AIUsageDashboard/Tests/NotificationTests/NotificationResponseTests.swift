@@ -28,6 +28,16 @@ final class NotificationResponseTests: XCTestCase {
     }
 
     @MainActor
+    func testAccountCommandsAreAllowedLiterally() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        for command in ["tokei start --for codex", "tokei start --for claude_code"] {
+            XCTAssertTrue(MorningCommand.copy(action: MorningCommand.action, command: command, pasteboard: pasteboard))
+            XCTAssertEqual(pasteboard.string(forType: .string), command)
+        }
+    }
+
+    @MainActor
     func testInvalidCopyResponsesLeavePasteboardAndDoNotConfirm() {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
@@ -36,7 +46,8 @@ final class NotificationResponseTests: XCTestCase {
             XCTAssertNil(MorningCommand.response(action: MorningCommand.action, identifier: identifier,
                                                  command: "codex", pasteboard: pasteboard))
         }
-        for command in [nil, ""] as [String?] {
+        for command in [nil, "", "codex; echo tampered", "tokei start --for codex -- evil",
+                        "tokei start --for unknown", "tokei start --for claude_code\n"] as [String?] {
             XCTAssertNil(MorningCommand.response(action: MorningCommand.action, identifier: "burn_window|demo",
                                                  command: command, pasteboard: pasteboard))
         }

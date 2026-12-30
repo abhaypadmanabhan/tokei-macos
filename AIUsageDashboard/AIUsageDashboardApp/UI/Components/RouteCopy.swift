@@ -48,6 +48,7 @@ struct RouteSuggestion: Equatable {
         let remaining: String
     }
     var compactSummary: CompactSummary?
+    var recommendedCommand: String?
 
     /// What VoiceOver reads for the whole row: the heading, the plan and its reason.
     var spoken: String {
@@ -63,7 +64,7 @@ struct RouteSuggestion: Equatable {
     /// A command is actionable only while this row recommends a fresh plan.
     var copyCommand: String? {
         guard state == .recommend, let target else { return nil }
-        return RouteCopy.copyCommand(for: target)
+        return recommendedCommand ?? RouteCopy.copyCommand(for: target)
     }
 
     static let heading = "Send work here next"
@@ -87,21 +88,20 @@ struct RouteSuggestion: Equatable {
     /// - Parameter snapshots: the snapshots the plan was made from. The row names its
     ///   tightest window beside the quota; the reason separately names an earlier reset
     ///   when another window makes the plan urgent.
-    static func make(_ plan: RoutePlan, snapshots: [ProviderSnapshot] = [], now: Date) -> RouteSuggestion {
+    static func make(_ plan: RoutePlan, snapshots: [ProviderSnapshot] = [], now: Date,
+                     helperIsCurrent: Bool = RouteCopy.installedHelperIsCurrent()) -> RouteSuggestion {
         let staleNote = plan.unknown.isEmpty ? "" : " " + staleSentence(plan.unknown.count)
         guard let first = plan.rows.first else {
             if plan.unknown.isEmpty {
                 return RouteSuggestion(
                     state: .none, title: "No plan to compare yet", window: nil,
                     detail: "Tokei suggests where to send work once two agents on a plan report live quota.",
-                    target: nil, others: []
-                )
+                    target: nil, others: [])
             }
             return RouteSuggestion(
                 state: .waiting, title: "Waiting for fresh readings", window: nil,
                 detail: "No plan has a fresh, confirmed reading right now. Tokei suggests one after the next sync.",
-                target: nil, others: []
-            )
+                target: nil, others: [])
         }
         guard let pick = plan.recommendation else {
             let soonest = plan.rows.compactMap { row in row.resetAt.map { (row, $0) } }.min { $0.1 < $1.1 }
@@ -118,8 +118,7 @@ struct RouteSuggestion: Equatable {
                 state: .onlyOne, title: "One plan reporting", window: nil,
                 detail: "With one plan there is nothing to choose between. \(name(first)) has "
                     + "\(percent(first.remainingPercent)) left.\(staleNote)",
-                target: nil, others: []
-            )
+                target: nil, others: [])
         }
         // The waste reason reports its own unused window; keep the binding quota here.
         // Expiry and pace reasons omit capacity. Add the one quota reading here, in
@@ -139,7 +138,9 @@ struct RouteSuggestion: Equatable {
             state: .recommend, title: name(pick), window: window, detail: detail + staleNote,
             target: pick.providerID, others: plan.rows.dropFirst().prefix(2).map(line),
             compactSummary: CompactSummary(provider: pick.providerID, name: name(pick),
-                remaining: "\(percent(pick.remainingPercent)) left")
+                remaining: "\(percent(pick.remainingPercent)) left"),
+            recommendedCommand: RouteCopy.copyCommand(for: pick.providerID, snapshots: snapshots, now: now,
+                                                       helperIsCurrent: helperIsCurrent)
         )
     }
 
