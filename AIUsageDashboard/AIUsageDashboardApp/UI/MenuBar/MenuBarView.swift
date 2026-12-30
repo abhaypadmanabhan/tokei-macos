@@ -158,7 +158,7 @@ struct MenuBarView: View {
         ProviderStatusLine.line(for: snapshot, now: clock)
     }
 
-    /// One line only; the full explanation stays on Overview.
+    /// Keep the quota summary intact; Start and plan value share a second compact row.
     @ViewBuilder
     var compactActionLine: some View {
         let suggestion = viewModel.routeSuggestion
@@ -168,7 +168,7 @@ struct MenuBarView: View {
         let dollars = viewModel.unusedPaidPlansSentence?
             .split(separator: " ").first { $0.hasPrefix("$") }.map(String.init)
         if route != nil || dollars != nil {
-            HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 if let route {
                     Button(action: openOverview) {
                         HStack(spacing: 4) {
@@ -195,19 +195,22 @@ struct MenuBarView: View {
                     .help(suggestion.spoken)
                     .accessibilityLabel(suggestion.spoken)
                 }
-                Spacer(minLength: 0)
-                if let dollars {
-                    HStack(spacing: 4) {
-                        Text(dollars)
-                            .font(.mono(size: 12.5))
-                            .foregroundColor(PadzyTheme.warn)
-                        Text("unused")
-                            .font(.sans(size: 12))
-                            .foregroundColor(PadzyTheme.ink3)
-                    }
+                HStack(spacing: 8) {
+                    RouteStartButton(suggestion: suggestion)
+                    Spacer(minLength: 0)
+                    if let dollars {
+                        HStack(spacing: 4) {
+                            Text(dollars)
+                                .font(.mono(size: 12.5))
+                                .foregroundColor(PadzyTheme.warn)
+                            Text("unused")
+                                .font(.sans(size: 12))
+                                .foregroundColor(PadzyTheme.ink3)
+                        }
                         .fixedSize()
                         .help(viewModel.unusedPaidPlansSentence ?? "")
                         .accessibilityLabel(viewModel.unusedPaidPlansSentence ?? "")
+                    }
                 }
             }
             .lineLimit(1)
