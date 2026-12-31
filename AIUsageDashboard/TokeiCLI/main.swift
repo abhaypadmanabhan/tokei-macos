@@ -26,7 +26,7 @@ func printUsage(to handle: FileHandle = .standardOutput) {
       tokei status [--json]   Print usage and seven-day paid capacity (unknown: exit 69)
       tokei limits --json     Print the versioned quota limits export
       tokei guard [--provider P] [--min-headroom N]  Exit 0 when fresh headroom meets N (default 15)
-      tokei route [--json] [--for <agent>]  Rank flat-rate plans for the next task
+      tokei route [--json|--short] [--for <agent>]  Rank flat-rate plans for the next task
       tokei start [--print] [--for <provider ID>] [-- <agent args>]
                               Open the next ready agent in the current folder
       tokei burn              Show expiring plan windows, today's goal and streak
@@ -41,6 +41,7 @@ func printUsage(to handle: FileHandle = .standardOutput) {
     get_burn_opportunities, get_route (optional for: provider ID).
     Route exits: 0 recommendation; 1 all plans exhausted or nearly exhausted;
     69 missing, stale or unknown data; 64 invalid arguments. --for uses a provider ID.
+    --short prints at most 40 plain characters, or nothing without a fresh ready plan.
     Connect from Settings → Connect agents, or use install.
     With --client all (the default), only detected clients are changed.
 
