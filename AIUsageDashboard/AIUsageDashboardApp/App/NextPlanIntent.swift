@@ -3,7 +3,9 @@ import Foundation
 
 struct NextPlanIntent: AppIntent {
     static var title: LocalizedStringResource = "Which plan should I use next?"
-    static var description = IntentDescription("Read Tokei's saved plan recommendation without starting an agent or refreshing usage.")
+    static var description = IntentDescription(
+        "Read Tokei's saved plan recommendation without starting an agent or refreshing usage."
+    )
     static var openAppWhenRun: Bool = false
 
     static var parameterSummary: some ParameterSummary {

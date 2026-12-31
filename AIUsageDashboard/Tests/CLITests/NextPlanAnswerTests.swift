@@ -8,7 +8,8 @@ final class NextPlanAnswerTests: XCTestCase {
         let saved = snapshot([plan(.codex, used: 38)])
         let text = try answer(saved)
         XCTAssertEqual(text, "Send the next task to Codex. Use this plan before unused capacity resets in 2 d.")
-        XCTAssertEqual(text, RouteFormatting.render(RouteFormatting.output(saved, now: now)).components(separatedBy: "\n")[0])
+        let cli = RouteFormatting.render(RouteFormatting.output(saved, now: now))
+        XCTAssertEqual(text, cli.components(separatedBy: "\n")[0])
     }
 
     func testStaleAnswerNeverNamesTheSavedWinner() throws {
@@ -63,7 +64,8 @@ final class NextPlanAnswerTests: XCTestCase {
         let data = try AgentSnapshot.makeEncoder().encode(saved)
         try data.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
-        let result = RouteFormatting.answer(reader: SnapshotReader(fileURL: file, now: { date ?? self.now }, appIsRunning: { nil }))
+        let reader = SnapshotReader(fileURL: file, now: { date ?? self.now }, appIsRunning: { nil })
+        let result = RouteFormatting.answer(reader: reader)
         XCTAssertEqual(try Data(contentsOf: file), data, "The action must only read the saved decision")
         return result
     }
@@ -72,10 +74,13 @@ final class NextPlanAnswerTests: XCTestCase {
         AgentSnapshotWriter.buildSnapshot(from: plans, generatedAt: now, quotaSamples: [], excludedProviders: excluding)
     }
 
-    private func plan(_ id: ProviderID, used: Double, reset: TimeInterval = 172_800, age: TimeInterval = 0) -> ProviderSnapshot {
+    private func plan(
+        _ id: ProviderID, used: Double, reset: TimeInterval = 172_800, age: TimeInterval = 0
+    ) -> ProviderSnapshot {
         ProviderSnapshot(providerID: id, displayName: id.rawValue, authStatus: .authenticated,
                          quotaWindows: [QuotaWindow(providerID: id, type: .weekly, used: used, limit: 100,
-                                                     resetAt: now.addingTimeInterval(reset), confidence: .providerReported,
+                                                     resetAt: now.addingTimeInterval(reset),
+                                                     confidence: .providerReported,
                                                      source: "fixture", observedAt: now.addingTimeInterval(-age))],
                          todayUsage: .unavailable, weekUsage: .unavailable)
     }
