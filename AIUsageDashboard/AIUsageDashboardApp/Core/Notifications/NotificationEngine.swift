@@ -11,30 +11,6 @@ public struct SystemClock: Clock {
     public func now() -> Date { Date() }
 }
 
-/// Abstracted notification center so tests never touch the real UNUserNotificationCenter.
-public protocol UserNotificationCenter: Sendable {
-    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
-    func add(request: NotificationRequest) async throws
-}
-
-/// Value-type description of a notification to deliver.
-public struct NotificationRequest: Sendable {
-    public let identifier: String
-    public let title: String
-    public let body: String
-    public let command: String?
-    public var categoryIdentifier: String { command == nil ? "" : MorningCommand.category }
-    public let sound: Bool
-
-    public init(identifier: String, title: String, body: String, sound: Bool, command: String? = nil) {
-        self.identifier = identifier
-        self.title = title
-        self.body = body
-        self.command = command
-        self.sound = sound
-    }
-}
-
 // MARK: - Notification Engine
 
 public actor NotificationEngine {
@@ -251,40 +227,6 @@ public actor NotificationEngine {
             (userDefaults.object(forKey: BurnNudgePolicy.enabledKey) as? Bool ?? true)
     }
 
-    private func deliver(thresholds: [ThresholdEvaluation], predictions: [PredictiveQuotaWarning],
-                         snapshots: [ProviderSnapshot]) async {
-        for evaluation in thresholds {
-            let alternative = evaluation.threshold == 100
-                ? warningAlternative(for: evaluation.providerID, snapshots: snapshots) : nil
-            let identifier = evaluation.threshold == 100 ? "quota_limit|\(UUID().uuidString)"
-                : "\(evaluation.providerID.rawValue)_\(evaluation.threshold)_\(UUID().uuidString)"
-            let request = NotificationRequest(
-                identifier: identifier,
-                title: "Tokei",
-                body: Self.body(for: evaluation) + (alternative.map { ". " + $0.sentence } ?? ""),
-                sound: true, command: alternative?.command
-            )
-            do { try await notificationCenter.add(request: request) } catch { firedKeys.remove(evaluation.key) }
-        }
-        for prediction in predictions {
-            guard !hasFiredPrediction(prediction.key, at: clock.now()) else { continue }
-            let alternative = warningAlternative(for: prediction.key.providerID, snapshots: snapshots)
-            let request = NotificationRequest(
-                identifier: "quota_prediction|\(UUID().uuidString)", title: "Tokei",
-                body: prediction.body + (alternative.map { " " + $0.sentence } ?? ""),
-                sound: true, command: alternative?.command
-            )
-            do {
-                try await notificationCenter.add(request: request)
-                predictiveKeys.update(with: prediction.key)
-            } catch { continue }
-        }
-        Self.saveFiredKeys(firedKeys, to: userDefaults)
-        if let data = try? JSONEncoder().encode(predictiveKeys) {
-            userDefaults.set(data, forKey: Self.predictiveKeysDefaultsKey)
-        }
-    }
-
     private func hasFiredPrediction(_ key: PredictiveQuotaWarning.Key, at now: Date) -> Bool {
         predictiveKeys.contains { $0.suppresses(key, now: now) }
     }
@@ -325,6 +267,40 @@ public actor NotificationEngine {
 }
 
 extension NotificationEngine {
+    private func deliver(thresholds: [ThresholdEvaluation], predictions: [PredictiveQuotaWarning],
+                         snapshots: [ProviderSnapshot]) async {
+        for evaluation in thresholds {
+            let alternative = evaluation.threshold == 100
+                ? warningAlternative(for: evaluation.providerID, snapshots: snapshots) : nil
+            let identifier = evaluation.threshold == 100 ? "quota_limit|\(UUID().uuidString)"
+                : "\(evaluation.providerID.rawValue)_\(evaluation.threshold)_\(UUID().uuidString)"
+            let request = NotificationRequest(
+                identifier: identifier,
+                title: "Tokei",
+                body: Self.body(for: evaluation) + (alternative.map { ". " + $0.sentence } ?? ""),
+                sound: true, command: alternative?.command
+            )
+            do { try await notificationCenter.add(request: request) } catch { firedKeys.remove(evaluation.key) }
+        }
+        for prediction in predictions {
+            guard !hasFiredPrediction(prediction.key, at: clock.now()) else { continue }
+            let alternative = warningAlternative(for: prediction.key.providerID, snapshots: snapshots)
+            let request = NotificationRequest(
+                identifier: "quota_prediction|\(UUID().uuidString)", title: "Tokei",
+                body: prediction.body + (alternative.map { " " + $0.sentence } ?? ""),
+                sound: true, command: alternative?.command
+            )
+            do {
+                try await notificationCenter.add(request: request)
+                predictiveKeys.update(with: prediction.key)
+            } catch { continue }
+        }
+        Self.saveFiredKeys(firedKeys, to: userDefaults)
+        if let data = try? JSONEncoder().encode(predictiveKeys) {
+            userDefaults.set(data, forKey: Self.predictiveKeysDefaultsKey)
+        }
+    }
+
     /// Preserve RoutePlan's ordering while removing the account under pressure and
     /// every row that draws on its shared pool. Positional IDs retain account identity.
     private func warningAlternative(
@@ -406,46 +382,5 @@ extension NotificationEngine {
         if let data = try? JSONEncoder().encode(burnState) {
             userDefaults.set(data, forKey: Self.burnStateKey)
         }
-    }
-}
-
-/// Real notification center wrapper. Marked `@unchecked Sendable` because
-/// `UNUserNotificationCenter.current()` is a thread-safe singleton.
-public struct UserNotificationCenterWrapper: UserNotificationCenter,
-    NotificationAuthorizationReading, @unchecked Sendable {
-    private let center: UNUserNotificationCenter
-
-    public init(center: UNUserNotificationCenter = .current()) {
-        self.center = center
-        center.setNotificationCategories([UNNotificationCategory(
-            identifier: MorningCommand.category,
-            actions: [UNNotificationAction(identifier: MorningCommand.action, title: "Copy command", options: [])],
-            intentIdentifiers: [], options: []
-        )])
-    }
-
-    public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
-        try await center.requestAuthorization(options: options)
-    }
-
-    public func authorizationStatus() async -> UNAuthorizationStatus {
-        await center.notificationSettings().authorizationStatus
-    }
-
-    public func add(request: NotificationRequest) async throws {
-        let content = UNMutableNotificationContent()
-        content.categoryIdentifier = request.categoryIdentifier
-        if let command = request.command { content.userInfo[MorningCommand.commandKey] = command }
-        content.title = request.title
-        content.body = request.body
-        if request.sound {
-            content.sound = .default
-        }
-        let unRequest = UNNotificationRequest(
-            identifier: request.identifier,
-            content: content,
-            trigger: nil
-        )
-        try await center.add(unRequest)
     }
 }

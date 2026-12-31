@@ -33,7 +33,8 @@ final class LimitWarningRouteTests: XCTestCase {
                           bucket: String? = nil, availability: ProviderAvailability = .installed,
                           accounts: [ProviderAccountUsage]? = nil) -> ProviderSnapshot {
         ProviderSnapshot(providerID: provider, displayName: provider == .claudeCode ? "Claude Code" : provider.rawValue,
-                         authStatus: .authenticated, quotaWindows: [window(provider, used: used, age: age, bucket: bucket)],
+                         authStatus: .authenticated,
+                         quotaWindows: [window(provider, used: used, age: age, bucket: bucket)],
                          todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts,
                          headlineAccountID: accounts?.first?.id, availability: availability)
     }
@@ -101,8 +102,11 @@ final class LimitWarningRouteTests: XCTestCase {
 
     func testBriefingExclusionsApply() async throws {
         for key in ["routingExcludedProviderIDs", "provider_hidden_codex"] {
-            if key == "routingExcludedProviderIDs" { defaults.set(["codex"], forKey: key) }
-            else { defaults.set(true, forKey: key) }
+            if key == "routingExcludedProviderIDs" {
+                defaults.set(["codex"], forKey: key)
+            } else {
+                defaults.set(true, forKey: key)
+            }
             let requests = await deliver([snapshot(.claudeCode, used: 100), snapshot(.codex, used: 38)])
             let warning = try XCTUnwrap(requests.first)
             XCTAssertFalse(warning.body.contains("is ready"))
