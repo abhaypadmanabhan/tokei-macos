@@ -185,6 +185,65 @@ positive headroom. Feature-detect these additive fields: an old helper in front 
 new app is a lossy proxy even though both use schema version 1, so ship the helper
 and app together.
 
+### Show the next plan in your terminal
+
+`tokei route --short` prints the first ready plan, for example
+`Codex 62% unused, 2d`. The line is plain text, at most 40 characters, and includes
+an account label when available. Labels never expose email addresses; control
+characters are stripped and long labels are shortened. The time is until the
+deciding quota window resets; it is omitted when unknown.
+
+The helper reads only the saved snapshot, makes no network request and never
+starts Tokei. Missing, stale or unavailable readings and exhausted plans produce
+no output on either stream. Exit codes stay the same as `tokei route`: 0 ready,
+1 exhausted, 69 unavailable, 64 invalid arguments. `--short --for codex` filters
+to Codex; combining `--short` with `--json` is an argument error.
+
+These examples assume `tokei` is installed and on your shell's `PATH`. They were
+tried with the built helper and the app's fictional demo snapshot in zsh, tmux
+and Starship. Pick the example for your prompt; avoid adding both the zsh hook
+and the Starship module to the same prompt.
+
+For zsh, add to `~/.zshrc` (this sets your prompt):
+
+```zsh
+autoload -Uz add-zsh-hook
+tokei_prompt() {
+  psvar[1]=$(tokei route --short)
+  return 0
+}
+add-zsh-hook precmd tokei_prompt
+PROMPT='%1v %~ %# '
+```
+
+`%1v` inserts the saved text without treating its percent signs as prompt codes.
+The hook returns success even when there is no recommendation.
+
+For tmux, add to `~/.tmux.conf` and reload the configuration:
+
+```tmux
+set-option -g status-right '#(tokei route --short)'
+set-option -g status-interval 1
+set-option -g status-right-length 40
+```
+
+The tmux server needs `tokei` on its `PATH` too. This replaces the right status
+bar and refreshes it once a second.
+
+For Starship, add to `~/.config/starship.toml`:
+
+```toml
+[custom.tokei]
+command = 'tokei route --short'
+when = true
+shell = ['sh']
+format = '$output '
+```
+
+The default Starship format includes custom modules. If you use your own
+top-level `format`, include `${custom.tokei}` in it. You can try the module alone
+with `starship module custom.tokei`.
+
 ## What Works (MVP, verified 2026-07-06)
 
 - **Claude Code** tracking end-to-end from local JSONL (`~/.claude/projects`): real schema, dedupe by `message.id`/`requestId`/`uuid`, fractional-second ISO8601 timestamps, malformed-line warnings. Verified against an independent baseline (<0.1% divergence).
