@@ -1,6 +1,6 @@
 import Foundation
 
-#if TOKEI_CLI_TESTS
+#if TOKEI_CLI_TESTS || TOKEI_APP_INTENTS
 import AIUsageDashboardCore
 #endif
 
@@ -44,6 +44,13 @@ struct RouteOutput: Encodable {
 }
 
 enum RouteFormatting {
+    /// The read-only App Intent consumes the same saved decision, expiry checks
+    /// and first sentence as `tokei route`; it never refreshes or ranks plans.
+    static func answer(reader: SnapshotReader = SnapshotReader()) -> String {
+        guard let snapshot = try? reader.read() else { return reader.missingSnapshotAdvice() }
+        return summary(output(snapshot, now: reader.now(), appIsRunning: reader.appIsRunning))
+    }
+
     static func output(_ snapshot: AgentSnapshot, now: Date, provider: String? = nil,
                        appIsRunning: () -> Bool? = SnapshotReader.releaseAppIsRunning) -> RouteOutput {
         let route = snapshot.route
@@ -134,16 +141,7 @@ enum RouteFormatting {
     static func render(_ output: RouteOutput) -> String {
         let rows = Array(output.rows.prefix(8))
         let countdowns = rows.map { $0.secondsToReset.map(countdown) }
-        var advice = output.advice
-        if output.status == "ready", let first = rows.first,
-           let expiringAt = first.expiringAt, let now = output.evaluatedAt {
-            // The deciding window and the expiring window can differ. When they
-            // are the same, reuse the row's countdown rather than a saved reason.
-            let remaining = expiringAt == first.resetAt ? countdowns[0] ?? countdown(expiringAt.timeIntervalSince(now))
-                : countdown(expiringAt.timeIntervalSince(now))
-            advice = "Send the next task to \(name(first)). Use this plan before unused capacity resets in \(remaining)."
-        }
-        var lines = [advice]
+        var lines = [summary(output)]
         for (row, remaining) in zip(rows, countdowns) {
             let reset = remaining.map { "resets in \($0)" } ?? "reset unknown"
             var details = ["\(name(row)): \(Int(row.remainingPercent.rounded()))% left", windowName(row), reset, paceName(row.paceState)]
@@ -166,6 +164,20 @@ enum RouteFormatting {
             lines.append("Going to waste: " + windows.joined(separator: "; "))
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func summary(_ output: RouteOutput) -> String {
+        var advice = output.advice
+        if output.status == "ready", let first = output.rows.first,
+           let expiringAt = first.expiringAt, let now = output.evaluatedAt {
+            // The deciding window and the expiring window can differ. When they
+            // are the same, reuse the row's countdown rather than a saved reason.
+            let seconds = expiringAt == first.resetAt ? first.secondsToReset ?? expiringAt.timeIntervalSince(now)
+                : expiringAt.timeIntervalSince(now)
+            let remaining = countdown(seconds)
+            advice = "Send the next task to \(name(first)). Use this plan before unused capacity resets in \(remaining)."
+        }
+        return advice
     }
 
     static func statusLine(_ snapshot: AgentSnapshot, now: Date) -> String? {
