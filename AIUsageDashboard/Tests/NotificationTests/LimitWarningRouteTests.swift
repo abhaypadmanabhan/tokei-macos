@@ -39,6 +39,8 @@ final class LimitWarningRouteTests: XCTestCase {
     }
 
     private func deliver(_ snapshots: [ProviderSnapshot]) async -> [NotificationRequest] {
+        defaults.removeObject(forKey: "notificationThresholdFiredKeys")
+        defaults.removeObject(forKey: "predictiveQuotaWarningFiredKeys")
         let center = LimitWarningCenter()
         let engine = NotificationEngine(notificationCenter: center, clock: LimitWarningClock(time: now),
                                         userDefaults: defaults, helperIsCurrent: { false })

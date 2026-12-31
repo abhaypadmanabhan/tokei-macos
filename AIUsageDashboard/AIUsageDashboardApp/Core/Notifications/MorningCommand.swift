@@ -64,11 +64,12 @@ public enum MorningCommand {
     public static let action = "copy_route_command"
     public static let commandKey = "routeCommand"
 
-    /// Only the briefing and a last-call window own a launch-command action.
+    /// Only briefings, last-call windows and quota route warnings own this action.
     @MainActor
     public static func response(action: String, identifier: String, command: String?,
                                 pasteboard: NSPasteboard) -> NotificationRequest? {
-        guard identifier.hasPrefix("morning_") || identifier.hasPrefix("burn_window|"),
+        guard identifier.hasPrefix("morning_") || identifier.hasPrefix("burn_window|")
+                || identifier.hasPrefix("quota_limit|") || identifier.hasPrefix("quota_prediction|"),
               copy(action: action, command: command, pasteboard: pasteboard) else { return nil }
         return NotificationRequest(identifier: "route_command_copied", title: "Tokei", body: "Copied", sound: false)
     }

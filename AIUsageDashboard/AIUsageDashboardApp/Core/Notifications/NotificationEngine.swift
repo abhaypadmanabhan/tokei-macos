@@ -120,7 +120,7 @@ public actor NotificationEngine {
         }
 
         firedKeys = result.fired
-        await deliver(thresholds: result.notifications, predictions: predictions)
+        await deliver(thresholds: result.notifications, predictions: predictions, snapshots: snapshots)
     }
 
     /// Shares the burn delivery lock so a refresh cannot race a reset-time nudge.
@@ -251,20 +251,28 @@ public actor NotificationEngine {
             (userDefaults.object(forKey: BurnNudgePolicy.enabledKey) as? Bool ?? true)
     }
 
-    private func deliver(thresholds: [ThresholdEvaluation], predictions: [PredictiveQuotaWarning]) async {
+    private func deliver(thresholds: [ThresholdEvaluation], predictions: [PredictiveQuotaWarning],
+                         snapshots: [ProviderSnapshot]) async {
         for evaluation in thresholds {
+            let alternative = evaluation.threshold == 100
+                ? warningAlternative(for: evaluation.providerID, snapshots: snapshots) : nil
+            let identifier = evaluation.threshold == 100 ? "quota_limit|\(UUID().uuidString)"
+                : "\(evaluation.providerID.rawValue)_\(evaluation.threshold)_\(UUID().uuidString)"
             let request = NotificationRequest(
-                identifier: "\(evaluation.providerID.rawValue)_\(evaluation.threshold)_\(UUID().uuidString)",
+                identifier: identifier,
                 title: "Tokei",
-                body: Self.body(for: evaluation),
-                sound: true
+                body: Self.body(for: evaluation) + (alternative.map { ". " + $0.sentence } ?? ""),
+                sound: true, command: alternative?.command
             )
             do { try await notificationCenter.add(request: request) } catch { firedKeys.remove(evaluation.key) }
         }
         for prediction in predictions {
             guard !hasFiredPrediction(prediction.key, at: clock.now()) else { continue }
+            let alternative = warningAlternative(for: prediction.key.providerID, snapshots: snapshots)
             let request = NotificationRequest(
-                identifier: "predictive_\(UUID().uuidString)", title: "Tokei", body: prediction.body, sound: true
+                identifier: "quota_prediction|\(UUID().uuidString)", title: "Tokei",
+                body: prediction.body + (alternative.map { " " + $0.sentence } ?? ""),
+                sound: true, command: alternative?.command
             )
             do {
                 try await notificationCenter.add(request: request)
@@ -317,6 +325,51 @@ public actor NotificationEngine {
 }
 
 extension NotificationEngine {
+    /// Preserve RoutePlan's ordering while removing the account under pressure and
+    /// every row that draws on its shared pool. Positional IDs retain account identity.
+    private func warningAlternative(
+        for provider: ProviderID, snapshots: [ProviderSnapshot]
+    ) -> (sentence: String, command: String?)? {
+        let now = clock.now()
+        guard let source = snapshots.first(where: { $0.providerID == provider }) else { return nil }
+        let limits = RoutePlan.bindingWindows(in: source.quotaWindows, providerID: provider)
+        guard RoutePlan.hasTrustedCoverage(windows: limits, providerID: provider, now: now,
+                                           requiresObservationTime: true) else { return nil }
+        let pools = Set(limits.filter(SharedQuotaPool.isShared).compactMap(\.bucketKey))
+        let sourceIndex = source.accounts?.firstIndex { $0.id == source.headlineAccountID }
+        let plan = RoutePlan.make(snapshots: snapshots, now: now,
+                                  excludedProviders: MorningBriefing.deliveryExclusions(
+                                    snapshots, defaults: userDefaults))
+        let target = plan.rows.first { row in
+            guard row.disposition == .ready,
+                  let snapshot = snapshots.first(where: { $0.providerID == row.providerID }) else { return false }
+            let accounts = snapshot.accounts ?? []
+            let ordinal = Int(row.id.split(separator: ":").last ?? "")
+            let index = ordinal.map { $0 - 1 }
+            if row.providerID == provider {
+                guard let sourceIndex, let index, index != sourceIndex, row.accountLabel != nil else { return false }
+            }
+            let windows = index.flatMap { accounts.indices.contains($0) ? accounts[$0].quotaWindows : nil }
+                ?? snapshot.quotaWindows
+            return !windows.contains { window in window.bucketKey.map { pools.contains($0) } ?? false }
+        }
+        guard let target, let snapshot = snapshots.first(where: { $0.providerID == target.providerID })
+        else { return nil }
+        let accounts = snapshot.accounts ?? []
+        let ordinal = Int(target.id.split(separator: ":").last ?? "")
+        let account = ordinal.flatMap { accounts.indices.contains($0 - 1) ? accounts[$0 - 1] : nil }
+        let command = snapshot.availability == .installed
+            ? RouteCopy.copyCommand(for: target.providerID, snapshots: snapshots, now: now,
+                                    accountID: account?.accountID ?? account?.id,
+                                    helperIsCurrent: helperIsCurrent()) : nil
+        let name = target.providerName + (target.accountLabel.map { " (\($0))" } ?? "")
+        var sentence = "\(name) is ready: \(Int(target.remainingPercent.rounded()))% unused."
+        if command != nil, accounts.count > 1, command?.hasPrefix("tokei start --for ") != true {
+            sentence += " Choose the account in the agent; this command does not select it."
+        }
+        return (sentence, command)
+    }
+
     private func burnCommand(_ provider: ProviderSnapshot?, candidate: BurnNudge, now: Date) -> (String?, String) {
         let command = provider.flatMap {
             $0.availability == .installed ? RouteCopy.copyCommand(
