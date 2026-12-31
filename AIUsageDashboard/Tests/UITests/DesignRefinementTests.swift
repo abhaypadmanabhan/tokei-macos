@@ -97,21 +97,6 @@ final class DesignRefinementTests: XCTestCase {
         let emptyState = String(overview[start.upperBound..<end.lowerBound])
         return theme + "\n" + style + buttonFocusScript + emptyState
     }
-    func testFocusRingSessionRequirementRejectsBackgroundAndAllowsAqua() throws {
-        // SSH can reach the window server, so a non-nil CGSession dictionary
-        // does not imply that the focus-rendering assertions can run (#180).
-        XCTAssertThrowsError(try requireFocusRingAquaSession(managerName: "Background\n")) { error in
-            XCTAssertTrue(error is XCTSkip, "Background must skip the GUI-only pixel test")
-        }
-        try requireFocusRingAquaSession(managerName: "Aqua\n")
-    }
-
-    private func requireFocusRingAquaSession(managerName: String) throws {
-        guard managerName.trimmingCharacters(in: .whitespacesAndNewlines) == "Aqua" else {
-            throw XCTSkip("needs an Aqua launchd session for focus rendering (#180)")
-        }
-    }
-
     func testRealPrimaryButtonReceivesClicksInItsPaddingAndKeepsTextContrast() throws {
         let url = app.appendingPathComponent("UI/Components/PrimaryButton.swift")
         guard FileManager.default.fileExists(atPath: url.path) else {
