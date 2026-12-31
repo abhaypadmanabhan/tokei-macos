@@ -185,6 +185,105 @@ extension WeeklyMorningCapacityTests {
     }
 }
 
+extension WeeklyMorningCapacityTests {
+    private func pickedSnapshot(at time: Date, reset: Date, used: Double = 38,
+                                account: String? = nil) -> ProviderSnapshot {
+        let window = QuotaWindow(providerID: .codex, type: .weekly, used: used, limit: 100,
+            resetAt: reset, confidence: .providerReported, source: "fixture", bucketKey: "weekly",
+            observedAt: time, windowDuration: 0)
+        let accounts = account.map { [ProviderAccountUsage(id: $0, accountID: $0, label: "Private label",
+            quotaWindows: [window], todayUsage: .unavailable, quotaStatus: .eligible)] }
+        return ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+            quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable, accounts: accounts)
+    }
+
+    private func savePick(at time: Date, reset: Date, used: Double = 38, account: String? = nil) throws {
+        let input = [pickedSnapshot(at: time, reset: reset, used: used, account: account)]
+        let briefing = try XCTUnwrap(MorningBriefing.make(snapshots: input, now: time))
+        briefing.recordDelivery(at: time, snapshots: input, in: defaults)
+    }
+
+    private func pickReading(at time: Date, reset: Date, used: Double, account: String? = nil) -> QuotaSample {
+        QuotaSample(providerID: .codex, accountID: account, windowType: .weekly, bucketKey: "weekly",
+            usedPercent: used, used: used, limit: 100, resetAt: reset, sampledAt: time)
+    }
+
+    private func weeklyBody(_ readings: [QuotaSample]) async throws -> String {
+        let center = WeeklyMorningCenter()
+        await engine(center).evaluateMorning(for: [snapshot(used: 81)], calendar: calendar,
+            samples: readings + [capacityReading(at: now)])
+        let sent = await center.requests
+        return try XCTUnwrap(sent.first?.body)
+    }
+
+    func testWeeklyPicksFourOfFiveLeavesUnknownOutOfBothCounts() async throws {
+        var readings: [QuotaSample] = []
+        for day in 1...6 {
+            let delivered = now.addingTimeInterval(-Double(day) * 86_400)
+            let reset = delivered.addingTimeInterval(3600)
+            try savePick(at: delivered, reset: reset)
+            if day != 6 {
+                readings.append(pickReading(at: delivered.addingTimeInterval(60), reset: reset,
+                                            used: day == 5 ? 42 : 43))
+            }
+        }
+        let body = try await weeklyBody(readings)
+        XCTAssertTrue(body.hasSuffix("You used 4 of last week's 5 morning picks."), body)
+    }
+
+    func testWeeklyPicksOnlyTwoKnownSayNothing() async throws {
+        var readings: [QuotaSample] = []
+        for day in 1...3 {
+            let delivered = now.addingTimeInterval(-Double(day) * 86_400)
+            let reset = delivered.addingTimeInterval(3600)
+            try savePick(at: delivered, reset: reset)
+            if day != 3 { readings.append(pickReading(at: delivered.addingTimeInterval(60), reset: reset, used: 80)) }
+        }
+        let body = try await weeklyBody(readings)
+        XCTAssertFalse(body.contains("morning picks"), body)
+    }
+
+    func testWeeklyPicksRepeatedCycleDoesNotCreditOneBusyDayTwice() async throws {
+        let reset = now.addingTimeInterval(3600)
+        for day in [3, 2, 1] {
+            try savePick(at: now.addingTimeInterval(-Double(day) * 86_400), reset: reset)
+        }
+        let readings = [3, 2, 1].map { day in
+            pickReading(at: now.addingTimeInterval(-Double(day) * 86_400 + 60), reset: reset,
+                        used: day == 1 ? 50 : 38)
+        }
+        let body = try await weeklyBody(readings)
+        XCTAssertTrue(body.hasSuffix("You used 1 of last week's 3 morning picks."), body)
+    }
+
+    func testWeeklyPicksNewCycleAndOtherAccountAreUnknown() async throws {
+        var readings: [QuotaSample] = []
+        for day in 1...4 {
+            let delivered = now.addingTimeInterval(-Double(day) * 86_400)
+            let reset = delivered.addingTimeInterval(3600)
+            try savePick(at: delivered, reset: reset, account: "first")
+            readings.append(pickReading(at: delivered.addingTimeInterval(60),
+                reset: day == 3 ? reset.addingTimeInterval(86_400) : reset,
+                used: 80, account: day == 4 ? "second" : "first"))
+        }
+        let body = try await weeklyBody(readings)
+        XCTAssertFalse(body.contains("morning picks"), body)
+    }
+
+    func testWeeklyPicksExcludedPlanSaysNothing() async throws {
+        var readings: [QuotaSample] = []
+        for day in 1...3 {
+            let delivered = now.addingTimeInterval(-Double(day) * 86_400)
+            let reset = delivered.addingTimeInterval(3600)
+            try savePick(at: delivered, reset: reset)
+            readings.append(pickReading(at: delivered.addingTimeInterval(60), reset: reset, used: 80))
+        }
+        RoutingPreferences.save([.codex], in: defaults)
+        let body = try await weeklyBody(readings)
+        XCTAssertFalse(body.contains("morning picks"), body)
+    }
+}
+
 private struct WeeklyMorningClock: Clock {
     let time: Date
     func now() -> Date { time }
