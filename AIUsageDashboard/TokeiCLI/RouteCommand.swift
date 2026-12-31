@@ -31,6 +31,10 @@ enum RouteCommand {
             result = RouteOutput(generatedAt: reader.now(), stale: true, status: "unavailable", rows: [], unknown: [],
                                  advice: short ? "" : reader.missingSnapshotAdvice())
         }
+        return write(result, json: json, short: short)
+    }
+
+    private static func write(_ result: RouteOutput, json: Bool, short: Bool) -> Int32 {
         if short {
             if let text = RouteFormatting.short(result) { print(text) }
         } else if json {

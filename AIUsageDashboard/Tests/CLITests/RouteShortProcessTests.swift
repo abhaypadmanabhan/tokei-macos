@@ -57,7 +57,8 @@ final class RouteShortProcessTests: XCTestCase {
             XCTAssertTrue(result.text.hasPrefix("Codex ("))
             XCTAssertTrue(result.text.hasSuffix(") 62% unused, 2d\n"))
             XCTAssertFalse(result.text.contains("@"))
-            XCTAssertFalse(result.text.dropLast().unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) })
+            let controls = result.text.dropLast().unicodeScalars.filter { CharacterSet.controlCharacters.contains($0) }
+            XCTAssertTrue(controls.isEmpty)
             if let expected { XCTAssertEqual(result.text, expected) }
         }
     }
@@ -66,6 +67,22 @@ final class RouteShortProcessTests: XCTestCase {
         for flags in [["--short", "--json"], ["--json", "--short"], ["--short", "--short"]] {
             XCTAssertEqual(try ReviewCLIProbe.run(["route"] + flags, snapshot: snapshot()).status, 64)
         }
+    }
+
+    func testDemoFixtureExportsSnapshotForTerminalProof() throws {
+        let now = Date()
+        let value = AgentSnapshotWriter.buildSnapshot(from: DemoFixture.snapshots(now: now),
+                                                      generatedAt: now, quotaSamples: [])
+        let result = try ReviewCLIProbe.run(["route", "--short"], snapshot: value)
+        XCTAssertEqual(result.status, 0)
+        XCTAssertFalse(result.text.isEmpty)
+        XCTAssertLessThanOrEqual(result.text.dropLast().count, 40)
+        XCTAssertEqual(result.stderr, "")
+        let attachment = XCTAttachment(data: try AgentSnapshot.makeEncoder().encode(value),
+                                       uniformTypeIdentifier: "public.json")
+        attachment.name = "route-short-demo.json"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testOrdinaryTextBytesAreUnchangedAndUnknownResetIsOmitted() throws {
