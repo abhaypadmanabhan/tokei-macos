@@ -16,7 +16,7 @@ class RouteCommandSurfaceTests(unittest.TestCase):
         self.assertIn("RouteTerminalLaunch", start)
         self.assertNotIn("NSAppleScript", start)
 
-    def test_overview_exposes_copy_command_without_expanding_the_popover(self):
+    def test_overview_offers_shared_start_with_copy_fallback_only_for_top_recommendation(self):
         overview = (UI / "Overview/OverviewView.swift").read_text()
         route = (UI / "Components/RouteNextView.swift").read_text()
         menu = "\n".join(p.read_text() for p in (UI / "MenuBar").glob("*.swift"))
@@ -24,7 +24,18 @@ class RouteCommandSurfaceTests(unittest.TestCase):
         self.assertIn("var compact = false", route)
         self.assertIn("if !compact, let command = suggestion.copyCommand {", route)
         action = route.split("if !compact, let command = suggestion.copyCommand {", 1)[1].split("}", 1)[0]
-        self.assertIn("RouteCommandButton(command: command, providerName: suggestion.title)", action)
+        self.assertIn("RouteStartButton(suggestion: suggestion, showsCopyFallback: true)", action)
+        self.assertNotIn("RouteCommandButton(", action)
+        runners_up = route.split("private func line(for", 1)[1].split("/// Owns transient", 1)[0]
+        self.assertNotIn("RouteStartButton", runners_up)
+        start = (UI / "Components/RouteStartButton.swift").read_text()
+        self.assertIn("var showsCopyFallback = false", start)
+        self.assertIn("if let launch {", start)
+        self.assertIn("} else if showsCopyFallback, let command = suggestion.copyCommand {", start)
+        self.assertIn("RouteCommandButton(command: command, providerName: suggestion.title)", start)
+        self.assertIn("guard suggestion.copyCommand != nil, let provider = suggestion.target else { return nil }", start)
+        self.assertIn("return launch.isAvailable ? launch : nil", start)
+        self.assertIn(r'.accessibilityLabel("Start \(suggestion.title) in Terminal")', start)
         self.assertNotIn("RouteNextView(", menu)
 
 
