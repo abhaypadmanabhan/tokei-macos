@@ -15,27 +15,13 @@ struct MenuBarView: View {
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
     @State var onScreen = false
     @State var refreshFeedback = PopoverRefreshFeedback()
+    @State var loginItem = LoginItemModel.live()
+    @State var notificationAuthorization = NotificationAuthorizationModel.live()
+    @AppStorage(MorningBriefing.enabledKey) var briefingEnabled = true
+    @AppStorage(NotificationEngine.notificationsEnabledKey) var notificationsEnabled = true
     @Environment(\.openWindow) var openWindow
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-    /// Closes the `MenuBarExtra(.window)` popover before any action that moves
-    /// focus elsewhere (open dashboard, quit). `@Environment(\.dismiss)` alone is
-    /// unreliable for menu-bar panels across macOS versions, so ALSO locate the
-    /// panel in `NSApp.windows` and order it out directly. Matched by class name
-    /// ("MenuBarExtraWindow" panel) — never the status-item window
-    /// (NSStatusBarWindow) or the dashboard window, so a wrong match can't nuke
-    /// the menu-bar item itself.
-    func dismissPopover() {
-        dismiss()
-        for window in NSApp.windows where window.isVisible {
-            if window.identifier?.rawValue == "dashboard-window" { continue }
-            let className = String(describing: type(of: window))
-            if className.contains("MenuBarExtra") {
-                window.close()
-            }
-        }
-    }
 
     // MARK: Derived state
 
@@ -263,6 +249,7 @@ struct MenuBarView: View {
                 compactStatusHeader
                 HairlineDivider()
                 compactActionLine
+                briefingLoginLine
                 metricToggle
                 agents
                 HairlineDivider()
@@ -282,6 +269,7 @@ struct MenuBarView: View {
         .onExitCommand { dismissPopover() }
         .onAppear {
             onScreen = true
+            loginItem.refresh()
             refreshFeedback = PopoverRefreshFeedback()
             observeRefreshProgress()
             #if DEBUG
@@ -289,6 +277,11 @@ struct MenuBarView: View {
             #endif
         }
         .onDisappear { onScreen = false }
+        .task { await notificationAuthorization.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
+            Task { await notificationAuthorization.refresh() }
+        }
         .onChange(of: viewModel.isLoading || popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing)) {
             observeRefreshProgress()
         }
@@ -317,6 +310,24 @@ struct MenuBarView: View {
 }
 
 extension MenuBarView {
+    /// Closes the `MenuBarExtra(.window)` popover before any action that moves
+    /// focus elsewhere (open dashboard, quit). `@Environment(\.dismiss)` alone is
+    /// unreliable for menu-bar panels across macOS versions, so ALSO locate the
+    /// panel in `NSApp.windows` and order it out directly. Matched by class name
+    /// ("MenuBarExtraWindow" panel) — never the status-item window
+    /// (NSStatusBarWindow) or the dashboard window, so a wrong match can't nuke
+    /// the menu-bar item itself.
+    func dismissPopover() {
+        dismiss()
+        for window in NSApp.windows where window.isVisible {
+            if window.identifier?.rawValue == "dashboard-window" { continue }
+            let className = String(describing: type(of: window))
+            if className.contains("MenuBarExtra") {
+                window.close()
+            }
+        }
+    }
+
     func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
         ProviderStatusLine.line(for: snapshot, now: clock)
     }

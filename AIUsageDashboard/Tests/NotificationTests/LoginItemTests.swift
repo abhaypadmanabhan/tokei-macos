@@ -158,3 +158,127 @@ private final class LoginItemStub: LoginItemServicing {
 
     func openSettings() { settingsOpens += 1 }
 }
+
+@MainActor
+final class PopoverLoginOfferTests: XCTestCase {
+    private var store: UserDefaults!
+    private var suite: String!
+    private var service: LoginItemStub!
+    private var model: LoginItemModel!
+
+    override func setUp() {
+        super.setUp()
+        suite = "PopoverLoginOfferTests.\(UUID().uuidString)"
+        store = UserDefaults(suiteName: suite)
+        service = LoginItemStub(status: .notRegistered)
+        model = LoginItemModel(service: service, store: store)
+    }
+
+    override func tearDown() {
+        store.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    func testShownForPaidReadingWithoutChangingLoginItem() {
+        XCTAssertTrue(shown())
+        XCTAssertFalse(model.popoverAnswered)
+        XCTAssertEqual(service.registrations, 0)
+        XCTAssertEqual(service.unregistrations, 0)
+    }
+
+    func testBriefingOffAlertsOffAndDeniedNotificationsSuppressOffer() {
+        XCTAssertFalse(shown(briefing: false))
+        XCTAssertFalse(shown(alerts: false))
+        XCTAssertFalse(shown(denied: true))
+        XCTAssertEqual(service.registrations, 0)
+    }
+
+    func testAlreadyOnAndNeedsApprovalDoNotOfferRegistration() {
+        for status in [SMAppService.Status.enabled, .requiresApproval] {
+            service.status = status
+            model.refresh()
+            XCTAssertFalse(shown())
+        }
+        XCTAssertEqual(service.registrations, 0)
+    }
+
+    func testNoReadingsAndNonPlanCreditsDoNotOffer() {
+        XCTAssertFalse(shown(snapshots: []))
+        XCTAssertFalse(shown(snapshots: [snapshot(windows: [])]))
+        XCTAssertFalse(shown(snapshots: [snapshot(windows: [window(used: nil)])]))
+        XCTAssertFalse(shown(snapshots: [snapshot(windows: [window(type: .credits)])]))
+    }
+
+    func testWasteLineWaitsWithoutRememberingAnAnswer() {
+        XCTAssertFalse(shown(waste: true))
+        XCTAssertFalse(store.bool(forKey: LoginItemModel.popoverAnsweredKey))
+        XCTAssertTrue(shown(waste: false))
+    }
+
+    func testEitherAnswerIsRememberedAcrossModelsAndLaterSettingsChanges() {
+        for enable in [false, true] {
+            store.removeObject(forKey: LoginItemModel.popoverAnsweredKey)
+            service.status = .notRegistered
+            model = LoginItemModel(service: service, store: store)
+            let registrations = service.registrations
+            model.answerPopoverOffer(enable: enable)
+            XCTAssertEqual(service.registrations, registrations + (enable ? 1 : 0))
+            XCTAssertFalse(shown())
+            XCTAssertTrue(store.bool(forKey: LoginItemModel.popoverAnsweredKey))
+            model.setEnabled(false) // A later explicit Settings change must not ask again.
+            model = LoginItemModel(service: service, store: store)
+            XCTAssertFalse(shown())
+        }
+    }
+
+    func testRegistrationFailureRemembersAnswerAndUsesSettingsError() {
+        service.fails = true
+        model.answerPopoverOffer(enable: true)
+        XCTAssertEqual(service.registrations, 1)
+        XCTAssertFalse(shown())
+        XCTAssertTrue(model.failure?.hasPrefix("macOS did not change it:") == true)
+        XCTAssertFalse(model.isOn)
+        model = LoginItemModel(service: service, store: store)
+        XCTAssertFalse(shown())
+    }
+
+    func testRegistrationApprovalRemembersAnswerWithoutOpeningSettings() {
+        service.registeredStatus = .requiresApproval
+        model.answerPopoverOffer(enable: true)
+        XCTAssertEqual(model.status, .requiresApproval)
+        XCTAssertFalse(shown())
+        XCTAssertEqual(service.settingsOpens, 0)
+    }
+
+    #if DEBUG
+    func testDemoAnswerDoesNotPersistAndDemoRecreationKeepsSessionAnswer() {
+        // Foundation's argument domain is process-wide, even with a named suite.
+        let arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
+        store.set("demo", forKey: "TokeiProofFixture")
+        store.set("off", forKey: "TokeiProofLoginItem")
+        model = LoginItemModel.live(store: store)
+        model.answerPopoverOffer(enable: true)
+        XCTAssertTrue(model.isOn)
+        XCTAssertNil(store.persistentDomain(forName: suite)?[LoginItemModel.popoverAnsweredKey])
+        model = LoginItemModel.live(store: store)
+        XCTAssertFalse(shown())
+    }
+    #endif
+
+    private func shown(snapshots: [ProviderSnapshot]? = nil, briefing: Bool = true,
+                       alerts: Bool = true, denied: Bool = false, waste: Bool = false) -> Bool {
+        model.showsPopoverOffer(snapshots: snapshots ?? [snapshot(windows: [window()])],
+            briefingEnabled: briefing, alertsEnabled: alerts, notificationsDenied: denied, wasteLinePresent: waste)
+    }
+
+    private func snapshot(windows: [QuotaWindow]) -> ProviderSnapshot {
+        ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
+                         quotaWindows: windows, todayUsage: .unavailable, weekUsage: .unavailable)
+    }
+
+    private func window(type: QuotaWindowType = .weekly, used: Double? = 20) -> QuotaWindow {
+        QuotaWindow(providerID: .codex, type: type, used: used, limit: 100,
+                    confidence: .providerReported, source: "test")
+    }
+}
