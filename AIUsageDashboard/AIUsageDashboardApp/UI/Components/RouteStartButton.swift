@@ -2,9 +2,11 @@ import AppKit
 import SwiftUI
 import AIUsageDashboardCore
 
-/// Start is the primary compact action. Copy and changing folders live in its menu.
+/// Start is the primary action. Copy and changing folders live in its menu.
 struct RouteStartButton: View {
     let suggestion: RouteSuggestion
+    /// Overview keeps Copy available when the agent or bundled helper cannot launch.
+    var showsCopyFallback = false
     @State private var launching = false
     @State private var failure: String?
     @State private var demoFolder: URL?
@@ -57,6 +59,8 @@ struct RouteStartButton: View {
             } message: {
                 Text(failure ?? "")
             }
+        } else if showsCopyFallback, let command = suggestion.copyCommand {
+            RouteCommandButton(command: command, providerName: suggestion.title)
         }
     }
 
