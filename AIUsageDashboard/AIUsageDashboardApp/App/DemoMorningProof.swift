@@ -42,16 +42,16 @@ extension DemoFixture {
         defer { store.removePersistentDomain(forName: suite) }
         installDefaults(into: store)
         let old = Array(outcomeSnapshots(now: morning, reset: reset, used: 38).prefix(1))
-        MorningBriefing.make(snapshots: old, now: morning)?.recordDelivery(at: morning, snapshots: old, in: store)
-        var state = BurnNudgeState()
-        state.morningDay = calendar.startOfDay(for: now)
-        store.set(try? JSONEncoder().encode(state), forKey: "burnNotificationState")
+        let seed = NotificationEngine(notificationCenter: DemoUnreadableCenter(), clock: DemoMorningClock(time: morning),
+                                      userDefaults: store)
+        await seed.evaluateMorning(for: old, calendar: calendar)
+        let morningState = store.data(forKey: "burnNotificationState")
         let input = Array(outcomeSnapshots(now: now, reset: reset, used: 38).prefix(1))
         let preview = NotificationEngine(notificationCenter: DemoUnreadableCenter(), clock: DemoMorningClock(time: now),
                                          userDefaults: store)
         await preview.evaluateMorning(for: input, calendar: calendar)
         store.removeObject(forKey: "afternoonReminderDay")
-        store.set(try? JSONEncoder().encode(state), forKey: "burnNotificationState")
+        store.set(morningState, forKey: "burnNotificationState")
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission afternoon-reminder\n".utf8))
