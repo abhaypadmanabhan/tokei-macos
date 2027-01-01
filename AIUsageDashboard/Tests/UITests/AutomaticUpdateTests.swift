@@ -50,10 +50,10 @@ final class AutomaticUpdateTests: XCTestCase {
     }
 
     func testFreshSparkleHostDefaultsOffAndPersistsOnlyAnExplicitChoice() throws {
-        let (updater, bundle, folder) = try freshUpdater()
+        let (updater, bundle) = try freshUpdater()
         defer {
             UserDefaults.standard.removePersistentDomain(forName: bundle.bundleIdentifier!)
-            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: bundle.bundleURL)
         }
         XCTAssertTrue(updater.allowsAutomaticUpdates)
         let settings = AutomaticUpdateSettings(updater: updater)
@@ -69,10 +69,10 @@ final class AutomaticUpdateTests: XCTestCase {
     }
 
     func testSparkleKVOInvalidatesSettingsForExternalPreferenceChanges() async throws {
-        let (updater, bundle, folder) = try freshUpdater()
+        let (updater, bundle) = try freshUpdater()
         defer {
             UserDefaults.standard.removePersistentDomain(forName: bundle.bundleIdentifier!)
-            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: bundle.bundleURL)
         }
         let settings = AutomaticUpdateSettings(updater: updater)
         let redraw = expectation(description: "Sparkle preference change redraws Settings")
@@ -83,7 +83,7 @@ final class AutomaticUpdateTests: XCTestCase {
         withExtendedLifetime(observation) {}
     }
 
-    private func freshUpdater() throws -> (SPUUpdater, Bundle, URL) {
+    private func freshUpdater() throws -> (SPUUpdater, Bundle) {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("AutomaticUpdateTests-\(UUID().uuidString).bundle")
         let contents = folder.appendingPathComponent("Contents")
@@ -99,7 +99,7 @@ final class AutomaticUpdateTests: XCTestCase {
         // Never start this updater: no feed access, prompts, or installed-app changes.
         let updater = SPUUpdater(hostBundle: bundle, applicationBundle: bundle,
             userDriver: SPUStandardUserDriver(hostBundle: bundle, delegate: nil), delegate: nil)
-        return (updater, bundle, folder)
+        return (updater, bundle)
     }
 }
 
