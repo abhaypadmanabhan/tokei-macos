@@ -339,15 +339,16 @@ extension NotificationEngine {
             && burnState.morningDay != calendar.startOfDay(for: now)
     }
 
-    private func morningSummary(
-        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
-    ) -> String? {
+    private func morningSummary(_ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date,
+                                calendar: Calendar) -> String? {
         guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
         let week = calendar.dateInterval(of: .weekOfYear, for: now)
         let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
         guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
         let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
-        return OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence
+        return MorningPickHistory.summary(OverviewCapacity(snapshots: visible, samples: samples, now: now)
+            .briefingSentence, defaults: userDefaults, now: now, samples: samples,
+            excluded: MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults))
     }
 
     private func saveBurnState() {

@@ -34,11 +34,10 @@ extension DemoFixture {
         guard UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
         let calendar = Calendar.current
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
-        let samples = DashboardViewModel.demoCapacitySamples(samples)
+        let capacitySamples = DashboardViewModel.demoCapacitySamples(samples)
         let unreadable = UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable")
-        let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
-        var input = weeklyOnly ? demoSnapshots.map { snapshot in
+        var input = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly") ? demoSnapshots.map { snapshot in
             ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
                              authStatus: snapshot.authStatus,
                              quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
@@ -57,6 +56,7 @@ extension DemoFixture {
             await showUnreadableMorningProof(now: morning, store: store)
             return
         }
+        let samples = morningPickSamples(capacitySamples, morning: morning, store: store)
         let outcome = UserDefaults.standard.string(forKey: "TokeiProofMorningOutcome")
         if outcome == "down" || outcome == "still" {
             let previous = morning.addingTimeInterval(-86_400)
@@ -68,13 +68,7 @@ extension DemoFixture {
         }
         input = UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary")
             ? summarySnapshots(demoSnapshots, now: morning) : input
-        let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
-                                             planCosts: MaxxerPlanCostStore(defaults: store))
-        let summary = outcome == "down" || outcome == "still" ? nil
-            : OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence
-        guard let body = briefing?.deliveryBody(snapshots: input, samples: samples, now: morning,
-                                                defaults: store, summary: summary) ?? summary else { return }
-        FileHandle.standardError.write(Data(("MORNING-PROOF " + body + "\n").utf8))
+        await previewMorning(snapshots: input, samples: samples, morning: morning, store: store, suite: suite)
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
@@ -83,6 +77,37 @@ extension DemoFixture {
         let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
         await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
     }
+    private static func previewMorning(snapshots: [ProviderSnapshot], samples: [QuotaSample], morning: Date,
+                                       store: UserDefaults, suite: String) async {
+        // Preview the real engine without consuming the actual demo delivery's history or daily cap.
+        let previewSuite = suite + "-preview"
+        guard let previewStore = UserDefaults(suiteName: previewSuite) else { return }
+        defer { previewStore.removePersistentDomain(forName: previewSuite) }
+        previewStore.setPersistentDomain(store.persistentDomain(forName: suite) ?? [:], forName: previewSuite)
+        previewStore.setVolatileDomain(store.volatileDomain(forName: UserDefaults.argumentDomain),
+                                       forName: UserDefaults.argumentDomain)
+        let preview = NotificationEngine(notificationCenter: DemoUnreadableCenter(),
+            clock: DemoMorningClock(time: morning), userDefaults: previewStore)
+        await preview.evaluateMorning(for: snapshots, calendar: .current, samples: samples)
+    }
+
+    private static func morningPickSamples(_ samples: [QuotaSample], morning: Date,
+                                           store: UserDefaults) -> [QuotaSample] {
+        var samples = samples
+        if UserDefaults.standard.bool(forKey: "TokeiProofMorningPicks") {
+            for day in (1...5).reversed() {
+                let time = morning.addingTimeInterval(-Double(day) * 86_400)
+                let reset = time.addingTimeInterval(3600)
+                let old = outcomeSnapshots(now: time, reset: reset, used: 38)
+                MorningBriefing.make(snapshots: old, now: time)?.recordDelivery(at: time, snapshots: old, in: store)
+                samples.append(QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
+                    usedPercent: day == 5 ? 38 : 50, used: day == 5 ? 38 : 50, limit: 100,
+                    resetAt: reset, sampledAt: time.addingTimeInterval(60)))
+            }
+        }
+        return samples
+    }
+
     /// One/three-plan notification captures use only fictional, fresh plan readings.
     static func morningWasteSnapshots(count: Int, now: Date) -> [ProviderSnapshot] {
         let plans: [(ProviderID, Double)] = [(.codex, 38), (.claudeCode, 45), (.gemini, 52)]
