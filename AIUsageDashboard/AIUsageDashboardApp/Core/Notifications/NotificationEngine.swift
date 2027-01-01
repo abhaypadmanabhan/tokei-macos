@@ -347,10 +347,9 @@ extension NotificationEngine {
         let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date
         guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
         let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
-        guard let capacity = OverviewCapacity(snapshots: visible, samples: samples, now: now).briefingSentence else { return nil }
-        let picks = MorningPickHistory.sentence(in: userDefaults, now: now,
+        return MorningPickHistory.summary(OverviewCapacity(snapshots: visible, samples: samples, now: now)
+            .briefingSentence, defaults: userDefaults, now: now,
             excluded: MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults))
-        return [capacity, picks].compactMap { $0 }.joined(separator: " ")
     }
 
     private func saveBurnState() {

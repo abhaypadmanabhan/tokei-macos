@@ -196,6 +196,12 @@ struct MorningPickHistory: Codable {
         save(picks, defaults)
     }
 
+    static func summary(_ capacity: String?, defaults: UserDefaults, now: Date,
+                        excluded: Set<ProviderID>) -> String? {
+        guard let capacity else { return nil }
+        return [capacity, sentence(in: defaults, now: now, excluded: excluded)].compactMap { $0 }.joined(separator: " ")
+    }
+
     static func sentence(in defaults: UserDefaults, now: Date, excluded: Set<ProviderID>) -> String? {
         let known = load(defaults).filter {
             (0..<7 * 86_400).contains(now.timeIntervalSince($0.deliveredAt))
