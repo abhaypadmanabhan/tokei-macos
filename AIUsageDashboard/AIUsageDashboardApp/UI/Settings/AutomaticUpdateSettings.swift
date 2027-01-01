@@ -46,7 +46,7 @@ struct AutomaticUpdateSection: View {
                 Toggle("Install updates automatically", isOn: Binding(
                     get: { settings.isOn }, set: { settings.isOn = $0 }
                 ))
-                .toggleStyle(.switch)
+                .toggleStyle(.padzy)
                 .font(.sans(size: 13))
                 .foregroundColor(PadzyTheme.ink2)
                 Text(Self.helpText)
@@ -62,6 +62,6 @@ struct AutomaticUpdateSection: View {
     // Authorization and critical updates may also require interaction.
     // Upstream references: docs/FEATURES.md.
     static let helpText = "Downloads updates in the background and installs them when Tokei quits. "
-        + "If Tokei stays open for a week, Sparkle may ask to restart. "
+        + "If Tokei stays open for a week, Tokei may ask to restart. "
         + "Some updates may still need your permission."
 }

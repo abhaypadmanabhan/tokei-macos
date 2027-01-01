@@ -172,6 +172,7 @@ targets:
       - path: AIUsageDashboardApp/UI/Charts/ChartDayLabel.swift
       - path: AIUsageDashboardApp/UI/Components/AgentTint.swift
       - path: AIUsageDashboardApp/UI/Components/PadzyTheme.swift
+      - path: AIUsageDashboardApp/UI/Components/PadzyToggle.swift
       # F6 tick gate lives with the status strip, not the theme. Compiled here so
       # CoreTests can prove it without a public view-model counter.
       - path: AIUsageDashboardApp/UI/Dashboard/StatusStripTickGate.swift

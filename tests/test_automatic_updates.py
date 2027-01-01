@@ -17,6 +17,10 @@ class AutomaticUpdateWiringTests(unittest.TestCase):
         project = (ROOT / "AIUsageDashboard/project.yml").read_text()
         self.assertIn("SUAutomaticallyUpdate: false", project)
 
+    def test_switch_uses_the_shared_settings_style(self):
+        section = (SETTINGS / "AutomaticUpdateSettings.swift").read_text()
+        self.assertIn(".toggleStyle(.padzy)", section)
+
     def test_switch_visibility_and_binding_use_the_injected_settings(self):
         section = (SETTINGS / "AutomaticUpdateSettings.swift").read_text()
         self.assertIn("if settings.isVisible {", section)
