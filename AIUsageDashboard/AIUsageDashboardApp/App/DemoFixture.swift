@@ -27,6 +27,7 @@ enum DemoFixture {
     static var defaults: [String: Any] {
         var values: [String: Any] = [RoutingPreferences.excludedProvidersKey: [String](),
             MorningBriefing.enabledKey: true,
+            LoginItemModel.popoverAnsweredKey: false,
             MorningBriefing.hourKey: MorningBriefing.defaultHour,
             "maxxer.planCost.claude_code": 100.0,
             "maxxer.planCost.codex": 20.0,

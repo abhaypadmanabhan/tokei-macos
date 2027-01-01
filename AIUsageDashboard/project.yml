@@ -80,6 +80,7 @@ targets:
         SUFeedURL: https://abhaypadmanabhan.github.io/tokei-macos/appcast.xml
         SUPublicEDKey: "HvBBuRxzgqykdxzKWGTlFUVpWx7W16mdwMtkaprDkiI="
         SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: false
         SUScheduledCheckInterval: 86400
     settings:
       base:
@@ -129,6 +130,8 @@ targets:
       - path: AIUsageDashboardApp/UI/MenuBar/PopoverFreshness.swift
       # Alert thresholds: the editor must write the exact §4 key and value.
       - path: AIUsageDashboardApp/UI/Settings/AlertSettings.swift
+      - path: AIUsageDashboardApp/UI/Settings/AutomaticUpdateSettings.swift
+      - path: AIUsageDashboardApp/UI/Settings/Sparkle+AutomaticUpdates.swift
       # Claude extra-usage words ("$21.52 of $50.00 · off, out of credits").
       - path: AIUsageDashboardApp/UI/Components/ExtraUsageCopy.swift
       # Tier model keys ("gpt-5.5@priority") read as the base model and a tier word.
@@ -188,6 +191,7 @@ targets:
       - target: AIUsageDashboardCore
       - target: tokei
         link: false
+      - package: Sparkle
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.AIUsageDashboard.CoreTests

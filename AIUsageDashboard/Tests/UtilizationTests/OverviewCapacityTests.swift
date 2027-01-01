@@ -258,6 +258,19 @@ final class OverviewCapacityTests: XCTestCase {
 }
 
 extension OverviewCapacityTests {
+    func testLowUseResultCarriesProviderWithoutParsingSentence() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Not a provider name")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now), now: now)
+        // Keep this regression executable against dev, which has only the sentence.
+        let notice = Mirror(reflecting: result).children.first { $0.label == "lowUseNotice" }
+        let value = notice.flatMap { Mirror(reflecting: $0.value).children.first?.value }
+        let provider = value.flatMap {
+            Mirror(reflecting: $0).children.first { $0.label == "providerID" }?.value as? ProviderID
+        }
+        XCTAssertEqual(provider, .codex)
+    }
+
     func testFourLowWeeksShowMonthlyCostFact() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let samples = (0..<4).map { offset in
@@ -265,9 +278,8 @@ extension OverviewCapacityTests {
         }
         let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples,
                                       monthlyUSD: [.codex: 39], now: now)
-        // Reflection keeps this regression executable against dev before the sentence exists.
-        let sentence = Mirror(reflecting: result).children.first { $0.label == "lowUseSentence" }?.value as? String
-        XCTAssertEqual(sentence, "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+        XCTAssertEqual(result.lowUseSentence,
+                       "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
     }
 
     func testLowUseRequiresEveryWeekStrictlyBelowTwenty() {
@@ -343,6 +355,36 @@ extension OverviewCapacityTests {
         XCTAssertEqual(result.rows.count, 1)
         XCTAssertEqual(result.lowUseSentence,
                        "Grok: under 20% used in each of the last 4 weeks. It costs $30 a month.")
+    }
+
+    func testLowUsePlanPageAndSpokenAction() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now), now: now)
+        let notice = try XCTUnwrap(result.lowUseNotice)
+        XCTAssertEqual(notice.providerID, .codex)
+        XCTAssertEqual(notice.sentence, result.lowUseSentence)
+        XCTAssertEqual(notice.managePlanURL?.absoluteString, "https://chatgpt.com/#settings/Billing")
+        XCTAssertEqual(notice.managePlanAccessibilityLabel, "Manage Codex plan")
+    }
+
+    func testUnconfirmedPlanPageKeepsFactWithoutActionOrFallback() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.cursor, "Cursor")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now) + lowReadings(.cursor, [0, 0, 0, 0], now),
+            monthlyUSD: [.codex: 20, .cursor: 200], now: now)
+        let notice = try XCTUnwrap(result.lowUseNotice)
+        XCTAssertEqual(notice.providerID, .cursor)
+        XCTAssertEqual(notice.sentence, "Cursor: under 20% used in each of the last 4 weeks. It costs $200 a month.")
+        XCTAssertNil(notice.managePlanURL)
+    }
+
+    func testNoLowUsePlanHasNoNoticeOrAction() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for samples in [[], lowReadings(.codex, [10, 20, 10, 10], now)] {
+            let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples, now: now)
+            XCTAssertNil(result.lowUseNotice)
+        }
     }
 
     private func lowReadings(_ provider: ProviderID, _ percentages: [Double], _ now: Date) -> [QuotaSample] {
