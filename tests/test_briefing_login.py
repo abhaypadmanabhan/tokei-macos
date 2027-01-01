@@ -17,6 +17,14 @@ class BriefingLoginWiringTests(unittest.TestCase):
         self.assertIn("LoginItemFailureRow(loginItem: loginItem)", prompt)
         self.assertIn("LoginItemApprovalRow(loginItem: loginItem)", prompt)
 
+    def test_popover_login_stack_fills_width_before_adding_row_padding(self):
+        prompt = Path("AIUsageDashboard/AIUsageDashboardApp/UI/MenuBar/MenuBarView+Login.swift").read_text()
+        self.assertRegex(
+            prompt,
+            r"\}\s*\.frame\(maxWidth: \.infinity, alignment: \.leading\)"
+            r"\s*\.padding\(\.horizontal, 16\)",
+        )
+
     def test_both_sections_receive_the_drawers_login_item(self):
         drawer = (SETTINGS / "SettingsDrawer.swift").read_text()
         self.assertIn("MorningBriefingSection(loginItem: loginItem)", drawer)
