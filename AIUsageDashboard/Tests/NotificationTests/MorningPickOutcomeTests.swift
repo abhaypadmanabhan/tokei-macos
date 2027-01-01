@@ -340,3 +340,13 @@ private actor OutcomeCenter: UserNotificationCenter {
         if fails { throw CocoaError(.fileWriteUnknown) }
     }
 }
+
+
+extension MorningPickOutcomeTests {
+    func testAfternoonStillUnusedAfterSixHours() async throws {
+        await seed()
+        let afternoon = start.addingTimeInterval(6 * 3600)
+        let body = await deliver(afternoon, [snapshot(afternoon)])
+        XCTAssertEqual(body, "Codex weekly is still 62% unused, resets in 66 h.")
+    }
+}
