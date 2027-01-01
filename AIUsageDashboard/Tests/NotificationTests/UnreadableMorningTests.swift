@@ -216,6 +216,7 @@ extension UnreadableMorningTests {
         calendar.locale = Locale(identifier: "en_US")
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let center = UnreadableCenter()
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
         let before = defaults.dictionaryRepresentation()
         for day in [19, 21] {
             let instant = calendar.date(from: DateComponents(year: 2026, month: 12, day: day,

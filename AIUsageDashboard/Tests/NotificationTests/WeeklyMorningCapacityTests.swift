@@ -203,6 +203,7 @@ extension WeeklyMorningCapacityTests {
         let calendar = scheduleCalendar()
         let saturday = scheduleDate(19, calendar: calendar)
         let center = WeeklyMorningCenter()
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
         let before = defaults.dictionaryRepresentation()
         await engine(center, time: saturday).evaluateMorning(for: [snapshot(time: saturday)], calendar: calendar,
                                                             samples: [capacityReading(at: saturday)])
