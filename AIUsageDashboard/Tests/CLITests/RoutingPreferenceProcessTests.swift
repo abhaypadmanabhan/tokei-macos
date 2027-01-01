@@ -63,20 +63,25 @@ final class RoutingPreferenceProcessTests: XCTestCase {
             if expected.isEmpty {
                 XCTAssertFalse((payload["advice"] as? String ?? "").isEmpty)
             }
-            for provider in ["codex", "claude_code"] {
-                let start = try ReviewCLIProbe.run(["start", "--print", "--for", provider], snapshot: snapshot,
-                                                   environment: ["PATH": directory.path])
-                XCTAssertEqual(start.status == 0, expected.contains(provider), start.text + start.stderr)
-            }
-            let helper = try MCPProcessHarness(snapshotURL: url)
-            defer { helper.stop() }
-            try helper.write(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"# + "\n")
-            let response = try helper.response(id: 1, timeout: 2)
-            let result = try XCTUnwrap(response["result"] as? [String: Any])
-            let content = try toolCallText(result)
-            let mcp = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
-            try assertPayload(mcp, providers: expected)
+            try checkStartAndMCP(snapshot: snapshot, url: url, directory: directory, expected: expected)
         }
+    }
+
+    private func checkStartAndMCP(snapshot: AgentSnapshot, url: URL, directory: URL,
+                                  expected: Set<String>) throws {
+        for provider in ["codex", "claude_code"] {
+            let start = try ReviewCLIProbe.run(["start", "--print", "--for", provider], snapshot: snapshot,
+                                               environment: ["PATH": directory.path])
+            XCTAssertEqual(start.status == 0, expected.contains(provider), start.text + start.stderr)
+        }
+        let helper = try MCPProcessHarness(snapshotURL: url)
+        defer { helper.stop() }
+        try helper.write(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"# + "\n")
+        let response = try helper.response(id: 1, timeout: 2)
+        let result = try XCTUnwrap(response["result"] as? [String: Any])
+        let content = try toolCallText(result)
+        let mcp = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
+        try assertPayload(mcp, providers: expected)
     }
 
     private func assertPayload(_ payload: [String: Any], providers: Set<String>) throws {

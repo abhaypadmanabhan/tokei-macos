@@ -47,25 +47,6 @@ final class BurnViewModelTests: XCTestCase {
         return (model, sync, burnStore, store, watcher)
     }
 
-    func testRoutingSkipExpiresOnRefreshWithoutRestartAndPermanentChangeDoesNotPersistSkip() async throws {
-        let clock = OSAllocatedUnfairLock(initialState: f.now)
-        let (model, _, _, _, _) = setup(snapshot: f.snapshot(days: [:]), probe: BurnProbe(), clock: clock)
-        model.skipRoutingToday(for: .codex)
-        XCTAssertEqual(model.routingExcludedProviders, [.codex])
-        XCTAssertEqual(model.routingSkippedProviders, [.codex])
-        model.setSuggestInRouting(false, for: .cursor)
-        XCTAssertEqual(RoutingPreferences.permanentExcludedProviders(in: defaults), [.cursor])
-        // A real refresh calls recomputeBurn after receiving its new readings.
-        clock.withLock { $0 = f.now.addingTimeInterval(2 * 86_400) }
-        await model.recomputeBurn(saved: true)
-        XCTAssertEqual(model.routingExcludedProviders, [.cursor])
-        XCTAssertTrue(model.routingSkippedProviders.isEmpty)
-        model.skipRoutingToday(for: .codex)
-        XCTAssertEqual(model.routingExcludedProviders, [.codex, .cursor])
-        model.undoRoutingSkip(for: .codex)
-        XCTAssertEqual(model.routingExcludedProviders, [.cursor])
-    }
-
     func testUnusedDollarsCalculationRunsOffMainAndPublishesResult() async {
         let (model, _, _, _, _) = setup(snapshot: f.snapshot(days: [:]), probe: BurnProbe())
         let threads = OSAllocatedUnfairLock(initialState: [Bool]())
@@ -303,4 +284,26 @@ private actor BurnEvaluationGate {
         await withCheckedContinuation { continuation = $0 }
     }
     func release() { released = true; continuation?.resume(); continuation = nil }
+}
+
+extension BurnViewModelTests {
+    func testRoutingSkipExpiresOnRefreshWithoutRestartAndPermanentChangeDoesNotPersistSkip() async throws {
+        let clock = OSAllocatedUnfairLock(initialState: f.now)
+        let (model, _, _, _, _) = setup(snapshot: f.snapshot(days: [:]), probe: BurnProbe(), clock: clock)
+        model.skipRoutingToday(for: .codex)
+        XCTAssertEqual(model.routingExcludedProviders, [.codex])
+        XCTAssertEqual(model.routingSkippedProviders, [.codex])
+        model.setSuggestInRouting(false, for: .cursor)
+        XCTAssertEqual(RoutingPreferences.permanentExcludedProviders(in: defaults), [.cursor])
+        // A real refresh calls recomputeBurn after receiving its new readings.
+        clock.withLock { $0 = f.now.addingTimeInterval(2 * 86_400) }
+        await model.recomputeBurn(saved: true)
+        XCTAssertEqual(model.routingExcludedProviders, [.cursor])
+        XCTAssertTrue(model.routingSkippedProviders.isEmpty)
+        model.skipRoutingToday(for: .codex)
+        XCTAssertEqual(model.routingExcludedProviders, [.codex, .cursor])
+        model.undoRoutingSkip(for: .codex)
+        XCTAssertEqual(model.routingExcludedProviders, [.cursor])
+    }
+
 }

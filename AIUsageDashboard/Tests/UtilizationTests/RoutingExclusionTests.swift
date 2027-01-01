@@ -123,7 +123,9 @@ final class RoutingExclusionTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         RoutingPreferences.save([.cursor], in: defaults)
-        for value: Any in ["broken", ["codex": "tomorrow"], ["unknown": now.addingTimeInterval(600).timeIntervalSince1970]] {
+        let corrupt: [Any] = ["broken", ["codex": "tomorrow"],
+                              ["unknown": now.addingTimeInterval(600).timeIntervalSince1970]]
+        for value in corrupt {
             defaults.set(value, forKey: RoutingPreferences.skippedProvidersKey)
             XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults, now: now), [.cursor])
         }

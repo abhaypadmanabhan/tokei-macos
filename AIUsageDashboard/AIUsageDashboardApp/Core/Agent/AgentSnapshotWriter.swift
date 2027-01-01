@@ -45,7 +45,9 @@ public actor AgentSnapshotWriter {
                       burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample],
                       excludedProviders: Set<ProviderID>? = nil) -> Bool {
         persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn,
-                                   quotaSamples: quotaSamples, excludedProviders: excludedProviders ?? RoutingPreferences.excludedProviders(now: generatedAt)))
+                                   quotaSamples: quotaSamples,
+                                   excludedProviders: excludedProviders
+                                       ?? RoutingPreferences.excludedProviders(now: generatedAt)))
     }
 
     // MARK: - Pure mapping (internal stores → public schema)
