@@ -52,7 +52,7 @@ public struct OverviewCapacity: Equatable, Sendable {
     public let total: String
     public let comparison: String?
     public let briefingSentence: String?
-    public let lowUseSentence: String?
+    public var lowUseSentence: String? { lowUseNotice?.sentence }
     public let lowUseNotice: LowUseNotice?
 
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample],
@@ -104,7 +104,6 @@ public struct OverviewCapacity: Equatable, Sendable {
         }.map(\.row)
         lowUseNotice = Self.lowUseNotice(rows: rows, metrics: metrics, monthlyUSD: monthlyUSD,
                                          excludedProviders: excludedProviders)
-        lowUseSentence = lowUseNotice?.sentence
         let covered = rows.filter { !$0.hasNoReadings }.count
         let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
         total = "\(title): \(Self.description(metric.usedPercent))"
@@ -141,8 +140,8 @@ public struct OverviewCapacity: Equatable, Sendable {
     }
 
     private static func lowUseNotice(rows: [Row], metrics: [AgentPaidCapacityUsed],
-                                       monthlyUSD: [ProviderID: Double],
-                                       excludedProviders: Set<ProviderID>) -> LowUseNotice? {
+                                     monthlyUSD: [ProviderID: Double],
+                                     excludedProviders: Set<ProviderID>) -> LowUseNotice? {
         let candidates = rows.compactMap { row -> LowUsePlan? in
             guard let provider = row.providerID, !excludedProviders.contains(provider) else { return nil }
             let usage = metrics.compactMap { PaidCapacityUsed.usedPercent(forPlan: row.id, in: $0) }

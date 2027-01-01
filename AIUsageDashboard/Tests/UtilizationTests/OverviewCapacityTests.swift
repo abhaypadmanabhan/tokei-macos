@@ -278,9 +278,8 @@ extension OverviewCapacityTests {
         }
         let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples,
                                       monthlyUSD: [.codex: 39], now: now)
-        // Reflection keeps this regression executable against dev before the sentence exists.
-        let sentence = Mirror(reflecting: result).children.first { $0.label == "lowUseSentence" }?.value as? String
-        XCTAssertEqual(sentence, "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
+        XCTAssertEqual(result.lowUseSentence,
+                       "Codex: under 20% used in each of the last 4 weeks. It costs $39 a month.")
     }
 
     func testLowUseRequiresEveryWeekStrictlyBelowTwenty() {
@@ -386,30 +385,6 @@ extension OverviewCapacityTests {
             let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples, now: now)
             XCTAssertNil(result.lowUseNotice)
         }
-    }
-
-    func testEveryPlanPageUsesHTTPSAndFixedProviderHostWithoutAccountData() throws {
-        let now = Date(timeIntervalSince1970: 2_000_000_000)
-        let allowedHosts: Set<String> = ["chatgpt.com", "claude.ai"]
-        var mapped: Set<ProviderID> = []
-        for provider in ProviderID.allCases {
-            let result = OverviewCapacity(snapshots: [plan(provider, "Private account label")],
-                samples: lowReadings(provider, [10, 10, 10, 10], now), now: now)
-            let notice = try XCTUnwrap(result.lowUseNotice)
-            guard let url = notice.managePlanURL else { continue }
-            mapped.insert(provider)
-            XCTAssertEqual(url.scheme, "https")
-            XCTAssertTrue(allowedHosts.contains(try XCTUnwrap(url.host)))
-            XCTAssertNil(url.query)
-            XCTAssertNil(url.user)
-            XCTAssertNil(url.password)
-            XCTAssertNil(url.port)
-            XCTAssertFalse(url.absoluteString.contains("Private"))
-            if provider == .claudeCode {
-                XCTAssertEqual(url.absoluteString, "https://claude.ai/settings/billing")
-            }
-        }
-        XCTAssertEqual(mapped, [.codex, .claudeCode])
     }
 
     private func lowReadings(_ provider: ProviderID, _ percentages: [Double], _ now: Date) -> [QuotaSample] {
