@@ -68,13 +68,16 @@ extension DemoFixture {
         }
         input = UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary")
             ? summarySnapshots(demoSnapshots, now: morning) : input
-        let briefing = MorningBriefing.make(snapshots: input, now: morning, calendar: calendar,
-                                             planCosts: MaxxerPlanCostStore(defaults: store))
-        let summary = outcome == "down" || outcome == "still" ? nil
-            : OverviewCapacity(snapshots: input, samples: samples, now: morning).briefingSentence
-        guard let body = briefing?.deliveryBody(snapshots: input, samples: samples, now: morning,
-                                                defaults: store, summary: summary) ?? summary else { return }
-        FileHandle.standardError.write(Data(("MORNING-PROOF " + body + "\n").utf8))
+        // Preview the real engine without consuming the actual demo delivery's history or daily cap.
+        let previewSuite = suite + "-preview"
+        guard let previewStore = UserDefaults(suiteName: previewSuite) else { return }
+        defer { previewStore.removePersistentDomain(forName: previewSuite) }
+        previewStore.setPersistentDomain(store.persistentDomain(forName: suite) ?? [:], forName: previewSuite)
+        previewStore.setVolatileDomain(store.volatileDomain(forName: UserDefaults.argumentDomain),
+                                       forName: UserDefaults.argumentDomain)
+        let preview = NotificationEngine(notificationCenter: DemoUnreadableCenter(),
+            clock: DemoMorningClock(time: morning), userDefaults: previewStore)
+        await preview.evaluateMorning(for: input, calendar: calendar, samples: samples)
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
