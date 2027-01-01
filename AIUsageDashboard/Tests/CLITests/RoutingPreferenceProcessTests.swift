@@ -4,8 +4,16 @@ import XCTest
 /// Uses the pre-existing writer API so the same test runs against dev unchanged.
 final class RoutingPreferenceProcessTests: XCTestCase {
     func testStoredOptOutReachesCLIAndMCPWithoutHidingQuota() async throws {
+        try await checkStoredExclusions(temporary: false)
+    }
+
+    func testStoredSkipReachesCLIStartAndMCPWithoutHidingQuota() async throws {
+        try await checkStoredExclusions(temporary: true)
+    }
+
+    private func checkStoredExclusions(temporary: Bool) async throws {
         let defaults = UserDefaults.standard
-        let key = "routingExcludedProviderIDs"
+        let key = temporary ? RoutingPreferences.skippedProvidersKey : RoutingPreferences.excludedProvidersKey
         let previous = defaults.object(forKey: key)
         defer {
             if let previous {
@@ -25,9 +33,20 @@ final class RoutingPreferenceProcessTests: XCTestCase {
         }
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
+        for command in ["codex", "claude"] {
+            let executable = directory.appendingPathComponent(command)
+            try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        }
         let writer = AgentSnapshotWriter(directory: directory)
         for excluded in [["codex"], ["codex", "claude_code"], [String]()] {
-            defaults.set(excluded, forKey: key)
+            if temporary {
+                defaults.set(Dictionary(uniqueKeysWithValues: excluded.map {
+                    ($0, now.addingTimeInterval(600).timeIntervalSince1970)
+                }), forKey: key)
+            } else {
+                defaults.set(excluded, forKey: key)
+            }
             let written = await writer.write(from: providers, generatedAt: now, quotaSamples: [])
             XCTAssertTrue(written)
             let url = await writer.location
@@ -43,6 +62,11 @@ final class RoutingPreferenceProcessTests: XCTestCase {
             try assertPayload(payload, providers: expected)
             if expected.isEmpty {
                 XCTAssertFalse((payload["advice"] as? String ?? "").isEmpty)
+            }
+            for provider in ["codex", "claude_code"] {
+                let start = try ReviewCLIProbe.run(["start", "--print", "--for", provider], snapshot: snapshot,
+                                                   environment: ["PATH": directory.path])
+                XCTAssertEqual(start.status == 0, expected.contains(provider), start.text + start.stderr)
             }
             let helper = try MCPProcessHarness(snapshotURL: url)
             defer { helper.stop() }

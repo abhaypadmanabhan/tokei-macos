@@ -94,15 +94,26 @@ struct ConnectionRow: View {
             identityRow
             HairlineDivider()
             controlRow
-            Toggle("Suggest in routing", isOn: Binding(
-                get: { !viewModel.routingExcludedProviders.contains(providerID) },
-                set: { viewModel.setSuggestInRouting($0, for: providerID) }
-            ))
-            .toggleStyle(.switch)
+            HStack(spacing: 12) {
+                Toggle("Suggest in routing", isOn: Binding(
+                    get: { !viewModel.routingPermanentExcludedProviders.contains(providerID) },
+                    set: { viewModel.setSuggestInRouting($0, for: providerID) }
+                ))
+                .toggleStyle(.switch)
+                .accessibilityLabel("Suggest \(displayName) in routing")
+                if viewModel.routingSkippedProviders.contains(providerID) {
+                    Text("Skipped until tomorrow")
+                    Button("Undo") { viewModel.undoRoutingSkip(for: providerID) }
+                        .accessibilityLabel("Undo skip for \(displayName)")
+                } else {
+                    Button("Skip today") { viewModel.skipRoutingToday(for: providerID) }
+                        .disabled(viewModel.routingPermanentExcludedProviders.contains(providerID))
+                        .accessibilityLabel("Skip \(displayName) today")
+                }
+            }
             .controlSize(.small)
             .font(.sans(size: 12))
             .foregroundColor(PadzyTheme.ink3)
-            .accessibilityLabel("Suggest \(displayName) in routing")
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }

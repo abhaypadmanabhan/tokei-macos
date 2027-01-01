@@ -13,6 +13,7 @@ extension DashboardViewModel {
                 PaidCapacityUsed.unusedDollarsSentence(snapshots: $0, samples: $1, monthlyUSD: $2, now: $3)
             }
     ) async {
+        reloadRoutingPreferences()
         burnGeneration += 1
         let generation = burnGeneration
         let previous = burnTask

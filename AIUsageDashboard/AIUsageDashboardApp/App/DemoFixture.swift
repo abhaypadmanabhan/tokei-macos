@@ -26,6 +26,7 @@ enum DemoFixture {
     /// the real preferences are neither read for these keys nor changed.
     static var defaults: [String: Any] {
         var values: [String: Any] = [RoutingPreferences.excludedProvidersKey: [String](),
+            RoutingPreferences.skippedProvidersKey: [String: Double](),
             MorningBriefing.enabledKey: true,
             LoginItemModel.popoverAnsweredKey: false,
             MorningBriefing.hourKey: MorningBriefing.defaultHour,
