@@ -29,6 +29,23 @@ public struct OverviewCapacity: Equatable, Sendable {
         }
     }
 
+    public struct LowUseNotice: Equatable, Sendable {
+        public let providerID: ProviderID
+        public let providerName: String
+        public let sentence: String
+
+        public var managePlanURL: URL? { Self.planPages[providerID].flatMap(URL.init(string:)) }
+        public var managePlanAccessibilityLabel: String { "Manage \(providerName) plan" }
+
+        // Provider-owned plan pages, checked 2027-01-01. Keep unconfirmed providers absent.
+        // OpenAI: help.openai.com/en/articles/9038389 (Settings > Billing).
+        // Claude: support.claude.com/en/articles/8325618 (links Settings > Billing).
+        private static let planPages: [ProviderID: String] = [
+            .codex: "https://chatgpt.com/#settings/Billing",
+            .claudeCode: "https://claude.ai/settings/billing"
+        ]
+    }
+
     /// Oldest first; empty until at least two periods have observed usage.
     public let weeks: [Week]
     public let rows: [Row]
@@ -36,6 +53,7 @@ public struct OverviewCapacity: Equatable, Sendable {
     public let comparison: String?
     public let briefingSentence: String?
     public let lowUseSentence: String?
+    public let lowUseNotice: LowUseNotice?
 
     public init(snapshots: [ProviderSnapshot], samples: [QuotaSample],
                 monthlyUSD: [ProviderID: Double] = [:], excludedProviders: Set<ProviderID> = [], now: Date) {
@@ -84,8 +102,9 @@ public struct OverviewCapacity: Equatable, Sendable {
             if $0.row.providerName != $1.row.providerName { return $0.row.providerName < $1.row.providerName }
             return $0.row.id < $1.row.id
         }.map(\.row)
-        lowUseSentence = Self.lowUseSentence(rows: rows, metrics: metrics, monthlyUSD: monthlyUSD,
-                                             excludedProviders: excludedProviders)
+        lowUseNotice = Self.lowUseNotice(rows: rows, metrics: metrics, monthlyUSD: monthlyUSD,
+                                         excludedProviders: excludedProviders)
+        lowUseSentence = lowUseNotice?.sentence
         let covered = rows.filter { !$0.hasNoReadings }.count
         let title = covered == rows.count ? "Total" : "Total (\(covered) of \(rows.count) plans)"
         total = "\(title): \(Self.description(metric.usedPercent))"
@@ -121,9 +140,9 @@ public struct OverviewCapacity: Equatable, Sendable {
         let use: Double
     }
 
-    private static func lowUseSentence(rows: [Row], metrics: [AgentPaidCapacityUsed],
+    private static func lowUseNotice(rows: [Row], metrics: [AgentPaidCapacityUsed],
                                        monthlyUSD: [ProviderID: Double],
-                                       excludedProviders: Set<ProviderID>) -> String? {
+                                       excludedProviders: Set<ProviderID>) -> LowUseNotice? {
         let candidates = rows.compactMap { row -> LowUsePlan? in
             guard let provider = row.providerID, !excludedProviders.contains(provider) else { return nil }
             let usage = metrics.compactMap { PaidCapacityUsed.usedPercent(forPlan: row.id, in: $0) }
@@ -135,12 +154,17 @@ public struct OverviewCapacity: Equatable, Sendable {
             if $0.use != $1.use { return $0.use < $1.use }
             return $0.row.id < $1.row.id
         }
-        guard let plan = candidates.first else { return nil }
+        guard let plan = candidates.first, let provider = plan.row.providerID else { return nil }
         let fact = "\(plan.row.providerName): under 20% used in each of the last 4 weeks."
-        guard plan.price > 0 else { return fact }
-        let price = plan.price.formatted(.number.locale(Locale(identifier: "en_US"))
-            .precision(.fractionLength(0...2)))
-        return fact + " It costs $\(price) a month."
+        let cost: String
+        if plan.price > 0 {
+            let price = plan.price.formatted(.number.locale(Locale(identifier: "en_US"))
+                .precision(.fractionLength(0...2)))
+            cost = " It costs $\(price) a month."
+        } else {
+            cost = ""
+        }
+        return LowUseNotice(providerID: provider, providerName: plan.row.providerName, sentence: fact + cost)
     }
 
     private static func description(_ percent: Double?) -> String {

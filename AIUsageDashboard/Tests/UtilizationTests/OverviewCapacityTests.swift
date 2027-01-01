@@ -358,6 +358,60 @@ extension OverviewCapacityTests {
                        "Grok: under 20% used in each of the last 4 weeks. It costs $30 a month.")
     }
 
+    func testLowUsePlanPageAndSpokenAction() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now), now: now)
+        let notice = try XCTUnwrap(result.lowUseNotice)
+        XCTAssertEqual(notice.providerID, .codex)
+        XCTAssertEqual(notice.sentence, result.lowUseSentence)
+        XCTAssertEqual(notice.managePlanURL?.absoluteString, "https://chatgpt.com/#settings/Billing")
+        XCTAssertEqual(notice.managePlanAccessibilityLabel, "Manage Codex plan")
+    }
+
+    func testUnconfirmedPlanPageKeepsFactWithoutActionOrFallback() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Codex"), plan(.cursor, "Cursor")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now) + lowReadings(.cursor, [0, 0, 0, 0], now),
+            monthlyUSD: [.codex: 20, .cursor: 200], now: now)
+        let notice = try XCTUnwrap(result.lowUseNotice)
+        XCTAssertEqual(notice.providerID, .cursor)
+        XCTAssertEqual(notice.sentence, "Cursor: under 20% used in each of the last 4 weeks. It costs $200 a month.")
+        XCTAssertNil(notice.managePlanURL)
+    }
+
+    func testNoLowUsePlanHasNoNoticeOrAction() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        for samples in [[], lowReadings(.codex, [10, 20, 10, 10], now)] {
+            let result = OverviewCapacity(snapshots: [plan(.codex, "Codex")], samples: samples, now: now)
+            XCTAssertNil(result.lowUseNotice)
+        }
+    }
+
+    func testEveryPlanPageUsesHTTPSAndFixedProviderHostWithoutAccountData() throws {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let allowedHosts: Set<String> = ["chatgpt.com", "claude.ai"]
+        var mapped: Set<ProviderID> = []
+        for provider in ProviderID.allCases {
+            let result = OverviewCapacity(snapshots: [plan(provider, "Private account label")],
+                samples: lowReadings(provider, [10, 10, 10, 10], now), now: now)
+            let notice = try XCTUnwrap(result.lowUseNotice)
+            guard let url = notice.managePlanURL else { continue }
+            mapped.insert(provider)
+            XCTAssertEqual(url.scheme, "https")
+            XCTAssertTrue(allowedHosts.contains(try XCTUnwrap(url.host)))
+            XCTAssertNil(url.query)
+            XCTAssertNil(url.user)
+            XCTAssertNil(url.password)
+            XCTAssertNil(url.port)
+            XCTAssertFalse(url.absoluteString.contains("Private"))
+            if provider == .claudeCode {
+                XCTAssertEqual(url.absoluteString, "https://claude.ai/settings/billing")
+            }
+        }
+        XCTAssertEqual(mapped, [.codex, .claudeCode])
+    }
+
     private func lowReadings(_ provider: ProviderID, _ percentages: [Double], _ now: Date) -> [QuotaSample] {
         percentages.enumerated().map { offset, percent in
             reading(provider, percent, now.addingTimeInterval(-Double(offset) * PaidCapacityUsed.lookback))
