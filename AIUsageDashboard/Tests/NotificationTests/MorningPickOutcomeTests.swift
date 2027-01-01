@@ -22,8 +22,8 @@ final class MorningPickOutcomeTests: XCTestCase {
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
     func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
-                          bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
-                          observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
+                  bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
+                  observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
         // Unknown duration isolates outcome rules from the separate pace-based candidate policy.
         let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
                                  resetAt: reset ?? start.addingTimeInterval(3 * 86_400),
@@ -38,7 +38,7 @@ final class MorningPickOutcomeTests: XCTestCase {
 
     @discardableResult
     func deliver(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
-                         fails: Bool = false, granted: Bool = true) async -> String? {
+                 fails: Bool = false, granted: Bool = true) async -> String? {
         let center = OutcomeCenter(fails: fails, granted: granted)
         let engine = NotificationEngine(notificationCenter: center, clock: OutcomeClock(time: time),
                                         userDefaults: defaults)
@@ -47,7 +47,7 @@ final class MorningPickOutcomeTests: XCTestCase {
     }
 
     func requiredBody(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
-                              fails: Bool = false) async throws -> String {
+                      fails: Bool = false) async throws -> String {
         let body = await deliver(time, snapshots, samples: samples, fails: fails)
         return try XCTUnwrap(body)
     }

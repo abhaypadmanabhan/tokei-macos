@@ -125,4 +125,3 @@ public struct NotificationRequest: Sendable {
         self.sound = sound
     }
 }
-

@@ -28,10 +28,8 @@ extension MorningPickOutcomeTests {
             case "off": defaults.set(false, forKey: MorningBriefing.enabledKey)
             case "masterOff": defaults.set(false, forKey: NotificationEngine.notificationsEnabledKey)
             case "late": now = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: time)!; input = snapshot(now)
-            case "early": now = time.addingTimeInterval(-1); input = snapshot(now)
             default: now = time.addingTimeInterval(-1); input = snapshot(now)
             }
-            // Keep the morning cap even when testing a missing pick.
             let body = await deliver(now, [input])
             XCTAssertNil(body, scenario)
         }
