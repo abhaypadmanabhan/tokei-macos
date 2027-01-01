@@ -185,7 +185,8 @@ final class RouteTerminalChoiceTests: XCTestCase {
 
     func testUnknownBundleIDCannotLaunchEvenWhenInstalled() {
         let installed = RouteTerminalChoice.installed { _ in true }
-        XCTAssertEqual(RouteTerminalChoice.selected(savedBundleID: "example.untrusted", installed: installed), .terminal)
+        XCTAssertEqual(RouteTerminalChoice.selected(savedBundleID: "example.untrusted",
+                                                   installed: installed), .terminal)
     }
 
     func testOnlyTerminalInstalledDoesNotOfferPicker() {

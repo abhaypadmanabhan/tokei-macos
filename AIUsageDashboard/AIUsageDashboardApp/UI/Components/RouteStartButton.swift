@@ -136,7 +136,8 @@ struct RouteStartButton: View {
 
     private func start(_ launch: RouteTerminalLaunch) {
         guard let folder = rememberedFolder ?? chooseFolder() else { return }
-        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selectedTerminal.rawValue) else {
+        guard let terminal = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: selectedTerminal.rawValue) else {
             failure = "Terminal couldn't be found."
             return
         }
