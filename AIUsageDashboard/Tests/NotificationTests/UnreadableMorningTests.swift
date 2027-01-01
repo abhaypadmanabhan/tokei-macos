@@ -209,6 +209,31 @@ extension UnreadableMorningTests {
     }
 }
 
+extension UnreadableMorningTests {
+    func testWeekdaysSkipsUnreadableSaturdayWithoutRecordingThenWarnsMonday() async {
+        defaults.set("weekdays", forKey: "morningBriefingDays")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let center = UnreadableCenter()
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
+        let before = defaults.dictionaryRepresentation()
+        for day in [19, 21] {
+            let instant = calendar.date(from: DateComponents(year: 2026, month: 12, day: day,
+                                                             hour: 8, minute: 30))!
+            await engine(center, at: instant).evaluateMorning(for: [snapshot()], calendar: calendar,
+                                                             samples: history(), refreshCompleted: true)
+            let sent = await center.requests
+            if day == 19 {
+                XCTAssertTrue(sent.isEmpty)
+                XCTAssertEqual(defaults.dictionaryRepresentation() as NSDictionary, before as NSDictionary)
+            } else {
+                XCTAssertEqual(sent.map(\.body), [UnreadableMorning.body])
+            }
+        }
+    }
+}
+
 private struct UnreadableClock: Clock {
     let time: Date
     func now() -> Date { time }
