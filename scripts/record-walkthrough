@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Record a publishable 30-second walkthrough from an existing Debug Tokei.app."""
+
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import time
+
+
+STEPS = (
+    ("setup", "setup.claude_code", "Tokei", 7, []),
+    ("popover", "popover", "Menu bar popover", 7, []),
+    ("quota", "overview.quota", "Tokei", 8, []),
+    ("route", "popover", "Menu bar popover", 8, ["-TokeiProofPopoverMetric", "quota"]),
+)
+
+
+def debug_binary(app):
+    app = app.resolve()
+    if app == Path("/Applications/Tokei.app") or Path("/Applications") in app.parents:
+        raise ValueError("Use your own Debug build outside /Applications")
+    binary = app / "Contents/MacOS/Tokei"
+    if not binary.is_file():
+        raise ValueError("Expected a Debug Tokei.app containing Contents/MacOS/Tokei")
+    # A Release app ignores the demo flag and would read real accounts. Check before launch,
+    # including Xcode's optional split Debug dylib, without ever launching to find out.
+    images = [binary, *binary.parent.glob("*.dylib")]
+    if not any(b"DemoFixture" in subprocess.run(
+        ["/usr/bin/nm", str(image)], capture_output=True, check=True
+    ).stdout for image in images):
+        raise ValueError("No Debug DemoFixture symbols; refusing to launch")
+    return binary
+
+
+def stop(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def record(binary, hc, output, helper):
+    for name, route, title, seconds, extra in STEPS:
+        with (output / (name + ".log")).open("wb") as log:
+            process = subprocess.Popen([
+                str(binary), "-TokeiProofFixture", "demo", "-TokeiProofRoute", route,
+                "-TokeiProofVisible", "YES", "-TokeiProofWindowSize", "1100x760",
+                "-ApplePersistenceIgnoreState", "YES", *extra,
+            ], stdout=log, stderr=log)
+            try:
+                window = None
+                for _ in range(30):
+                    if process.poll() is not None:
+                        raise RuntimeError("Debug app exited; inspect " + str(log.name))
+                    result = subprocess.run([
+                        hc, "exec", "--timeout", "10", str(helper), str(process.pid), title,
+                    ], capture_output=True, text=True)
+                    if result.returncode == 0 and result.stdout.strip().isdigit():
+                        window = result.stdout.strip()
+                        break
+                    if "Waiting for recorder-owned window" not in result.stderr:
+                        raise RuntimeError("Window helper failed: " + result.stderr.strip())
+                    time.sleep(0.5)
+                if window is None:
+                    raise RuntimeError("Recorder-owned window not found: " + title)
+                time.sleep(3)  # demo sync and route animation must settle
+                print("Recording " + name, flush=True)
+                # The authorized Herdr core owns Screen Recording on the capture Mac.
+                # Never fall back to a desktop capture or request a privacy grant.
+                subprocess.run([
+                    hc, "exec", "--timeout", str(seconds + 20), "/usr/sbin/screencapture",
+                    "-x", "-v", "-V", str(seconds), "-l" + window,
+                    str(output / (name + ".mp4")),
+                ], check=True)
+            finally:
+                stop(process)
+
+
+def encode(captures, output):
+    normalized = []
+    for name, _, _, seconds, _ in STEPS:
+        target = captures / (name + "-normalized.mp4")
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-i", str(captures / (name + ".mp4")),
+            "-vf", "scale=960:720:force_original_aspect_ratio=decrease,"
+            "pad=960:720:(ow-iw)/2:(oh-ih)/2:color=0x111111,setsar=1,fps=24,"
+            f"tpad=stop_mode=clone:stop_duration={seconds},trim=duration={seconds},setpts=PTS-STARTPTS",
+            "-c:v", "libx264", "-crf", "25", "-pix_fmt", "yuv420p", "-an", str(target),
+        ], check=True)
+        normalized.append(target)
+    manifest = captures / "concat.txt"
+    # Temporary names are controlled here; ffmpeg's concat demuxer resolves relative paths.
+    manifest.write_text("".join("file '" + path.name + "'\n" for path in normalized))
+    mp4 = output / "Tokei-walkthrough.mp4"
+    subprocess.run([
+        "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "1",
+        "-i", str(manifest), "-c", "copy", "-movflags", "+faststart", str(mp4),
+    ], check=True)
+    preview = output / "Tokei-walkthrough.gif"
+    subprocess.run([
+        "ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-filter_complex",
+        "fps=8,scale=720:-1:flags=lanczos,split[a][b];"
+        "[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer",
+        "-loop", "0", str(preview),
+    ], check=True)
+    if preview.stat().st_size >= 5_000_000:
+        raise RuntimeError("Preview is not under 5 MB; do not publish it")
+    duration = float(subprocess.check_output([
+        "ffprobe", "-v", "error", "-show_entries", "format=duration",
+        "-of", "csv=p=0", str(mp4),
+    ], text=True).strip())
+    if not 29.5 <= duration <= 30.5:
+        raise RuntimeError("Expected a 30-second MP4, got " + str(duration))
+    print(f"Produced {mp4} ({duration:.2f}s) and {preview} ({preview.stat().st_size} bytes)")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path, nargs="?", help="Your own Debug Tokei.app (capture only)")
+    parser.add_argument("output", type=Path, help="A new output directory")
+    parser.add_argument("--window-helper", type=Path,
+                        help="Compiled scripts/walkthrough-window.swift; required for capture")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--capture-only", action="store_true", help="Capture here; encode on another host")
+    mode.add_argument("--encode-only", type=Path, metavar="CAPTURES",
+                        help="Encode previously recorded setup/popover/quota/route MP4s")
+    args = parser.parse_args()
+    if not args.encode_only and args.app is None:
+        parser.error("capture requires your own Debug Tokei.app")
+    if not args.encode_only and (not args.window_helper or not args.window_helper.is_file()):
+        parser.error("--window-helper must name the compiled walkthrough-window.swift helper")
+    binary = debug_binary(args.app) if not args.encode_only else None
+    for tool in (() if args.capture_only else ("ffmpeg", "ffprobe")):
+        if not shutil.which(tool):
+            parser.error(tool + " is required")
+    hc = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    if args.encode_only:
+        encode(args.encode_only.resolve(), output)
+    else:
+        # Keep raw captures for visual inspection; the caller can archive them after review.
+        captures = output / "captures"
+        captures.mkdir()
+        record(binary, hc, captures, args.window_helper.resolve())
+        if not args.capture_only:
+            encode(captures, output)
+
+
+if __name__ == "__main__":
+    main()
