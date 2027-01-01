@@ -339,9 +339,8 @@ extension NotificationEngine {
             && burnState.morningDay != calendar.startOfDay(for: now)
     }
 
-    private func morningSummary(
-        _ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date, calendar: Calendar
-    ) -> String? {
+    private func morningSummary(_ snapshots: [ProviderSnapshot], samples: [QuotaSample], now: Date,
+                                calendar: Calendar) -> String? {
         guard morningDeliveryAllowed(now: now, calendar: calendar) else { return nil }
         let week = calendar.dateInterval(of: .weekOfYear, for: now)
         let lastSummary = userDefaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date

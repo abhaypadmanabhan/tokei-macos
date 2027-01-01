@@ -68,6 +68,17 @@ extension DemoFixture {
         }
         input = UserDefaults.standard.bool(forKey: "TokeiProofMorningSummary")
             ? summarySnapshots(demoSnapshots, now: morning) : input
+        await previewMorning(snapshots: input, samples: samples, morning: morning, store: store, suite: suite)
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
+            return
+        }
+        let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
+        await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
+    }
+    private static func previewMorning(snapshots: [ProviderSnapshot], samples: [QuotaSample], morning: Date,
+                                       store: UserDefaults, suite: String) async {
         // Preview the real engine without consuming the actual demo delivery's history or daily cap.
         let previewSuite = suite + "-preview"
         guard let previewStore = UserDefaults(suiteName: previewSuite) else { return }
@@ -77,15 +88,9 @@ extension DemoFixture {
                                        forName: UserDefaults.argumentDomain)
         let preview = NotificationEngine(notificationCenter: DemoUnreadableCenter(),
             clock: DemoMorningClock(time: morning), userDefaults: previewStore)
-        await preview.evaluateMorning(for: input, calendar: calendar, samples: samples)
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission morning-briefing\n".utf8))
-            return
-        }
-        let engine = NotificationEngine(clock: DemoMorningClock(time: morning), userDefaults: store)
-        await engine.evaluateMorning(for: input, calendar: calendar, samples: samples)
+        await preview.evaluateMorning(for: snapshots, calendar: .current, samples: samples)
     }
+
     private static func morningPickSamples(_ samples: [QuotaSample], morning: Date,
                                            store: UserDefaults) -> [QuotaSample] {
         var samples = samples
