@@ -169,6 +169,7 @@ struct MorningBriefingSection: View {
     let loginItem: LoginItemModel
     @State private var authorization = NotificationAuthorizationModel.live()
     @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
+    @AppStorage(MorningBriefing.daysKey) private var days = MorningBriefing.Days.everyDay
     @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
 
@@ -181,6 +182,14 @@ struct MorningBriefingSection: View {
                 .foregroundColor(PadzyTheme.ink2)
                 .toggleStyle(.padzy)
                 .disabled(!notificationsEnabled)
+            Picker("Days", selection: $days) {
+                Text("Every day").tag(MorningBriefing.Days.everyDay)
+                Text("Weekdays").tag(MorningBriefing.Days.weekdays)
+            }
+            .pickerStyle(.menu)
+            .font(.sans(size: 13))
+            .foregroundColor(PadzyTheme.ink2)
+            .disabled(!notificationsEnabled || !briefingEnabled)
             Picker("Hour", selection: $hour) {
                 ForEach(0..<24, id: \.self) { value in
                     Text(String(format: "%02d:00", value)).tag(value)
