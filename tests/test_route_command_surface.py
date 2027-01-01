@@ -16,6 +16,16 @@ class RouteCommandSurfaceTests(unittest.TestCase):
         self.assertIn("RouteTerminalLaunch", start)
         self.assertNotIn("NSAppleScript", start)
 
+    def test_start_offers_installed_terminal_picker_and_uses_its_choice(self):
+        start = (UI / "Components/RouteStartButton.swift").read_text()
+        self.assertIn('Picker("Open in", selection: terminalSelection)', start)
+        self.assertIn("if installedTerminals.count > 1", start)
+        self.assertIn("ForEach(installedTerminals", start)
+        self.assertIn("RouteTerminalChoice.selected", start)
+        self.assertIn("selectedTerminal.rawValue", start)
+        self.assertNotIn('withBundleIdentifier: "com.apple.Terminal"', start)
+        self.assertIn("withApplicationAt: terminal", start)
+
     def test_overview_offers_shared_start_with_copy_fallback_only_for_top_recommendation(self):
         overview = (UI / "Overview/OverviewView.swift").read_text()
         route = (UI / "Components/RouteNextView.swift").read_text()
@@ -35,7 +45,7 @@ class RouteCommandSurfaceTests(unittest.TestCase):
         self.assertIn("RouteCommandButton(command: command, providerName: suggestion.title)", start)
         self.assertIn("guard suggestion.copyCommand != nil, let provider = suggestion.target else { return nil }", start)
         self.assertIn("return launch.isAvailable ? launch : nil", start)
-        self.assertIn(r'.accessibilityLabel("Start \(suggestion.title) in Terminal")', start)
+        self.assertIn(r'.accessibilityLabel("Start \(suggestion.title) in \(selectedTerminal.name)")', start)
         self.assertNotIn("RouteNextView(", menu)
 
 
