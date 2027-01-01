@@ -2,7 +2,15 @@ import AppKit
 import SwiftUI
 import AIUsageDashboardCore
 
-/// Start is the primary action. Copy and changing folders live in its menu.
+#if DEBUG
+@Observable @MainActor
+private final class DemoTerminalChoice {
+    static let shared = DemoTerminalChoice()
+    var bundleID = RouteTerminalChoice.terminal.rawValue
+}
+#endif
+
+/// Start is the primary action. Its menu holds terminal, folder and copy choices.
 struct RouteStartButton: View {
     let suggestion: RouteSuggestion
     /// Overview keeps Copy available when the agent or bundled helper cannot launch.
@@ -10,6 +18,39 @@ struct RouteStartButton: View {
     @State private var launching = false
     @State private var failure: String?
     @State private var demoFolder: URL?
+    @AppStorage("routeTerminalBundleID") private var terminalBundleID = RouteTerminalChoice.terminal.rawValue
+    #if DEBUG
+    @State private var demoTerminalChoice = DemoTerminalChoice.shared
+    #endif
+
+    private var installedTerminals: [RouteTerminalChoice] {
+        RouteTerminalChoice.installed {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }
+    }
+
+    private var selectedTerminal: RouteTerminalChoice {
+        RouteTerminalChoice.selected(savedBundleID: savedTerminalBundleID, installed: installedTerminals)
+    }
+
+    private var savedTerminalBundleID: String {
+        #if DEBUG
+        if DemoFixture.isActive { return demoTerminalChoice.bundleID }
+        #endif
+        return terminalBundleID
+    }
+
+    private var terminalSelection: Binding<String> {
+        Binding(get: { selectedTerminal.rawValue }, set: { value in
+            #if DEBUG
+            if DemoFixture.isActive {
+                demoTerminalChoice.bundleID = value
+                return
+            }
+            #endif
+            terminalBundleID = value
+        })
+    }
 
     private var rememberedFolder: URL? {
         #if DEBUG
@@ -32,9 +73,17 @@ struct RouteStartButton: View {
         if let launch {
             HStack(spacing: 0) {
                 Button("Start") { start(launch) }
-                    .accessibilityLabel("Start \(suggestion.title) in Terminal")
+                    .accessibilityLabel("Start \(suggestion.title) in \(selectedTerminal.name)")
                     .help("Start in the last project folder, or choose one on first use")
                 Menu {
+                    if installedTerminals.count > 1 {
+                        Picker("Open in", selection: terminalSelection) {
+                            ForEach(installedTerminals, id: \.rawValue) { terminal in
+                                Text(terminal.name).tag(terminal.rawValue)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                    }
                     Button("Change project folder…") { _ = chooseFolder() }
                     if let command = suggestion.copyCommand {
                         Button("Copy command") {
@@ -87,7 +136,7 @@ struct RouteStartButton: View {
 
     private func start(_ launch: RouteTerminalLaunch) {
         guard let folder = rememberedFolder ?? chooseFolder() else { return }
-        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else {
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: selectedTerminal.rawValue) else {
             failure = "Terminal couldn't be found."
             return
         }

@@ -166,3 +166,36 @@ final class RouteTerminalLaunchTests: XCTestCase {
         return (process.terminationStatus, try XCTUnwrap(String(bytes: data, encoding: .utf8)))
     }
 }
+
+final class RouteTerminalChoiceTests: XCTestCase {
+    func testSavedChoiceIsUsedAndRoundTripsAcrossDefaultsInstances() throws {
+        let suite = "RouteTerminalChoiceTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("dev.warp.Warp-Stable", forKey: "routeTerminalBundleID")
+        let reopened = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let saved = try XCTUnwrap(reopened.string(forKey: "routeTerminalBundleID"))
+        XCTAssertEqual(RouteTerminalChoice.selected(savedBundleID: saved, installed: [.terminal, .warp]), .warp)
+    }
+
+    func testUninstalledSavedChoiceFallsBackToTerminal() {
+        XCTAssertEqual(RouteTerminalChoice.selected(savedBundleID: "dev.warp.Warp-Stable",
+                                                   installed: [.terminal]), .terminal)
+    }
+
+    func testUnknownBundleIDCannotLaunchEvenWhenInstalled() {
+        let installed = RouteTerminalChoice.installed { _ in true }
+        XCTAssertEqual(RouteTerminalChoice.selected(savedBundleID: "example.untrusted", installed: installed), .terminal)
+    }
+
+    func testOnlyTerminalInstalledDoesNotOfferPicker() {
+        let installed = RouteTerminalChoice.installed { $0 == "com.apple.Terminal" }
+        XCTAssertEqual(installed, [.terminal])
+        XCTAssertFalse(installed.count > 1)
+    }
+
+    func testCandidatesAreFilteredByInstallation() {
+        XCTAssertEqual(RouteTerminalChoice.installed { $0 == "dev.warp.Warp-Stable" }, [.warp])
+        XCTAssertTrue(RouteTerminalChoice.installed { _ in false }.isEmpty)
+    }
+}

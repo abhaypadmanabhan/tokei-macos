@@ -1,6 +1,30 @@
 import Foundation
 import Darwin
 
+/// Only terminals with verified Launch Services support for executable .command documents.
+public enum RouteTerminalChoice: String, CaseIterable, Sendable {
+    case terminal = "com.apple.Terminal"
+    // https://docs.warp.dev/terminal/more-features/files-and-links/ (Scripts)
+    case warp = "dev.warp.Warp-Stable"
+
+    public var name: String {
+        switch self {
+        case .terminal: return "Terminal"
+        case .warp: return "Warp"
+        }
+    }
+
+    public static func installed(isInstalled: (String) -> Bool) -> [Self] {
+        allCases.filter { isInstalled($0.rawValue) }
+    }
+
+    /// Never forward unknown saved bundle IDs to Launch Services.
+    public static func selected(savedBundleID: String, installed: [Self]) -> Self {
+        guard let choice = Self(rawValue: savedBundleID), installed.contains(choice) else { return .terminal }
+        return choice
+    }
+}
+
 /// A single-use Terminal document. All variable text is a shell argument, never code.
 public struct RouteTerminalLaunch {
     public let provider: String
