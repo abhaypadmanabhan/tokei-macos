@@ -252,6 +252,9 @@ final class PopoverLoginOfferTests: XCTestCase {
 
     #if DEBUG
     func testDemoAnswerDoesNotPersistAndDemoRecreationKeepsSessionAnswer() {
+        // Foundation's argument domain is process-wide, even with a named suite.
+        let arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
         store.set("demo", forKey: "TokeiProofFixture")
         store.set("off", forKey: "TokeiProofLoginItem")
         model = LoginItemModel.live(store: store)
