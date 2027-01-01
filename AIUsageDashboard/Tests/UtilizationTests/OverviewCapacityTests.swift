@@ -258,6 +258,19 @@ final class OverviewCapacityTests: XCTestCase {
 }
 
 extension OverviewCapacityTests {
+    func testLowUseResultCarriesProviderWithoutParsingSentence() {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        let result = OverviewCapacity(snapshots: [plan(.codex, "Not a provider name")],
+            samples: lowReadings(.codex, [10, 10, 10, 10], now), now: now)
+        // Keep this regression executable against dev, which has only the sentence.
+        let notice = Mirror(reflecting: result).children.first { $0.label == "lowUseNotice" }
+        let value = notice.flatMap { Mirror(reflecting: $0.value).children.first?.value }
+        let provider = value.flatMap {
+            Mirror(reflecting: $0).children.first { $0.label == "providerID" }?.value as? ProviderID
+        }
+        XCTAssertEqual(provider, .codex)
+    }
+
     func testFourLowWeeksShowMonthlyCostFact() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let samples = (0..<4).map { offset in
