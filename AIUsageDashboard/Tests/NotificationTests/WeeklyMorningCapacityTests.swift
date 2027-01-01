@@ -185,6 +185,81 @@ extension WeeklyMorningCapacityTests {
     }
 }
 
+extension WeeklyMorningCapacityTests {
+    private func scheduleCalendar(_ locale: String = "en_US") -> Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.locale = Locale(identifier: locale)
+        value.timeZone = TimeZone(secondsFromGMT: 0)!
+        value.firstWeekday = 1
+        return value
+    }
+
+    private func scheduleDate(_ day: Int, calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 8))!
+    }
+
+    func testWeekdaysSkipsSaturdayWithoutRecordingThenDeliversMonday() async {
+        defaults.set("weekdays", forKey: "morningBriefingDays")
+        let calendar = scheduleCalendar()
+        let saturday = scheduleDate(19, calendar: calendar)
+        let center = WeeklyMorningCenter()
+        defaults.set(true, forKey: MorningBriefing.enabledKey)
+        let before = defaults.dictionaryRepresentation()
+        await engine(center, time: saturday).evaluateMorning(for: [snapshot(time: saturday)], calendar: calendar,
+                                                            samples: [capacityReading(at: saturday)])
+        let skipped = await center.requests
+        XCTAssertTrue(skipped.isEmpty)
+        XCTAssertEqual(defaults.dictionaryRepresentation() as NSDictionary, before as NSDictionary)
+        let monday = scheduleDate(21, calendar: calendar)
+        await engine(center, time: monday).evaluateMorning(for: [snapshot(time: monday)], calendar: calendar,
+                                                          samples: [capacityReading(at: monday)])
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.contains("unused") == true)
+        XCTAssertTrue(sent.first?.body.contains("Last 7 days:") == true)
+    }
+
+    func testEveryDayAndMissingSettingDeliverSaturday() async {
+        let calendar = scheduleCalendar()
+        let saturday = scheduleDate(19, calendar: calendar)
+        for setting in [nil, "everyDay"] as [String?] {
+            defaults.removePersistentDomain(forName: suite)
+            if let setting { defaults.set(setting, forKey: "morningBriefingDays") }
+            let center = WeeklyMorningCenter()
+            await engine(center, time: saturday).evaluateMorning(for: [snapshot(time: saturday)], calendar: calendar)
+            let sent = await center.requests
+            XCTAssertEqual(sent.count, 1)
+        }
+    }
+
+    func testRegionalWeekendAndSummaryWaitForFirstAllowedDay() async {
+        defaults.set("weekdays", forKey: "morningBriefingDays")
+        let calendar = scheduleCalendar("he_IL")
+        let center = WeeklyMorningCenter()
+        // Israel's Friday and Saturday weekend differs from the US calendar.
+        for day in [18, 19] {
+            let instant = scheduleDate(day, calendar: calendar)
+            XCTAssertTrue(calendar.isDateInWeekend(instant))
+            await engine(center, time: instant).evaluateMorning(for: [snapshot(time: instant, used: 81)],
+                calendar: calendar, samples: [capacityReading(at: instant)])
+        }
+        let skipped = await center.requests
+        XCTAssertTrue(skipped.isEmpty)
+        XCTAssertNil(defaults.object(forKey: "morningCapacitySummaryDeliveredAt"))
+        for day in [20, 21] {
+            let instant = scheduleDate(day, calendar: calendar)
+            XCTAssertFalse(calendar.isDateInWeekend(instant))
+            await engine(center, time: instant).evaluateMorning(for: [snapshot(time: instant, used: 81)],
+                calendar: calendar, samples: [capacityReading(at: instant)])
+        }
+        let sent = await center.requests
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertTrue(sent.first?.body.hasPrefix("Last 7 days:") == true)
+        XCTAssertEqual(defaults.object(forKey: "morningCapacitySummaryDeliveredAt") as? Date,
+                       scheduleDate(20, calendar: calendar))
+    }
+}
+
 private struct WeeklyMorningClock: Clock {
     let time: Date
     func now() -> Date { time }

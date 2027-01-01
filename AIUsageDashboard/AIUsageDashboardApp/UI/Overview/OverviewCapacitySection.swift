@@ -29,11 +29,8 @@ extension OverviewView {
                         capacityWeek(week)
                     }
                 }
-                if let sentence = capacity.lowUseSentence {
-                    Text(sentence)
-                        .font(.sans(size: 15, weight: .medium))
-                        .foregroundColor(PadzyTheme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                if let notice = capacity.lowUseNotice {
+                    lowUseNotice(notice)
                 }
                 Text("Based on stored readings; unobserved resets are not estimated.")
                     .font(.sans(size: 13))
@@ -51,6 +48,21 @@ extension OverviewView {
                 case .waiting, .received, .reconnect: claudeCapacityUsageEnabled = true
                 case .unavailable: claudeCapacityUsageEnabled = nil
                 }
+            }
+        }
+    }
+
+    private func lowUseNotice(_ notice: OverviewCapacity.LowUseNotice) -> some View {
+        HStack(alignment: .top, spacing: PadzySpace.s) {
+            Text(notice.sentence)
+                .font(.sans(size: 15, weight: .medium))
+                .foregroundColor(PadzyTheme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let url = notice.managePlanURL {
+                Button("Manage plan") { NSWorkspace.shared.open(url) }
+                    .fixedSize()
+                    .accessibilityLabel(notice.managePlanAccessibilityLabel)
+                    .accessibilityHint("Opens the provider’s plan page in your default browser")
             }
         }
     }

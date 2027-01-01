@@ -3,6 +3,17 @@ import Foundation
 /// The morning planning horizon is wider than the reset-time burn nudge's horizon.
 public struct MorningBriefing: Sendable {
     public static let enabledKey = "morningBriefingEnabled"
+    public static let daysKey = "morningBriefingDays"
+    public enum Days: String, Sendable {
+        case everyDay, weekdays
+    }
+
+    /// Delivery only: in-app waste advice and reset-time nudges stay available every day.
+    public static func deliveryDayAllowed(now: Date, calendar: Calendar, defaults: UserDefaults) -> Bool {
+        let days = defaults.string(forKey: daysKey).flatMap(Days.init(rawValue:)) ?? .everyDay
+        return days == .everyDay || !calendar.isDateInWeekend(now)
+    }
+
     public static let hourKey = "morningBriefingHour"
     public static let defaultHour = 8
 
