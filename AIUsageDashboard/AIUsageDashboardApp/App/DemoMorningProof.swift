@@ -34,7 +34,7 @@ extension DemoFixture {
         guard UserDefaults.standard.bool(forKey: "TokeiProofMorning") else { return }
         let calendar = Calendar.current
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
-        let samples = DashboardViewModel.demoCapacitySamples(samples)
+        let capacitySamples = DashboardViewModel.demoCapacitySamples(samples)
         let unreadable = UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable")
         let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
@@ -57,7 +57,7 @@ extension DemoFixture {
             await showUnreadableMorningProof(now: morning, store: store)
             return
         }
-        let samples = morningPickSamples(samples, morning: morning, store: store)
+        let samples = morningPickSamples(capacitySamples, morning: morning, store: store)
         let outcome = UserDefaults.standard.string(forKey: "TokeiProofMorningOutcome")
         if outcome == "down" || outcome == "still" {
             let previous = morning.addingTimeInterval(-86_400)
