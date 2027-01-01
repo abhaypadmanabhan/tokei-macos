@@ -113,11 +113,8 @@ public actor NotificationEngine {
 
         // Lazy authorization: only ask the user when we actually have something to say.
         do {
-            let granted = try await notificationCenter.requestAuthorization(options: [.alert, .sound])
-            guard granted else { return }
-        } catch {
-            return
-        }
+            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
+        } catch { return }
 
         firedKeys = result.fired
         await deliver(thresholds: result.notifications, predictions: predictions)

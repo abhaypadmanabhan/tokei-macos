@@ -172,7 +172,6 @@ struct MorningBriefingSection: View {
     @AppStorage(MorningBriefing.daysKey) private var days = MorningBriefing.Days.everyDay
     @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Morning briefing")
@@ -247,7 +246,6 @@ struct MorningBriefingSection: View {
 struct BurnNudgesSection: View {
     @AppStorage(BurnNudgePolicy.enabledKey) private var nudgesEnabled = true
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Burn nudges")
@@ -353,7 +351,6 @@ private struct AlertThresholdRow: View {
 /// Startup and the morning briefing read the same macOS status and action failures.
 struct LaunchAtLoginSection: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.s) {
             SectionHeading("Startup")
@@ -373,7 +370,6 @@ struct LaunchAtLoginSection: View {
 
 struct LoginItemApprovalRow: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Needs approval in System Settings › General › Login Items.")
@@ -390,7 +386,6 @@ struct LoginItemApprovalRow: View {
 
 struct LoginItemFailureRow: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         if let failure = loginItem.failure {
             Text(failure)
