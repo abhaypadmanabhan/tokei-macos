@@ -49,7 +49,9 @@ final class RoutingExclusionTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(["codex": Date().addingTimeInterval(600).timeIntervalSince1970],
                      forKey: "routingSkippedProviderUntil")
-        XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults), [.codex])
+        XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults), [.codex],
+                       "saved=\(String(describing: defaults.object(forKey: RoutingPreferences.skippedProvidersKey))) "
+                       + "now=\(Date().timeIntervalSince1970)")
     }
 
     func testSkipExpiresAtLocalMidnightAndUndoKeepsPermanentOptOut() throws {
@@ -130,6 +132,8 @@ final class RoutingExclusionTests: XCTestCase {
             XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults, now: now), [.cursor])
         }
         defaults.removeObject(forKey: RoutingPreferences.skippedProvidersKey)
+        let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
         defaults.setVolatileDomain([RoutingPreferences.skippedProvidersKey: [String: Double]()],
                                   forName: UserDefaults.argumentDomain)
         RoutingPreferences.skipToday(.codex, in: defaults, now: now)
@@ -137,7 +141,6 @@ final class RoutingExclusionTests: XCTestCase {
         XCTAssertNil(defaults.persistentDomain(forName: suite)?[RoutingPreferences.skippedProvidersKey])
         RoutingPreferences.undoSkip(.codex, in: defaults)
         XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults, now: now), [.cursor])
-        defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
     }
 
     func testPreferenceDefaultsOnAndPersistsOneSet() throws {

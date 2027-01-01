@@ -40,6 +40,8 @@ final class RoutingPreferenceProcessTests: XCTestCase {
             } else {
                 defaults.set(excluded, forKey: key)
             }
+            XCTAssertEqual(RoutingPreferences.excludedProviders(now: now).map(\.rawValue).sorted(), excluded.sorted(),
+                           "saved=\(String(describing: defaults.object(forKey: key)))")
             let written = await writer.write(from: providers, generatedAt: now, quotaSamples: [])
             XCTAssertTrue(written)
             let url = await writer.location
