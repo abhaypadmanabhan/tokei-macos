@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 
 // See the note in MCPServer.swift: set only on this file's copy in the test bundle.
-#if TOKEI_CLI_TESTS
+#if TOKEI_CLI_TESTS || TOKEI_APP_INTENTS
 import AIUsageDashboardCore
 #endif
 
