@@ -362,7 +362,7 @@ struct LaunchAtLoginSection: View {
     }
 }
 
-private struct LoginItemApprovalRow: View {
+struct LoginItemApprovalRow: View {
     let loginItem: LoginItemModel
 
     var body: some View {
@@ -379,7 +379,7 @@ private struct LoginItemApprovalRow: View {
     }
 }
 
-private struct LoginItemFailureRow: View {
+struct LoginItemFailureRow: View {
     let loginItem: LoginItemModel
 
     var body: some View {

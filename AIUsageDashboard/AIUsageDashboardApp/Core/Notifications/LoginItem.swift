@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import ServiceManagement
 
-/// Only explicit Settings actions may change the login item.
+/// Only explicit Settings or popover button actions may change the login item.
 @MainActor
 public protocol LoginItemServicing {
     var status: SMAppService.Status { get }
@@ -20,11 +20,47 @@ public final class LoginItemModel {
 
     public private(set) var status: SMAppService.Status
     public private(set) var failure: String?
+    public nonisolated static let popoverAnsweredKey = "briefingLoginOfferAnswered"
+    public private(set) var popoverAnswered: Bool
     private let service: any LoginItemServicing
+    private let store: UserDefaults
 
-    public init(service: any LoginItemServicing) {
+    public init(service: any LoginItemServicing, store: UserDefaults = .standard) {
         self.service = service
+        self.store = store
         status = service.status
+        popoverAnswered = store.bool(forKey: Self.popoverAnsweredKey)
+    }
+
+    public func showsPopoverOffer(
+        snapshots: [ProviderSnapshot], briefingEnabled: Bool, alertsEnabled: Bool,
+        notificationsDenied: Bool, wasteLinePresent: Bool
+    ) -> Bool {
+        guard !popoverAnswered, !wasteLinePresent,
+              briefingWarning(briefingEnabled: briefingEnabled, alertsEnabled: alertsEnabled,
+                              notificationsDenied: notificationsDenied) == .loginDisabled else { return false }
+        return snapshots.contains { snapshot in
+            let accounts = snapshot.accounts ?? []
+            let windows = accounts.isEmpty ? snapshot.quotaWindows : accounts.flatMap(\.quotaWindows)
+            return windows.contains { RoutePlan.isPlanWindow($0) && UtilizationEngine.usedPercent(from: $0) != nil }
+        }
+    }
+
+    public func answerPopoverOffer(enable: Bool) {
+        popoverAnswered = true
+        #if DEBUG
+        if ["demo", "empty"].contains(store.string(forKey: "TokeiProofFixture") ?? "") {
+            // Demo clicks must never change the real one-time answer.
+            var arguments = store.volatileDomain(forName: UserDefaults.argumentDomain)
+            arguments[Self.popoverAnsweredKey] = true
+            store.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        } else {
+            store.set(true, forKey: Self.popoverAnsweredKey)
+        }
+        #else
+        store.set(true, forKey: Self.popoverAnsweredKey)
+        #endif
+        if enable { setEnabled(true) }
     }
 
     public var isOn: Bool { status == .enabled || status == .requiresApproval }
@@ -57,13 +93,13 @@ public final class LoginItemModel {
 
     public static func live(store: UserDefaults = .standard) -> LoginItemModel {
         #if DEBUG
-        // Every demo Settings session is isolated from the Mac's real login item.
+        // Every demo session is isolated from the Mac's real login item.
         if ["demo", "empty"].contains(store.string(forKey: "TokeiProofFixture") ?? "") {
             let value = store.string(forKey: "TokeiProofLoginItem") ?? "off"
-            return LoginItemModel(service: DemoLoginItemService(value: value))
+            return LoginItemModel(service: DemoLoginItemService(value: value), store: store)
         }
         #endif
-        return LoginItemModel(service: SystemLoginItemService())
+        return LoginItemModel(service: SystemLoginItemService(), store: store)
     }
 }
 

@@ -6,6 +6,17 @@ SETTINGS = Path("AIUsageDashboard/AIUsageDashboardApp/UI/Settings")
 
 
 class BriefingLoginWiringTests(unittest.TestCase):
+    def test_popover_offers_login_and_reuses_settings_recovery(self):
+        menu = Path("AIUsageDashboard/AIUsageDashboardApp/UI/MenuBar/MenuBarView.swift").read_text()
+        self.assertIn("briefingLoginLine", menu)
+        prompt = Path("AIUsageDashboard/AIUsageDashboardApp/UI/MenuBar/MenuBarView+Login.swift").read_text()
+        self.assertIn('Text("The morning briefing needs Tokei running.")', prompt)
+        self.assertIn('Button("Open at login") { loginItem.answerPopoverOffer(enable: true) }', prompt)
+        self.assertIn('Button("Not now") { loginItem.answerPopoverOffer(enable: false) }', prompt)
+        self.assertIn("wasteLinePresent: viewModel.unusedPaidPlansSentence != nil", prompt)
+        self.assertIn("LoginItemFailureRow(loginItem: loginItem)", prompt)
+        self.assertIn("LoginItemApprovalRow(loginItem: loginItem)", prompt)
+
     def test_both_sections_receive_the_drawers_login_item(self):
         drawer = (SETTINGS / "SettingsDrawer.swift").read_text()
         self.assertIn("MorningBriefingSection(loginItem: loginItem)", drawer)

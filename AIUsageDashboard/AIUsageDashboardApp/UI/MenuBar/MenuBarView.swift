@@ -15,6 +15,10 @@ struct MenuBarView: View {
     /// person can see it, never in a closed panel whose view SwiftUI kept alive.
     @State var onScreen = false
     @State var refreshFeedback = PopoverRefreshFeedback()
+    @State var loginItem = LoginItemModel.live()
+    @State var notificationAuthorization = NotificationAuthorizationModel.live()
+    @AppStorage(MorningBriefing.enabledKey) var briefingEnabled = true
+    @AppStorage(NotificationEngine.notificationsEnabledKey) var notificationsEnabled = true
     @Environment(\.openWindow) var openWindow
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -263,6 +267,7 @@ struct MenuBarView: View {
                 compactStatusHeader
                 HairlineDivider()
                 compactActionLine
+                briefingLoginLine
                 metricToggle
                 agents
                 HairlineDivider()
@@ -282,6 +287,7 @@ struct MenuBarView: View {
         .onExitCommand { dismissPopover() }
         .onAppear {
             onScreen = true
+            loginItem.refresh()
             refreshFeedback = PopoverRefreshFeedback()
             observeRefreshProgress()
             #if DEBUG
@@ -289,6 +295,11 @@ struct MenuBarView: View {
             #endif
         }
         .onDisappear { onScreen = false }
+        .task { await notificationAuthorization.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
+            Task { await notificationAuthorization.refresh() }
+        }
         .onChange(of: viewModel.isLoading || popoverRefreshingAfterUpdate(cacheUpgrade.isRefreshing)) {
             observeRefreshProgress()
         }
