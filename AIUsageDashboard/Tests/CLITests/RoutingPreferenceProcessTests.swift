@@ -4,30 +4,36 @@ import XCTest
 /// Uses the pre-existing writer API so the same test runs against dev unchanged.
 final class RoutingPreferenceProcessTests: XCTestCase {
     func testStoredOptOutReachesCLIAndMCPWithoutHidingQuota() async throws {
+        try await checkStoredExclusions(temporary: false)
+    }
+
+    func testStoredSkipReachesCLIStartAndMCPWithoutHidingQuota() async throws {
+        try await checkStoredExclusions(temporary: true)
+    }
+
+    private func checkStoredExclusions(temporary: Bool) async throws {
         let defaults = UserDefaults.standard
-        let key = "routingExcludedProviderIDs"
-        let previous = defaults.object(forKey: key)
-        defer {
-            if let previous {
-                defaults.set(previous, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
-            }
-        }
+        let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let providers = [ProviderID.codex, .claudeCode].map { id in
-            ProviderSnapshot(providerID: id, displayName: id == .codex ? "Codex" : "Claude Code",
-                             authStatus: .authenticated,
-                             quotaWindows: [QuotaWindow(providerID: id, type: .fiveHour, used: 20, limit: 100,
-                                resetAt: now.addingTimeInterval(600), confidence: .providerReported,
-                                source: "fixture", observedAt: now)],
-                             todayUsage: .unavailable, weekUsage: .unavailable)
-        }
+        let providers = providers(now: now)
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
+        for command in ["codex", "claude"] {
+            let executable = directory.appendingPathComponent(command)
+            try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        }
         let writer = AgentSnapshotWriter(directory: directory)
         for excluded in [["codex"], ["codex", "claude_code"], [String]()] {
-            defaults.set(excluded, forKey: key)
+            var arguments = previous
+            arguments[RoutingPreferences.excludedProvidersKey] = temporary ? [] : excluded
+            arguments[RoutingPreferences.skippedProvidersKey] = temporary
+                ? Dictionary(uniqueKeysWithValues: excluded.map {
+                    ($0, now.addingTimeInterval(600).timeIntervalSince1970)
+                }) : [String: Double]()
+            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            XCTAssertEqual(RoutingPreferences.excludedProviders(now: now).map(\.rawValue).sorted(), excluded.sorted())
             let written = await writer.write(from: providers, generatedAt: now, quotaSamples: [])
             XCTAssertTrue(written)
             let url = await writer.location
@@ -44,15 +50,36 @@ final class RoutingPreferenceProcessTests: XCTestCase {
             if expected.isEmpty {
                 XCTAssertFalse((payload["advice"] as? String ?? "").isEmpty)
             }
-            let helper = try MCPProcessHarness(snapshotURL: url)
-            defer { helper.stop() }
-            try helper.write(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"# + "\n")
-            let response = try helper.response(id: 1, timeout: 2)
-            let result = try XCTUnwrap(response["result"] as? [String: Any])
-            let content = try toolCallText(result)
-            let mcp = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
-            try assertPayload(mcp, providers: expected)
+            try checkStartAndMCP(snapshot: snapshot, url: url, directory: directory, expected: expected)
         }
+    }
+
+    private func providers(now: Date) -> [ProviderSnapshot] {
+        [ProviderID.codex, .claudeCode].map { id in
+            ProviderSnapshot(providerID: id, displayName: id == .codex ? "Codex" : "Claude Code",
+                             authStatus: .authenticated,
+                             quotaWindows: [QuotaWindow(providerID: id, type: .fiveHour, used: 20, limit: 100,
+                                resetAt: now.addingTimeInterval(600), confidence: .providerReported,
+                                source: "fixture", observedAt: now)],
+                             todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+    }
+
+    private func checkStartAndMCP(snapshot: AgentSnapshot, url: URL, directory: URL,
+                                  expected: Set<String>) throws {
+        for provider in ["codex", "claude_code"] {
+            let start = try ReviewCLIProbe.run(["start", "--print", "--for", provider], snapshot: snapshot,
+                                               environment: ["PATH": directory.path])
+            XCTAssertEqual(start.status == 0, expected.contains(provider), start.text + start.stderr)
+        }
+        let helper = try MCPProcessHarness(snapshotURL: url)
+        defer { helper.stop() }
+        try helper.write(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_route"}}"# + "\n")
+        let response = try helper.response(id: 1, timeout: 2)
+        let result = try XCTUnwrap(response["result"] as? [String: Any])
+        let content = try toolCallText(result)
+        let mcp = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(content.text.utf8)) as? [String: Any])
+        try assertPayload(mcp, providers: expected)
     }
 
     private func assertPayload(_ payload: [String: Any], providers: Set<String>) throws {

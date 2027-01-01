@@ -43,9 +43,11 @@ public actor AgentSnapshotWriter {
     @discardableResult
     public func write(from snapshots: [ProviderSnapshot], generatedAt: Date = Date(),
                       burn: BurnSnapshot? = nil, quotaSamples: [QuotaSample],
-                      excludedProviders: Set<ProviderID> = RoutingPreferences.excludedProviders()) -> Bool {
+                      excludedProviders: Set<ProviderID>? = nil) -> Bool {
         persist(Self.buildSnapshot(from: snapshots, generatedAt: generatedAt, burn: burn,
-                                   quotaSamples: quotaSamples, excludedProviders: excludedProviders))
+                                   quotaSamples: quotaSamples,
+                                   excludedProviders: excludedProviders
+                                       ?? RoutingPreferences.excludedProviders(now: generatedAt)))
     }
 
     // MARK: - Pure mapping (internal stores → public schema)

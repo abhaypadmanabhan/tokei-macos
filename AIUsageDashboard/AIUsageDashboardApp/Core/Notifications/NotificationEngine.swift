@@ -142,7 +142,7 @@ public actor NotificationEngine {
         guard briefing != nil || summary != nil else { return }
         let target = briefing == nil ? nil : RoutePlan.make(snapshots: snapshots, now: now,
                                     excludedProviders: MorningBriefing.deliveryExclusions(
-                                        snapshots, defaults: userDefaults))
+                                        snapshots, defaults: userDefaults, now: now))
             .recommendation?.providerID
         let command = target.flatMap { provider in
             snapshots.first { $0.providerID == provider && $0.availability == .installed }
@@ -168,7 +168,7 @@ public actor NotificationEngine {
     ) async {
         let now = clock.now()
         guard MorningBriefing.deliveryDayAllowed(now: now, calendar: calendar, defaults: userDefaults) else { return }
-        let eligible = UnreadableMorning.eligible(snapshots, defaults: userDefaults)
+        let eligible = UnreadableMorning.eligible(snapshots, defaults: userDefaults, now: now)
         let deliveredKey = "morningUnreadableDelivered"
         if UnreadableMorning.hasReadablePlan(eligible, now: now) {
             userDefaults.removeObject(forKey: deliveredKey)
@@ -197,7 +197,7 @@ public actor NotificationEngine {
               let briefing = MorningBriefing.make(snapshots: snapshots, now: now, calendar: calendar,
                                                   planCosts: MaxxerPlanCostStore(defaults: userDefaults),
                                                   excludedProviders: MorningBriefing.deliveryExclusions(
-                                                    snapshots, defaults: userDefaults)),
+                                                    snapshots, defaults: userDefaults, now: now)),
               !burnState.dailyWindows.contains(where: { $0.suppresses(briefing.window.burnNudgeKey, now: now) })
         else { return nil }
         return briefing

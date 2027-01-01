@@ -116,7 +116,8 @@ extension MorningBriefing {
         if let summary { return body + " " + summary }
         guard let previous = MorningPickOutcome.load(from: defaults),
               let outcome = previous.sentence(snapshots: snapshots, samples: samples, now: now,
-                                              excludedProviders: Self.deliveryExclusions(snapshots, defaults: defaults))
+                                              excludedProviders: Self.deliveryExclusions(
+                                                snapshots, defaults: defaults, now: now))
         else { return body }
         if previous.isSameWindow(as: window) {
             return [outcome, routeAdvice, additionalWasteSentence].compactMap { $0 }.joined(separator: " ")
@@ -124,8 +125,9 @@ extension MorningBriefing {
         return body + " " + outcome
     }
 
-    static func deliveryExclusions(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> Set<ProviderID> {
-        RoutingPreferences.excludedProviders(in: defaults).union(snapshots.filter {
+    static func deliveryExclusions(_ snapshots: [ProviderSnapshot], defaults: UserDefaults,
+                                   now: Date = Date()) -> Set<ProviderID> {
+        RoutingPreferences.excludedProviders(in: defaults, now: now).union(snapshots.filter {
             defaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)")
         }.map(\.providerID))
     }

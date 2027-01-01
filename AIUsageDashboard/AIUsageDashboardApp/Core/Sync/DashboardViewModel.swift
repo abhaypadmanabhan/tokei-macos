@@ -35,20 +35,10 @@ public final class DashboardViewModel: ObservableObject {
     /// `BurnEngine` sets it after each refresh; surfaces only read it.
     @Published public internal(set) var burn: BurnSnapshot = .empty(now: Date())
 
-    @Published public private(set) var routingExcludedProviders: Set<ProviderID>
+    @Published public internal(set) var routingExcludedProviders: Set<ProviderID>
 
-    public func setSuggestInRouting(_ enabled: Bool, for provider: ProviderID) {
-        if enabled {
-            routingExcludedProviders.remove(provider)
-        } else {
-            routingExcludedProviders.insert(provider)
-        }
-        RoutingPreferences.save(routingExcludedProviders, in: burnDefaults)
-        Task {
-            await syncEngine.publishRoutingPreferences()
-            await recomputeBurn(saved: true)
-        }
-    }
+    @Published public internal(set) var routingPermanentExcludedProviders: Set<ProviderID>
+    @Published public internal(set) var routingSkippedProviders: Set<ProviderID>
 
     let syncEngine: SyncEngine
     private let store: UsageStore
@@ -87,7 +77,9 @@ public final class DashboardViewModel: ObservableObject {
         self.burnStateStore = burnStateStore
         self.burnQuotaSeriesStore = quotaSeriesStore
         self.burnDefaults = burnDefaults
-        self.routingExcludedProviders = RoutingPreferences.excludedProviders(in: burnDefaults)
+        self.routingPermanentExcludedProviders = RoutingPreferences.permanentExcludedProviders(in: burnDefaults)
+        self.routingSkippedProviders = RoutingPreferences.skippedProviders(in: burnDefaults, now: now())
+        self.routingExcludedProviders = RoutingPreferences.excludedProviders(in: burnDefaults, now: now())
         self.burnPricing = burnPricing
         self.notifyBurn = notifyBurn
     }

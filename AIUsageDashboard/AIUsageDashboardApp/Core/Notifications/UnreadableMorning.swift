@@ -5,8 +5,9 @@ import Foundation
 public enum UnreadableMorning {
     public static let body = "Tokei can't read your plans this morning. Open Tokei to see which one needs attention."
 
-    static func eligible(_ snapshots: [ProviderSnapshot], defaults: UserDefaults) -> [ProviderSnapshot] {
-        let excluded = RoutingPreferences.excludedProviders(in: defaults)
+    static func eligible(_ snapshots: [ProviderSnapshot], defaults: UserDefaults,
+                         now: Date = Date()) -> [ProviderSnapshot] {
+        let excluded = RoutingPreferences.excludedProviders(in: defaults, now: now)
         return snapshots.filter { !excluded.contains($0.providerID) && liveEnabled($0.providerID, defaults: defaults) }
     }
 

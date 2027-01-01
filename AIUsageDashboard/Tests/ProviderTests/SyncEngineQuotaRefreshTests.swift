@@ -48,12 +48,12 @@ final class SyncEngineQuotaRefreshTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let defaults = UserDefaults.standard
-        let key = RoutingPreferences.excludedProvidersKey
-        let previous = defaults.object(forKey: key)
-        defer {
-            if let previous { defaults.set(previous, forKey: key) } else { defaults.removeObject(forKey: key) }
-        }
-        RoutingPreferences.save([])
+        let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
+        var arguments = previous
+        arguments[RoutingPreferences.excludedProvidersKey] = [String]()
+        arguments[RoutingPreferences.skippedProvidersKey] = [String: Double]()
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
         let now = Date()
         let reading = ProviderSnapshot(providerID: .codex, displayName: "Codex", authStatus: .authenticated,
             quotaWindows: [QuotaWindow(providerID: .codex, type: .weekly, used: 54, limit: 100,
