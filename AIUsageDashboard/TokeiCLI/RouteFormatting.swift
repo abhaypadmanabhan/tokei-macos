@@ -52,7 +52,8 @@ enum RouteFormatting {
     }
 
     static func output(_ snapshot: AgentSnapshot, now: Date, provider: String? = nil,
-                       appIsRunning: () -> Bool? = SnapshotReader.releaseAppIsRunning) -> RouteOutput {
+                       appIsRunning: () -> Bool? = SnapshotReader.releaseAppIsRunning,
+                       stripLabelControls: Bool = false) -> RouteOutput {
         let route = snapshot.route
         let stale = snapshot.stale == true || snapshot.isStale(asOf: now)
             || snapshot.generatedAt > now.addingTimeInterval(60)
@@ -77,7 +78,8 @@ enum RouteFormatting {
             }
             let disposition = row.remainingPercent <= 15 ? "avoid" : row.disposition
             rows.append(AgentRouteRow(id: "\(row.provider):\(index + 1)", provider: row.provider,
-                                      providerName: providerName(row.provider), accountLabel: plainAccount(row.accountLabel),
+                                      providerName: providerName(row.provider),
+                                      accountLabel: plainAccount(row.accountLabel, stripControls: stripLabelControls),
                                       windowType: row.windowType,
                                       windowLabel: row.windowLabel.flatMap { AgentBurnWindow.isPlainLabel($0) ? $0 : nil },
                                       remainingPercent: row.remainingPercent, resetAt: row.resetAt,
@@ -180,6 +182,16 @@ enum RouteFormatting {
         return advice
     }
 
+    static func short(_ output: RouteOutput) -> String? {
+        guard !output.stale, let row = output.rows.first(where: { $0.disposition == "ready" }) else { return nil }
+        let reset = row.secondsToReset.map { ", " + countdown($0).replacingOccurrences(of: " ", with: "") } ?? ""
+        let suffix = " \(Int(row.remainingPercent.rounded()))% unused" + reset
+        let provider = providerName(row.provider)
+        let room = max(0, 40 - provider.count - suffix.count - 3)
+        let account = row.accountLabel.map { " (\($0.prefix(room)))" } ?? ""
+        return provider + account + suffix
+    }
+
     static func statusLine(_ snapshot: AgentSnapshot, now: Date) -> String? {
         guard let window = output(snapshot, now: now, appIsRunning: { nil }).goingToWaste
             .first(where: { $0.provider != "claude_code" }) else { return nil }
@@ -236,8 +248,12 @@ enum RouteFormatting {
         row.providerName + (row.accountLabel.map { " (\($0))" } ?? "")
     }
 
-    private static func plainAccount(_ label: String?) -> String? {
-        label.map { AgentBurnWindow.isPlainLabel($0) && !$0.contains("/") ? $0 : "account" }
+    private static func plainAccount(_ label: String?, stripControls: Bool = false) -> String? {
+        label.map {
+            let value = stripControls
+                ? String($0.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }) : $0
+            return AgentBurnWindow.isPlainLabel(value) && !value.contains("/") ? value : "account"
+        }
     }
 
     private static func providerName(_ id: String) -> String {
