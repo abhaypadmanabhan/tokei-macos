@@ -339,4 +339,3 @@ private actor OutcomeCenter: UserNotificationCenter {
         if fails { throw CocoaError(.fileWriteUnknown) }
     }
 }
-

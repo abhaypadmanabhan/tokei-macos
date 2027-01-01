@@ -1,40 +1,6 @@
 import Foundation
 import UserNotifications
 
-/// Injectable source of "now" so threshold logic can be tested deterministically.
-public protocol Clock: Sendable {
-    func now() -> Date
-}
-
-public struct SystemClock: Clock {
-    public init() {}
-    public func now() -> Date { Date() }
-}
-
-/// Abstracted notification center so tests never touch the real UNUserNotificationCenter.
-public protocol UserNotificationCenter: Sendable {
-    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
-    func add(request: NotificationRequest) async throws
-}
-
-/// Value-type description of a notification to deliver.
-public struct NotificationRequest: Sendable {
-    public let identifier: String
-    public let title: String
-    public let body: String
-    public let command: String?
-    public var categoryIdentifier: String { command == nil ? "" : MorningCommand.category }
-    public let sound: Bool
-
-    public init(identifier: String, title: String, body: String, sound: Bool, command: String? = nil) {
-        self.identifier = identifier
-        self.title = title
-        self.body = body
-        self.command = command
-        self.sound = sound
-    }
-}
-
 // MARK: - Notification Engine
 
 public actor NotificationEngine {
@@ -400,7 +366,8 @@ extension NotificationEngine {
         guard !burnState.windows.contains(where: { $0.suppresses(key, now: now) }) else { return nil }
         let seconds = pick.resetAt.timeIntervalSince(now)
         let time = seconds < 3600 ? "\(max(1, Int(ceil(seconds / 60)))) min" : "\(Int(ceil(seconds / 3600))) h"
-        return BurnNudge(key: "afternoon", body: "\(pick.name) is still \(Int(unused.rounded()))% unused, " + "resets in \(time).",
+        return BurnNudge(key: "afternoon",
+                         body: "\(pick.name) is still \(Int(unused.rounded()))% unused, resets in \(time).",
                          windowKey: key)
     }
 

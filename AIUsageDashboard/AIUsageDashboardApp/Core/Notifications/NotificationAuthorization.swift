@@ -91,3 +91,38 @@ public struct UserNotificationCenterWrapper: UserNotificationCenter,
         try await center.add(unRequest)
     }
 }
+
+/// Injectable source of "now" so threshold logic can be tested deterministically.
+public protocol Clock: Sendable {
+    func now() -> Date
+}
+
+public struct SystemClock: Clock {
+    public init() {}
+    public func now() -> Date { Date() }
+}
+
+/// Abstracted notification center so tests never touch the real UNUserNotificationCenter.
+public protocol UserNotificationCenter: Sendable {
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
+    func add(request: NotificationRequest) async throws
+}
+
+/// Value-type description of a notification to deliver.
+public struct NotificationRequest: Sendable {
+    public let identifier: String
+    public let title: String
+    public let body: String
+    public let command: String?
+    public var categoryIdentifier: String { command == nil ? "" : MorningCommand.category }
+    public let sound: Bool
+
+    public init(identifier: String, title: String, body: String, sound: Bool, command: String? = nil) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        self.command = command
+        self.sound = sound
+    }
+}
+
