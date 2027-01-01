@@ -42,7 +42,8 @@ extension DemoFixture {
         defer { store.removePersistentDomain(forName: suite) }
         installDefaults(into: store)
         let old = Array(outcomeSnapshots(now: morning, reset: reset, used: 38).prefix(1))
-        let seed = NotificationEngine(notificationCenter: DemoUnreadableCenter(), clock: DemoMorningClock(time: morning),
+        let seed = NotificationEngine(notificationCenter: DemoUnreadableCenter(),
+                                      clock: DemoMorningClock(time: morning),
                                       userDefaults: store)
         await seed.evaluateMorning(for: old, calendar: calendar)
         let morningState = store.data(forKey: "burnNotificationState")
