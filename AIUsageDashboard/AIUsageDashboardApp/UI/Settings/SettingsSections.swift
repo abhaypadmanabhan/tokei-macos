@@ -169,9 +169,9 @@ struct MorningBriefingSection: View {
     let loginItem: LoginItemModel
     @State private var authorization = NotificationAuthorizationModel.live()
     @AppStorage(MorningBriefing.enabledKey) private var briefingEnabled = true
+    @AppStorage(MorningBriefing.daysKey) private var days = MorningBriefing.Days.everyDay
     @AppStorage(MorningBriefing.hourKey) private var hour = MorningBriefing.defaultHour
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Morning briefing")
@@ -181,6 +181,14 @@ struct MorningBriefingSection: View {
                 .foregroundColor(PadzyTheme.ink2)
                 .toggleStyle(.padzy)
                 .disabled(!notificationsEnabled)
+            Picker("Days", selection: $days) {
+                Text("Every day").tag(MorningBriefing.Days.everyDay)
+                Text("Weekdays").tag(MorningBriefing.Days.weekdays)
+            }
+            .pickerStyle(.menu)
+            .font(.sans(size: 13))
+            .foregroundColor(PadzyTheme.ink2)
+            .disabled(!notificationsEnabled || !briefingEnabled)
             Picker("Hour", selection: $hour) {
                 ForEach(0..<24, id: \.self) { value in
                     Text(String(format: "%02d:00", value)).tag(value)
@@ -238,7 +246,6 @@ struct MorningBriefingSection: View {
 struct BurnNudgesSection: View {
     @AppStorage(BurnNudgePolicy.enabledKey) private var nudgesEnabled = true
     @AppStorage(NotificationEngine.notificationsEnabledKey) private var notificationsEnabled = true
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.m) {
             SectionHeading("Burn nudges")
@@ -344,7 +351,6 @@ private struct AlertThresholdRow: View {
 /// Startup and the morning briefing read the same macOS status and action failures.
 struct LaunchAtLoginSection: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         VStack(alignment: .leading, spacing: PadzySpace.s) {
             SectionHeading("Startup")
@@ -364,7 +370,6 @@ struct LaunchAtLoginSection: View {
 
 struct LoginItemApprovalRow: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Needs approval in System Settings › General › Login Items.")
@@ -381,7 +386,6 @@ struct LoginItemApprovalRow: View {
 
 struct LoginItemFailureRow: View {
     let loginItem: LoginItemModel
-
     var body: some View {
         if let failure = loginItem.failure {
             Text(failure)

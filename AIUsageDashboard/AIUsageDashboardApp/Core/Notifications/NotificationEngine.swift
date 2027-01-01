@@ -113,11 +113,8 @@ public actor NotificationEngine {
 
         // Lazy authorization: only ask the user when we actually have something to say.
         do {
-            let granted = try await notificationCenter.requestAuthorization(options: [.alert, .sound])
-            guard granted else { return }
-        } catch {
-            return
-        }
+            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]) else { return }
+        } catch { return }
 
         firedKeys = result.fired
         await deliver(thresholds: result.notifications, predictions: predictions)
@@ -170,6 +167,7 @@ public actor NotificationEngine {
         _ snapshots: [ProviderSnapshot], samples: [QuotaSample], calendar: Calendar, refreshCompleted: Bool
     ) async {
         let now = clock.now()
+        guard MorningBriefing.deliveryDayAllowed(now: now, calendar: calendar, defaults: userDefaults) else { return }
         let eligible = UnreadableMorning.eligible(snapshots, defaults: userDefaults)
         let deliveredKey = "morningUnreadableDelivered"
         if UnreadableMorning.hasReadablePlan(eligible, now: now) {
@@ -331,6 +329,9 @@ extension NotificationEngine {
     }
 
     private func morningDeliveryAllowed(now: Date, calendar: Calendar) -> Bool {
+        guard MorningBriefing.deliveryDayAllowed(now: now, calendar: calendar, defaults: userDefaults) else {
+            return false
+        }
         burnState.advance(to: now, calendar: calendar)
         return (userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true)
             && (userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true)
