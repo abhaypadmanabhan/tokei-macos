@@ -3,10 +3,10 @@ import UserNotifications
 @testable import AIUsageDashboardCore
 
 final class MorningPickOutcomeTests: XCTestCase {
-    private var defaults: UserDefaults!
-    private var suite: String!
-    private let start = Date(timeIntervalSince1970: 1_797_321_600) // Fixed UTC morning.
-    private var calendar: Calendar {
+    var defaults: UserDefaults!
+    var suite: String!
+    let start = Date(timeIntervalSince1970: 1_797_321_600) // Fixed UTC morning.
+    var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(secondsFromGMT: 0)!
         return value
@@ -21,9 +21,9 @@ final class MorningPickOutcomeTests: XCTestCase {
 
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
-    private func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
-                          bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
-                          observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
+    func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
+                  bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
+                  observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
         // Unknown duration isolates outcome rules from the separate pace-based candidate policy.
         let window = QuotaWindow(providerID: provider, type: .weekly, used: used, limit: 100,
                                  resetAt: reset ?? start.addingTimeInterval(3 * 86_400),
@@ -37,8 +37,8 @@ final class MorningPickOutcomeTests: XCTestCase {
     }
 
     @discardableResult
-    private func deliver(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
-                         fails: Bool = false, granted: Bool = true) async -> String? {
+    func deliver(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
+                 fails: Bool = false, granted: Bool = true) async -> String? {
         let center = OutcomeCenter(fails: fails, granted: granted)
         let engine = NotificationEngine(notificationCenter: center, clock: OutcomeClock(time: time),
                                         userDefaults: defaults)
@@ -46,13 +46,13 @@ final class MorningPickOutcomeTests: XCTestCase {
         return await center.body
     }
 
-    private func requiredBody(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
-                              fails: Bool = false) async throws -> String {
+    func requiredBody(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
+                      fails: Bool = false) async throws -> String {
         let body = await deliver(time, snapshots, samples: samples, fails: fails)
         return try XCTUnwrap(body)
     }
 
-    private func seed(account: String? = nil, reset: Date? = nil) async {
+    func seed(account: String? = nil, reset: Date? = nil) async {
         await deliver(start, [snapshot(start, reset: reset, account: account)])
     }
 
@@ -124,10 +124,10 @@ final class MorningPickOutcomeTests: XCTestCase {
     func testHiddenOrRoutingExcludedPreviousPickIsNotNamed() async throws {
         for hidden in [false, true] {
             defaults.removeObject(forKey: "burnNotificationState")
-            defaults.removeObject(forKey: "provider_hidden_codex")
+            defaults.removeObject(forKey: "provider_hidden_\(ProviderID.codex.rawValue)")
             defaults.removeObject(forKey: RoutingPreferences.excludedProvidersKey)
             await seed()
-            if hidden { defaults.set(true, forKey: "provider_hidden_codex") } else {
+            if hidden { defaults.set(true, forKey: "provider_hidden_\(ProviderID.codex.rawValue)") } else {
                 RoutingPreferences.save([.codex], in: defaults)
             }
             let tomorrow = start.addingTimeInterval(86_400)
@@ -222,7 +222,7 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertFalse(unknown.contains("still"), unknown)
     }
 
-    private func unidentifiedAccount(_ time: Date, reset: Date? = nil) -> ProviderSnapshot {
+    func unidentifiedAccount(_ time: Date, reset: Date? = nil) -> ProviderSnapshot {
         let source = snapshot(time, reset: reset)
         let account = ProviderAccountUsage(id: "unidentified", label: "Unknown", quotaWindows: source.quotaWindows,
                                            todayUsage: .unavailable, quotaStatus: .eligible)
@@ -275,7 +275,6 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertTrue(next.contains("went from 50% to 45% unused."), next)
     }
 }
-
 extension MorningPickOutcomeTests {
     func testVerifierOneSecondResetJitterCurrentReading() async throws {
         let reset = start.addingTimeInterval(3 * 86_400)

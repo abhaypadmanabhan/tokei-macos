@@ -57,6 +57,13 @@ struct MorningPickOutcome: Codable, Sendable {
             }).max(by: { $0.sampledAt < $1.sampledAt }) else { return nil }
             return "Yesterday's pick, \(name), ended at \(Int((100 - last.usedPercent).rounded()))% unused."
         }
+        guard let unused = currentUnused(snapshot: snapshot, now: now) else { return nil }
+        let current = Int(unused.rounded())
+        if current == unusedPercent { return "\(name) is still \(current)% unused." }
+        return "Yesterday's pick, \(name), went from \(unusedPercent)% to \(current)% unused."
+    }
+
+    func currentUnused(snapshot: ProviderSnapshot, now: Date) -> Double? {
         let windows: [QuotaWindow]
         if let accounts = snapshot.accounts, !accounts.isEmpty {
             guard accountID != nil, let account = accounts.first(where: {
@@ -74,9 +81,7 @@ struct MorningPickOutcome: Codable, Sendable {
               (0..<1800).contains(now.timeIntervalSince(observed)),
               let used = window.used, used.isFinite, used >= 0,
               let limit = window.limit, limit.isFinite, limit > 0, used <= limit else { return nil }
-        let current = Int((100 - used / limit * 100).rounded())
-        if current == unusedPercent { return "\(name) is still \(current)% unused." }
-        return "Yesterday's pick, \(name), went from \(unusedPercent)% to \(current)% unused."
+        return 100 - used / limit * 100
     }
 
     private func hasSameReset(_ other: Date?) -> Bool {
