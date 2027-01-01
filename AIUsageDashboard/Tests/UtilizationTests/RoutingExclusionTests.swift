@@ -43,6 +43,15 @@ final class RoutingExclusionTests: XCTestCase {
         XCTAssertNil(MorningBriefing.make(snapshots: snapshots, now: now, excludedProviders: Set(ProviderID.allCases)))
     }
 
+    func testSavedUnexpiredSkipExcludesProvider() throws {
+        let suite = "routing-skip-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["codex": Date().addingTimeInterval(600).timeIntervalSince1970],
+                     forKey: "routingSkippedProviderUntil")
+        XCTAssertEqual(RoutingPreferences.excludedProviders(in: defaults), [.codex])
+    }
+
     func testPreferenceDefaultsOnAndPersistsOneSet() throws {
         let suite = "routing-test-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
