@@ -35,11 +35,10 @@ public final class DashboardViewModel: ObservableObject {
     /// `BurnEngine` sets it after each refresh; surfaces only read it.
     @Published public internal(set) var burn: BurnSnapshot = .empty(now: Date())
 
-    @Published public private(set) var routingExcludedProviders: Set<ProviderID>
+    @Published public internal(set) var routingExcludedProviders: Set<ProviderID>
 
-    @Published public private(set) var routingPermanentExcludedProviders: Set<ProviderID>
-    @Published public private(set) var routingSkippedProviders: Set<ProviderID>
-
+    @Published public internal(set) var routingPermanentExcludedProviders: Set<ProviderID>
+    @Published public internal(set) var routingSkippedProviders: Set<ProviderID>
 
     let syncEngine: SyncEngine
     private let store: UsageStore
