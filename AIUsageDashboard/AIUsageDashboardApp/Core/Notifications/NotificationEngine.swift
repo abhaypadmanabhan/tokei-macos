@@ -164,50 +164,6 @@ public actor NotificationEngine {
         } catch { return }
     }
 
-    static let afternoonDelay: TimeInterval = 6 * 3600
-    static let afternoonCutoffHour = 20
-    private static let afternoonDayKey = "afternoonReminderDay"
-
-    /// Uses the morning/burn lock; only successful deliveries claim the daily cap.
-    private func evaluateAfternoon(_ snapshots: [ProviderSnapshot], calendar: Calendar) async {
-        guard let candidate = afternoonCandidate(snapshots, now: clock.now(), calendar: calendar) else { return }
-        do {
-            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]),
-                  let current = afternoonCandidate(snapshots, now: clock.now(), calendar: calendar),
-                  current.key == candidate.key else { return }
-            let provider = snapshots.first { $0.providerID == current.windowKey?.providerID }
-            let (command, note) = burnCommand(provider, candidate: current, now: clock.now())
-            try await notificationCenter.add(request: NotificationRequest(
-                identifier: "morning_afternoon_" + current.key, title: "Tokei",
-                body: current.body + note, sound: false, command: command))
-            userDefaults.set(calendar.startOfDay(for: clock.now()), forKey: Self.afternoonDayKey)
-            if let key = current.windowKey { burnState.windows.update(with: key) }
-            saveBurnState()
-        } catch { return }
-    }
-
-    private func afternoonCandidate(_ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar) -> BurnNudge? {
-        guard userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
-              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
-              calendar.component(.hour, from: now) < Self.afternoonCutoffHour,
-              userDefaults.object(forKey: Self.afternoonDayKey) as? Date != calendar.startOfDay(for: now),
-              let pick = MorningPickOutcome.load(from: userDefaults),
-              calendar.isDate(pick.deliveredAt, inSameDayAs: now),
-              now.timeIntervalSince(pick.deliveredAt) >= Self.afternoonDelay, pick.resetAt > now,
-              !MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults).contains(pick.providerID),
-              let snapshot = snapshots.first(where: { $0.providerID == pick.providerID }),
-              let unused = pick.currentUnused(snapshot: snapshot, now: now),
-              Double(pick.unusedPercent) - unused < Double(MorningPickHistory.usedDropPoints) else { return nil }
-        let key = PredictiveQuotaWarning.Key(providerID: pick.providerID, accountID: pick.accountID,
-                                             windowType: pick.windowType, bucketKey: pick.bucketKey,
-                                             resetAt: pick.resetAt)
-        guard !burnState.windows.contains(where: { $0.suppresses(key, now: now) }) else { return nil }
-        let seconds = pick.resetAt.timeIntervalSince(now)
-        let time = seconds < 3600 ? "\(max(1, Int(ceil(seconds / 60)))) min" : "\(Int(ceil(seconds / 3600))) h"
-        return BurnNudge(key: "afternoon", body: "\(pick.name) is still \(Int(unused.rounded()))% unused, resets in \(time).",
-                         windowKey: key)
-    }
-
     private func evaluateUnreadableMorning(
         _ snapshots: [ProviderSnapshot], samples: [QuotaSample], calendar: Calendar, refreshCompleted: Bool
     ) async {
@@ -403,43 +359,49 @@ extension NotificationEngine {
     }
 }
 
-/// Real notification center wrapper. Marked `@unchecked Sendable` because
-/// `UNUserNotificationCenter.current()` is a thread-safe singleton.
-public struct UserNotificationCenterWrapper: UserNotificationCenter,
-    NotificationAuthorizationReading, @unchecked Sendable {
-    private let center: UNUserNotificationCenter
+extension NotificationEngine {
+    static let afternoonDelay: TimeInterval = 6 * 3600
+    static let afternoonCutoffHour = 20
+    private static let afternoonDayKey = "afternoonReminderDay"
 
-    public init(center: UNUserNotificationCenter = .current()) {
-        self.center = center
-        center.setNotificationCategories([UNNotificationCategory(
-            identifier: MorningCommand.category,
-            actions: [UNNotificationAction(identifier: MorningCommand.action, title: "Copy command", options: [])],
-            intentIdentifiers: [], options: []
-        )])
+    /// Uses the morning/burn lock; only successful deliveries claim the daily cap.
+    private func evaluateAfternoon(_ snapshots: [ProviderSnapshot], calendar: Calendar) async {
+        guard let candidate = afternoonCandidate(snapshots, now: clock.now(), calendar: calendar) else { return }
+        do {
+            guard try await notificationCenter.requestAuthorization(options: [.alert, .sound]),
+                  let current = afternoonCandidate(snapshots, now: clock.now(), calendar: calendar),
+                  current.key == candidate.key else { return }
+            let provider = snapshots.first { $0.providerID == current.windowKey?.providerID }
+            let (command, note) = burnCommand(provider, candidate: current, now: clock.now())
+            try await notificationCenter.add(request: NotificationRequest(
+                identifier: "morning_afternoon_" + current.key, title: "Tokei",
+                body: current.body + note, sound: false, command: command))
+            userDefaults.set(calendar.startOfDay(for: clock.now()), forKey: Self.afternoonDayKey)
+            if let key = current.windowKey { burnState.windows.update(with: key) }
+            saveBurnState()
+        } catch { return }
     }
 
-    public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
-        try await center.requestAuthorization(options: options)
+    private func afternoonCandidate(_ snapshots: [ProviderSnapshot], now: Date, calendar: Calendar) -> BurnNudge? {
+        guard userDefaults.object(forKey: Self.notificationsEnabledKey) as? Bool ?? true,
+              userDefaults.object(forKey: MorningBriefing.enabledKey) as? Bool ?? true,
+              calendar.component(.hour, from: now) < Self.afternoonCutoffHour,
+              userDefaults.object(forKey: Self.afternoonDayKey) as? Date != calendar.startOfDay(for: now),
+              let pick = MorningPickOutcome.load(from: userDefaults),
+              calendar.isDate(pick.deliveredAt, inSameDayAs: now),
+              now.timeIntervalSince(pick.deliveredAt) >= Self.afternoonDelay, pick.resetAt > now,
+              !MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults).contains(pick.providerID),
+              let snapshot = snapshots.first(where: { $0.providerID == pick.providerID }),
+              let unused = pick.currentUnused(snapshot: snapshot, now: now),
+              Double(pick.unusedPercent) - unused < Double(MorningPickHistory.usedDropPoints) else { return nil }
+        let key = PredictiveQuotaWarning.Key(providerID: pick.providerID, accountID: pick.accountID,
+                                             windowType: pick.windowType, bucketKey: pick.bucketKey,
+                                             resetAt: pick.resetAt)
+        guard !burnState.windows.contains(where: { $0.suppresses(key, now: now) }) else { return nil }
+        let seconds = pick.resetAt.timeIntervalSince(now)
+        let time = seconds < 3600 ? "\(max(1, Int(ceil(seconds / 60)))) min" : "\(Int(ceil(seconds / 3600))) h"
+        return BurnNudge(key: "afternoon", body: "\(pick.name) is still \(Int(unused.rounded()))% unused, " + "resets in \(time).",
+                         windowKey: key)
     }
 
-    public func authorizationStatus() async -> UNAuthorizationStatus {
-        await center.notificationSettings().authorizationStatus
-    }
-
-    public func add(request: NotificationRequest) async throws {
-        let content = UNMutableNotificationContent()
-        content.categoryIdentifier = request.categoryIdentifier
-        if let command = request.command { content.userInfo[MorningCommand.commandKey] = command }
-        content.title = request.title
-        content.body = request.body
-        if request.sound {
-            content.sound = .default
-        }
-        let unRequest = UNNotificationRequest(
-            identifier: request.identifier,
-            content: content,
-            trigger: nil
-        )
-        try await center.add(unRequest)
-    }
 }

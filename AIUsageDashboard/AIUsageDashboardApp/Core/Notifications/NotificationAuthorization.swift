@@ -50,3 +50,44 @@ private struct ProofAuthorization: NotificationAuthorizationReading {
     func authorizationStatus() async -> UNAuthorizationStatus { status }
 }
 #endif
+
+/// Real notification center wrapper. Marked `@unchecked Sendable` because
+/// `UNUserNotificationCenter.current()` is a thread-safe singleton.
+public struct UserNotificationCenterWrapper: UserNotificationCenter,
+    NotificationAuthorizationReading, @unchecked Sendable {
+    private let center: UNUserNotificationCenter
+
+    public init(center: UNUserNotificationCenter = .current()) {
+        self.center = center
+        center.setNotificationCategories([UNNotificationCategory(
+            identifier: MorningCommand.category,
+            actions: [UNNotificationAction(identifier: MorningCommand.action, title: "Copy command", options: [])],
+            intentIdentifiers: [], options: []
+        )])
+    }
+
+    public func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+        try await center.requestAuthorization(options: options)
+    }
+
+    public func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
+    }
+
+    public func add(request: NotificationRequest) async throws {
+        let content = UNMutableNotificationContent()
+        content.categoryIdentifier = request.categoryIdentifier
+        if let command = request.command { content.userInfo[MorningCommand.commandKey] = command }
+        content.title = request.title
+        content.body = request.body
+        if request.sound {
+            content.sound = .default
+        }
+        let unRequest = UNNotificationRequest(
+            identifier: request.identifier,
+            content: content,
+            trigger: nil
+        )
+        try await center.add(unRequest)
+    }
+}

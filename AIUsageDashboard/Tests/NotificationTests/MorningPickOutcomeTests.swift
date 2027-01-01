@@ -3,10 +3,10 @@ import UserNotifications
 @testable import AIUsageDashboardCore
 
 final class MorningPickOutcomeTests: XCTestCase {
-    private var defaults: UserDefaults!
-    private var suite: String!
-    private let start = Date(timeIntervalSince1970: 1_797_321_600) // Fixed UTC morning.
-    private var calendar: Calendar {
+    var defaults: UserDefaults!
+    var suite: String!
+    let start = Date(timeIntervalSince1970: 1_797_321_600) // Fixed UTC morning.
+    var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(secondsFromGMT: 0)!
         return value
@@ -21,7 +21,7 @@ final class MorningPickOutcomeTests: XCTestCase {
 
     override func tearDown() { defaults.removePersistentDomain(forName: suite) }
 
-    private func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
+    func snapshot(_ time: Date, used: Double = 38, provider: ProviderID = .codex,
                           bucket: String = "weekly", reset: Date? = nil, account: String? = nil,
                           observed: Date? = nil, confidence: MetricConfidence = .providerReported) -> ProviderSnapshot {
         // Unknown duration isolates outcome rules from the separate pace-based candidate policy.
@@ -37,7 +37,7 @@ final class MorningPickOutcomeTests: XCTestCase {
     }
 
     @discardableResult
-    private func deliver(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
+    func deliver(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
                          fails: Bool = false, granted: Bool = true) async -> String? {
         let center = OutcomeCenter(fails: fails, granted: granted)
         let engine = NotificationEngine(notificationCenter: center, clock: OutcomeClock(time: time),
@@ -46,13 +46,13 @@ final class MorningPickOutcomeTests: XCTestCase {
         return await center.body
     }
 
-    private func requiredBody(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
+    func requiredBody(_ time: Date, _ snapshots: [ProviderSnapshot], samples: [QuotaSample] = [],
                               fails: Bool = false) async throws -> String {
         let body = await deliver(time, snapshots, samples: samples, fails: fails)
         return try XCTUnwrap(body)
     }
 
-    private func seed(account: String? = nil, reset: Date? = nil) async {
+    func seed(account: String? = nil, reset: Date? = nil) async {
         await deliver(start, [snapshot(start, reset: reset, account: account)])
     }
 
@@ -222,7 +222,7 @@ final class MorningPickOutcomeTests: XCTestCase {
         XCTAssertFalse(unknown.contains("still"), unknown)
     }
 
-    private func unidentifiedAccount(_ time: Date, reset: Date? = nil) -> ProviderSnapshot {
+    func unidentifiedAccount(_ time: Date, reset: Date? = nil) -> ProviderSnapshot {
         let source = snapshot(time, reset: reset)
         let account = ProviderAccountUsage(id: "unidentified", label: "Unknown", quotaWindows: source.quotaWindows,
                                            todayUsage: .unavailable, quotaStatus: .eligible)
@@ -340,72 +340,3 @@ private actor OutcomeCenter: UserNotificationCenter {
     }
 }
 
-extension MorningPickOutcomeTests {
-    func testAfternoonStillUnusedAfterSixHours() async throws {
-        await seed()
-        let afternoon = start.addingTimeInterval(6 * 3600)
-        let body = await deliver(afternoon, [snapshot(afternoon)])
-        XCTAssertEqual(body, "Codex weekly is still 62% unused, resets in 66 h.")
-    }
-}
-
-
-extension MorningPickOutcomeTests {
-    func testAfternoonSuppressionRules() async {
-        let time = start.addingTimeInterval(6 * 3600)
-        for scenario in ["used", "stale", "reset", "excluded", "hidden", "off", "masterOff", "late", "early", "missing", "account"] {
-            defaults.removePersistentDomain(forName: suite)
-            await seed()
-            var now = time
-            var input = snapshot(time)
-            switch scenario {
-            case "used": input = snapshot(time, used: 43)
-            case "stale": input = snapshot(time, observed: time.addingTimeInterval(-1800))
-            case "reset": input = snapshot(time, reset: time.addingTimeInterval(3600))
-            case "excluded": defaults.set([ProviderID.codex.rawValue], forKey: RoutingPreferences.excludedProvidersKey)
-            case "hidden": defaults.set(true, forKey: "provider_hidden_\(ProviderID.codex.rawValue)")
-            case "off": defaults.set(false, forKey: MorningBriefing.enabledKey)
-            case "masterOff": defaults.set(false, forKey: NotificationEngine.notificationsEnabledKey)
-            case "late": now = calendar.date(bySettingHour: 20, minute: 0, second: 0, of: time)!; input = snapshot(now)
-            case "early": now = time.addingTimeInterval(-1); input = snapshot(now)
-            case "missing": defaults.removeObject(forKey: MorningPickOutcome.defaultsKey)
-            default: input = snapshot(time, account: "another")
-            }
-            // Keep the morning cap even when testing a missing pick.
-            let body = await deliver(now, [input])
-            XCTAssertNil(body, scenario)
-        }
-    }
-
-    func testAfternoonOnlyOnceAcrossRestartAndRetryAfterFailure() async throws {
-        await seed()
-        let time = start.addingTimeInterval(6 * 3600)
-        _ = await deliver(time, [snapshot(time)], fails: true)
-        let first = await deliver(time, [snapshot(time)])
-        XCTAssertNotNil(first)
-        let second = await deliver(time, [snapshot(time)])
-        XCTAssertNil(second)
-    }
-
-    func testAfternoonAndLastCallMutuallySuppress() async throws {
-        await seed()
-        let time = start.addingTimeInterval(6 * 3600)
-        let pick = try XCTUnwrap(MorningPickOutcome.load(from: defaults))
-        let key = PredictiveQuotaWarning.Key(providerID: pick.providerID, accountID: pick.accountID,
-                                             windowType: pick.windowType, bucketKey: pick.bucketKey, resetAt: pick.resetAt)
-        var state = BurnNudgeState()
-        state.day = calendar.startOfDay(for: time)
-        state.morningDay = state.day
-        state.windows.insert(key)
-        defaults.set(try JSONEncoder().encode(state), forKey: "burnNotificationState")
-        let body = await deliver(time, [snapshot(time)])
-        XCTAssertNil(body)
-        state.windows = []
-        defaults.set(try JSONEncoder().encode(state), forKey: "burnNotificationState")
-        let sent = await deliver(time, [snapshot(time)])
-        XCTAssertNotNil(sent)
-        let saved = try XCTUnwrap(defaults.data(forKey: "burnNotificationState"))
-        let after = try JSONDecoder().decode(BurnNudgeState.self, from: saved)
-        XCTAssertTrue(after.windows.contains(where: { $0.suppresses(key, now: time) }))
-    }
-}
