@@ -23,7 +23,10 @@ extension DemoFixture {
     /// Launch with `-TokeiProofFixture demo -TokeiProofMorning YES`.
     static func showMorningProofIfRequested(samples: [QuotaSample]) async {
         guard isActive else { return }
-        if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
+        if let warning = UserDefaults.standard.string(forKey: "TokeiProofQuotaWarning"),
+           ["limit", "prediction"].contains(warning) {
+            await showQuotaWarningProof(prediction: warning == "prediction")
+        } else if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
             await showLastCallProof()
         } else {
             await showMorningProof(samples: samples)
@@ -99,6 +102,34 @@ extension DemoFixture {
             return ProviderSnapshot(providerID: provider, displayName: name, authStatus: .authenticated,
                                     quotaWindows: [window], todayUsage: .unavailable, weekUsage: .unavailable)
         }
+    }
+
+    /// The real warning delivery/action path with fictional plans and isolated preferences.
+    private static func showQuotaWarningProof(prediction: Bool) async {
+        let suite = "tokei-demo-quota-warning-\(ProcessInfo.processInfo.processIdentifier)"
+        guard let store = UserDefaults(suiteName: suite) else { return }
+        defer { store.removePersistentDomain(forName: suite) }
+        store.set(false, forKey: MorningBriefing.enabledKey)
+        store.set([100], forKey: "notificationThresholds.claude_code")
+        store.set(prediction, forKey: "predictiveQuotaWarningsEnabled")
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission quota-warning\n".utf8))
+            return
+        }
+        let now = Date()
+        let input = morningWasteSnapshots(count: 2, now: now).map { snapshot in
+            let window = QuotaWindow(providerID: snapshot.providerID, type: .weekly,
+                                     used: snapshot.providerID == .claudeCode ? (prediction ? 75 : 100) : 38,
+                                     limit: 100, resetAt: now.addingTimeInterval(12 * 3600),
+                                     confidence: .providerReported, source: "demo", observedAt: now,
+                                     windowDuration: 24 * 3600)
+            return ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
+                                    authStatus: .authenticated, quotaWindows: [window],
+                                    todayUsage: .unavailable, weekUsage: .unavailable)
+        }
+        let engine = NotificationEngine(clock: DemoMorningClock(time: now), userDefaults: store)
+        await engine.evaluateThresholds(for: input)
     }
 
     /// Uses the real nudge engine and action handler, with only demo quota data.
