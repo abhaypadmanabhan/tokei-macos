@@ -13,15 +13,8 @@ final class RoutingPreferenceProcessTests: XCTestCase {
 
     private func checkStoredExclusions(temporary: Bool) async throws {
         let defaults = UserDefaults.standard
-        let key = temporary ? RoutingPreferences.skippedProvidersKey : RoutingPreferences.excludedProvidersKey
-        let previous = defaults.object(forKey: key)
-        defer {
-            if let previous {
-                defaults.set(previous, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
-            }
-        }
+        let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
         let providers = providers(now: now)
         let directory = try CLITestSupport.temporaryDirectory()
@@ -33,15 +26,14 @@ final class RoutingPreferenceProcessTests: XCTestCase {
         }
         let writer = AgentSnapshotWriter(directory: directory)
         for excluded in [["codex"], ["codex", "claude_code"], [String]()] {
-            if temporary {
-                defaults.set(Dictionary(uniqueKeysWithValues: excluded.map {
+            var arguments = previous
+            arguments[RoutingPreferences.excludedProvidersKey] = temporary ? [] : excluded
+            arguments[RoutingPreferences.skippedProvidersKey] = temporary
+                ? Dictionary(uniqueKeysWithValues: excluded.map {
                     ($0, now.addingTimeInterval(600).timeIntervalSince1970)
-                }), forKey: key)
-            } else {
-                defaults.set(excluded, forKey: key)
-            }
-            XCTAssertEqual(RoutingPreferences.excludedProviders(now: now).map(\.rawValue).sorted(), excluded.sorted(),
-                           "saved=\(String(describing: defaults.object(forKey: key)))")
+                }) : [String: Double]()
+            defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+            XCTAssertEqual(RoutingPreferences.excludedProviders(now: now).map(\.rawValue).sorted(), excluded.sorted())
             let written = await writer.write(from: providers, generatedAt: now, quotaSamples: [])
             XCTAssertTrue(written)
             let url = await writer.location
