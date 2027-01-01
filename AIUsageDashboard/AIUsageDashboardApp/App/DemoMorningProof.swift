@@ -23,11 +23,42 @@ extension DemoFixture {
     /// Launch with `-TokeiProofFixture demo -TokeiProofMorning YES`.
     static func showMorningProofIfRequested(samples: [QuotaSample]) async {
         guard isActive else { return }
-        if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
+        if UserDefaults.standard.bool(forKey: "TokeiProofAfternoon") {
+            await showAfternoonProof()
+        } else if UserDefaults.standard.bool(forKey: "TokeiProofLastCall") {
             await showLastCallProof()
         } else {
             await showMorningProof(samples: samples)
         }
+    }
+
+    private static func showAfternoonProof() async {
+        let calendar = Calendar.current
+        guard let now = calendar.date(bySettingHour: 16, minute: 0, second: 0, of: Date()) else { return }
+        let morning = now.addingTimeInterval(-6 * 3600)
+        let reset = now.addingTimeInterval(9 * 3600)
+        let suite = "tokei-demo-afternoon-\(ProcessInfo.processInfo.processIdentifier)"
+        guard let store = UserDefaults(suiteName: suite) else { return }
+        defer { store.removePersistentDomain(forName: suite) }
+        installDefaults(into: store)
+        let old = Array(outcomeSnapshots(now: morning, reset: reset, used: 38).prefix(1))
+        MorningBriefing.make(snapshots: old, now: morning)?.recordDelivery(at: morning, snapshots: old, in: store)
+        var state = BurnNudgeState()
+        state.morningDay = calendar.startOfDay(for: now)
+        store.set(try? JSONEncoder().encode(state), forKey: "burnNotificationState")
+        let input = Array(outcomeSnapshots(now: now, reset: reset, used: 38).prefix(1))
+        let preview = NotificationEngine(notificationCenter: DemoUnreadableCenter(), clock: DemoMorningClock(time: now),
+                                         userDefaults: store)
+        await preview.evaluateMorning(for: input, calendar: calendar)
+        store.removeObject(forKey: "afternoonReminderDay")
+        store.set(try? JSONEncoder().encode(state), forKey: "burnNotificationState")
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+            FileHandle.standardError.write(Data("FACTORY-BLOCKER notification-permission afternoon-reminder\n".utf8))
+            return
+        }
+        let engine = NotificationEngine(clock: DemoMorningClock(time: now), userDefaults: store)
+        await engine.evaluateMorning(for: input, calendar: calendar)
     }
 
     private static func showMorningProof(samples: [QuotaSample]) async {
