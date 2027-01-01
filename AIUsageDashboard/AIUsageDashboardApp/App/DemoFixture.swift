@@ -112,7 +112,9 @@ enum DemoFixture {
                 throw URLError(.notConnectedToInternet)
             }
             let now = demoReadingTime()
-            guard let snapshot = DemoFixture.snapshots(now: now).first(where: { $0.providerID == id }) else {
+            // Reset deadlines share a launch clock; freshness still follows each reading.
+            let snapshots = DemoFixture.snapshots(now: now, resetAnchor: demoProofStartedAt)
+            guard let snapshot = snapshots.first(where: { $0.providerID == id }) else {
                 throw CocoaError(.featureUnsupported)
             }
             return snapshot
@@ -122,8 +124,9 @@ enum DemoFixture {
     /// Four agents on flat-rate plans with live quota. Codex's five-hour window resets soon
     /// with most of it unused, so routing sends work there first; Claude Code is on pace;
     /// Gemini's paid plan has been idle six days; Cursor's month is nearly spent, so avoid it.
-    static func snapshots(now: Date, calendar: Calendar = .current) -> [ProviderSnapshot] {
-        if isEmpty { return emptySnapshots(now: now, calendar: calendar) }
+    static func snapshots(now: Date, calendar: Calendar = .current, resetAnchor: Date? = nil) -> [ProviderSnapshot] {
+        let resetNow = resetAnchor ?? now
+        if isEmpty { return emptySnapshots(now: now, calendar: calendar, resetAnchor: resetNow) }
         // Debug proof: retain Cursor's quota bar while its unknown monthly length has no pace.
         let cursorPaceDuration: TimeInterval? =
             UserDefaults.standard.string(forKey: "TokeiDemoCursorPace") == "missing-duration" ? nil : 30 * 86_400
@@ -133,11 +136,11 @@ enum DemoFixture {
             models: [("claude-opus-4-6", 0.62), ("claude-sonnet-4-6", 0.33), ("claude-haiku-4-5", 0.05)],
             windows: [
                 window(.claudeCode, .fiveHour, used: 58, resetIn: 2 * 3_600 + 10 * 60, duration: 5 * 3_600,
-                       observed: observed, now: now, bucket: "five_hour", label: "Session"),
+                       observed: observed, now: resetNow, bucket: "five_hour", label: "Session"),
                 window(.claudeCode, .weekly, used: 44, resetIn: 3 * 86_400 + 6 * 3_600, duration: 7 * 86_400,
-                       observed: observed, now: now, bucket: "seven_day", label: "Weekly"),
+                       observed: observed, now: resetNow, bucket: "seven_day", label: "Weekly"),
                 window(.claudeCode, .perModel, used: 39, resetIn: 3 * 86_400 + 6 * 3_600, duration: 7 * 86_400,
-                       observed: observed, now: now, bucket: "seven_day_opus", label: "Opus")
+                       observed: observed, now: resetNow, bucket: "seven_day_opus", label: "Opus")
             ],
             warnings: [ProviderWarning(message: "Plan: Max 5x", level: .info)]
         )
@@ -146,18 +149,16 @@ enum DemoFixture {
             models: [("gpt-5.2-codex", 0.82), ("gpt-5.1-codex-mini", 0.18)],
             windows: [
                 window(.codex, .fiveHour, used: 23, resetIn: 41 * 60, duration: 5 * 3_600,
-                       observed: observed, now: now, bucket: "codex_primary"),
+                       observed: observed, now: resetNow, bucket: "codex_primary"),
                 window(.codex, .weekly, used: 36, resetIn: 86_400, duration: 7 * 86_400,
-                       observed: observed, now: now, bucket: "codex_secondary")
-            ],
-            warnings: [ProviderWarning(message: "Plan: Plus", level: .info)]
-        )
+                       observed: observed, now: resetNow, bucket: "codex_secondary")
+            ], warnings: [ProviderWarning(message: "Plan: Plus", level: .info)])
         let cursor = provider(
             .cursor, "Grok Build", now: now, calendar: calendar, dailyScale: 2_400_000, seed: 11,
             models: [("claude-sonnet-4-5", 0.7), ("gpt-5.1", 0.3)],
             windows: [
                 window(.cursor, .monthly, used: 88, resetIn: 9 * 86_400, duration: cursorPaceDuration,
-                       observed: observed, now: now, bucket: "cursor_auto", label: "Auto")
+                       observed: observed, now: resetNow, bucket: "cursor_auto", label: "Auto")
             ],
             warnings: [ProviderWarning(message: "Plan: Pro", level: .info)]
         )
@@ -166,12 +167,13 @@ enum DemoFixture {
             models: [("gemini-3.5-flash", 1)],
             windows: [
                 window(.gemini, .daily, used: 0, resetIn: 14 * 3_600, duration: 86_400,
-                       observed: observed, now: now, bucket: "gemini_daily")
+                       observed: observed, now: resetNow, bucket: "gemini_daily")
             ],
             warnings: []
         )
         let snapshots = superPoolVariant(
-            quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar), now: now
+            quotaDisclosureVariant([claude, codex, cursor, gemini], now: now, calendar: calendar, resetNow: resetNow),
+            now: now, resetNow: resetNow
         )
         return statusVariant(routeVariant(snapshots, now: now), now: now)
     }
@@ -292,9 +294,11 @@ extension DemoFixture {
     }
     /// `-TokeiDemoCursorPool shared|separate|unknown` captures family allowance states.
     /// `live|missing` preserves the encrypted Super sign-in scenarios.
-    private static func superPoolVariant(_ snapshots: [ProviderSnapshot], now: Date) -> [ProviderSnapshot] {
+    private static func superPoolVariant(
+        _ snapshots: [ProviderSnapshot], now: Date, resetNow: Date
+    ) -> [ProviderSnapshot] {
         guard let variant = UserDefaults.standard.string(forKey: "TokeiDemoCursorPool") else { return snapshots }
-        if variant == "unknown" { return unknownSharingSnapshots(snapshots, now: now) }
+        if variant == "unknown" { return unknownSharingSnapshots(snapshots, now: now, resetAnchor: resetNow) }
         return snapshots.map { snapshot in
             switch snapshot.providerID {
             case .cursor:
@@ -302,7 +306,7 @@ extension DemoFixture {
                     let bucket = variant == "separate" ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey
                     let windows = [QuotaWindow(
                         providerID: .cursor, type: .weekly, used: 33, limit: 100, remaining: 67,
-                        resetAt: now.addingTimeInterval(86_400), confidence: .providerReported,
+                        resetAt: resetNow.addingTimeInterval(86_400), confidence: .providerReported,
                         source: "cli-chat-proxy.grok.com/v1/billing",
                         label: variant == "separate" ? "Grok Build credits" : SharedQuotaPool.superGrokLabel,
                         bucketKey: bucket, observedAt: now, windowDuration: 7 * 86_400
@@ -332,7 +336,7 @@ extension DemoFixture {
             case .grok:
                 let windows = variant == "missing" ? [] : [window(
                     .grok, .weekly, used: 33, resetIn: 86_400, duration: 7 * 86_400,
-                    observed: now, now: now,
+                    observed: now, now: resetNow,
                     bucket: variant == "separate" ? "grok_build_credits" : SharedQuotaPool.superGrokBucketKey,
                     label: variant == "separate" ? "Grok Build credits" : SharedQuotaPool.superGrokLabel
                 )]
@@ -347,14 +351,15 @@ extension DemoFixture {
     /// Opt-in fictional providers for quota disclosure or chart palette proof.
     /// `-TokeiDemoChartProviders all` adds Copilot and Grok daily usage; defaults stay unchanged.
     private static func quotaDisclosureVariant(
-        _ base: [ProviderSnapshot], now: Date, calendar: Calendar
+        _ base: [ProviderSnapshot], now: Date, calendar: Calendar, resetNow: Date
     ) -> [ProviderSnapshot] {
         guard ProviderOrder.demo.contains(.grok) else { return base }
         let grok = provider(
             .grok, "Grok", now: now, calendar: calendar, dailyScale: 600_000, seed: 13,
             models: [("grok-code-fast-1", 1)],
             windows: [window(.grok, .monthly, used: 20, resetIn: 15 * 86_400, duration: 30 * 86_400,
-                             observed: now.addingTimeInterval(-40), now: now, bucket: "grok_monthly")], warnings: []
+                             observed: now.addingTimeInterval(-40), now: resetNow,
+                             bucket: "grok_monthly")], warnings: []
         )
         guard ProviderOrder.demo.contains(.copilot) else { return base + [grok] }
         let copilot = provider(
