@@ -4,7 +4,7 @@ extension PopoverHeaderTests {
     func testCopyCommandKeepsRenderedWidthDuringFeedbackAndReset() throws {
         let source = try String(contentsOf: app.appendingPathComponent("UI/Components/RouteNextView.swift"),
                                 encoding: .utf8)
-        let start = try XCTUnwrap(source.range(of: "private struct RouteCommandButton:"))
+        let start = try XCTUnwrap(source.range(of: "struct RouteCommandButton:"))
         let button = String(source[start.lowerBound...])
         let style = try XCTUnwrap(button.range(of: ".buttonStyle(.bordered)"))
         let label: String
