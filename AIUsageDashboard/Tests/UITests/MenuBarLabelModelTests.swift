@@ -162,14 +162,20 @@ extension MenuBarLabelModelTests {
         XCTAssertFalse(model.hasWaste, file: file, line: line)
     }
 
-    func testWasteSentenceTracksFreshCapacityAndPreferences() {
+    private func isolateRoutingPreferences() -> [String: Any] {
         let defaults = UserDefaults.standard
         let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-        defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
         var arguments = previous
         arguments[RoutingPreferences.excludedProvidersKey] = [String]()
         arguments[RoutingPreferences.skippedProvidersKey] = [String: Double]()
         defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        return previous
+    }
+
+    func testWasteSentenceTracksFreshCapacityAndPreferences() {
+        let defaults = UserDefaults.standard
+        let previous = isolateRoutingPreferences()
+        defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
         let keys = [MorningBriefing.enabledKey, ProviderVisibility.key(for: .codex)]
         let saved = keys.map { defaults.object(forKey: $0) }
         defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
