@@ -299,6 +299,10 @@ struct SettingsDrawer: View {
                         .foregroundColor(PadzyTheme.ink5)
                         .lineLimit(1)
                 }
+
+                if let updater = AppDelegate.shared?.updater.updater {
+                    AutomaticUpdateSection(updater: updater)
+                }
             }
             .padding(.top, PadzySpace.l)
         }
