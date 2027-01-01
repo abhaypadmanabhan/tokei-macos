@@ -25,6 +25,10 @@ grep -rh 'peak growth bytes:' "$result_dir/att" 2>/dev/null || true
 if [ "$test_exit" -ne 0 ]; then
   xcrun xcresulttool get test-results summary --path "$result_bundle" --format json >&2 || true
   printf '%s\n' "$out" | tail -60 >&2
+  if [ "${CI:-}" = "true" ]; then
+    # The quiet build log can omit XCTest assertion messages. Keep CI failures actionable.
+    xcrun xcresulttool get test-results summary --path "$result_bundle" >&2 || true
+  fi
   fail "tests failed ($TEST_SCHEME)"
 fi
 # surface the test summary line if present
