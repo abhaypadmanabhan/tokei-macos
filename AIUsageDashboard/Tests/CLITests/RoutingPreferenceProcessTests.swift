@@ -23,14 +23,7 @@ final class RoutingPreferenceProcessTests: XCTestCase {
             }
         }
         let now = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
-        let providers = [ProviderID.codex, .claudeCode].map { id in
-            ProviderSnapshot(providerID: id, displayName: id == .codex ? "Codex" : "Claude Code",
-                             authStatus: .authenticated,
-                             quotaWindows: [QuotaWindow(providerID: id, type: .fiveHour, used: 20, limit: 100,
-                                resetAt: now.addingTimeInterval(600), confidence: .providerReported,
-                                source: "fixture", observedAt: now)],
-                             todayUsage: .unavailable, weekUsage: .unavailable)
-        }
+        let providers = providers(now: now)
         let directory = try CLITestSupport.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         for command in ["codex", "claude"] {
@@ -64,6 +57,17 @@ final class RoutingPreferenceProcessTests: XCTestCase {
                 XCTAssertFalse((payload["advice"] as? String ?? "").isEmpty)
             }
             try checkStartAndMCP(snapshot: snapshot, url: url, directory: directory, expected: expected)
+        }
+    }
+
+    private func providers(now: Date) -> [ProviderSnapshot] {
+        [ProviderID.codex, .claudeCode].map { id in
+            ProviderSnapshot(providerID: id, displayName: id == .codex ? "Codex" : "Claude Code",
+                             authStatus: .authenticated,
+                             quotaWindows: [QuotaWindow(providerID: id, type: .fiveHour, used: 20, limit: 100,
+                                resetAt: now.addingTimeInterval(600), confidence: .providerReported,
+                                source: "fixture", observedAt: now)],
+                             todayUsage: .unavailable, weekUsage: .unavailable)
         }
     }
 
