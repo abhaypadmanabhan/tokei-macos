@@ -23,24 +23,6 @@ struct MenuBarView: View {
     @Environment(\.dismiss) var dismiss
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    /// Closes the `MenuBarExtra(.window)` popover before any action that moves
-    /// focus elsewhere (open dashboard, quit). `@Environment(\.dismiss)` alone is
-    /// unreliable for menu-bar panels across macOS versions, so ALSO locate the
-    /// panel in `NSApp.windows` and order it out directly. Matched by class name
-    /// ("MenuBarExtraWindow" panel) — never the status-item window
-    /// (NSStatusBarWindow) or the dashboard window, so a wrong match can't nuke
-    /// the menu-bar item itself.
-    func dismissPopover() {
-        dismiss()
-        for window in NSApp.windows where window.isVisible {
-            if window.identifier?.rawValue == "dashboard-window" { continue }
-            let className = String(describing: type(of: window))
-            if className.contains("MenuBarExtra") {
-                window.close()
-            }
-        }
-    }
-
     // MARK: Derived state
 
     /// Visible + available providers with a snapshot, in canonical order.
@@ -328,6 +310,24 @@ struct MenuBarView: View {
 }
 
 extension MenuBarView {
+    /// Closes the `MenuBarExtra(.window)` popover before any action that moves
+    /// focus elsewhere (open dashboard, quit). `@Environment(\.dismiss)` alone is
+    /// unreliable for menu-bar panels across macOS versions, so ALSO locate the
+    /// panel in `NSApp.windows` and order it out directly. Matched by class name
+    /// ("MenuBarExtraWindow" panel) — never the status-item window
+    /// (NSStatusBarWindow) or the dashboard window, so a wrong match can't nuke
+    /// the menu-bar item itself.
+    func dismissPopover() {
+        dismiss()
+        for window in NSApp.windows where window.isVisible {
+            if window.identifier?.rawValue == "dashboard-window" { continue }
+            let className = String(describing: type(of: window))
+            if className.contains("MenuBarExtra") {
+                window.close()
+            }
+        }
+    }
+
     func statusLine(for snapshot: ProviderSnapshot) -> ProviderStatusLine? {
         ProviderStatusLine.line(for: snapshot, now: clock)
     }
