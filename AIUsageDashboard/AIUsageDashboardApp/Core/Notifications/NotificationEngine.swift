@@ -131,7 +131,6 @@ public actor NotificationEngine {
         guard !isEvaluatingBurn else { return }
         isEvaluatingBurn = true
         defer { isEvaluatingBurn = false }
-        MorningPickHistory.update(in: userDefaults, now: clock.now(), samples: samples)
         await evaluateUnreadableMorning(snapshots, samples: samples, calendar: calendar,
                                         refreshCompleted: refreshCompleted)
         guard morningCandidate(snapshots, now: clock.now(), calendar: calendar) != nil
@@ -348,7 +347,7 @@ extension NotificationEngine {
         guard lastSummary.map({ week?.contains($0) != true }) ?? true else { return nil }
         let visible = snapshots.filter { !userDefaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)") }
         return MorningPickHistory.summary(OverviewCapacity(snapshots: visible, samples: samples, now: now)
-            .briefingSentence, defaults: userDefaults, now: now,
+            .briefingSentence, defaults: userDefaults, now: now, samples: samples,
             excluded: MorningBriefing.deliveryExclusions(snapshots, defaults: userDefaults))
     }
 

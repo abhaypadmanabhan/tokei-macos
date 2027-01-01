@@ -196,8 +196,9 @@ struct MorningPickHistory: Codable {
         save(picks, defaults)
     }
 
-    static func summary(_ capacity: String?, defaults: UserDefaults, now: Date,
+    static func summary(_ capacity: String?, defaults: UserDefaults, now: Date, samples: [QuotaSample],
                         excluded: Set<ProviderID>) -> String? {
+        update(in: defaults, now: now, samples: samples)
         guard let capacity else { return nil }
         return [capacity, sentence(in: defaults, now: now, excluded: excluded)].compactMap { $0 }.joined(separator: " ")
     }

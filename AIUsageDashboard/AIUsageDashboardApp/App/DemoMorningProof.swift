@@ -36,9 +36,8 @@ extension DemoFixture {
         let morning = max(Date(), calendar.date(bySettingHour: 8, minute: 30, second: 0, of: Date()) ?? Date())
         let capacitySamples = DashboardViewModel.demoCapacitySamples(samples)
         let unreadable = UserDefaults.standard.bool(forKey: "TokeiProofMorningUnreadable")
-        let weeklyOnly = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly")
         let demoSnapshots = snapshots(now: morning)
-        var input = weeklyOnly ? demoSnapshots.map { snapshot in
+        var input = UserDefaults.standard.bool(forKey: "TokeiProofMorningWeekly") ? demoSnapshots.map { snapshot in
             ProviderSnapshot(providerID: snapshot.providerID, displayName: snapshot.displayName,
                              authStatus: snapshot.authStatus,
                              quotaWindows: snapshot.quotaWindows.filter { $0.type == .weekly },
