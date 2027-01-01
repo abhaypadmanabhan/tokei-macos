@@ -57,6 +57,18 @@ extension DemoFixture {
             await showUnreadableMorningProof(now: morning, store: store)
             return
         }
+        var samples = samples
+        if UserDefaults.standard.bool(forKey: "TokeiProofMorningPicks") {
+            for day in (1...5).reversed() {
+                let time = morning.addingTimeInterval(-Double(day) * 86_400)
+                let reset = time.addingTimeInterval(3600)
+                let old = outcomeSnapshots(now: time, reset: reset, used: 38)
+                MorningBriefing.make(snapshots: old, now: time)?.recordDelivery(at: time, snapshots: old, in: store)
+                samples.append(QuotaSample(providerID: .codex, windowType: .weekly, bucketKey: "codex_weekly",
+                    usedPercent: day == 5 ? 38 : 50, used: day == 5 ? 38 : 50, limit: 100,
+                    resetAt: reset, sampledAt: time.addingTimeInterval(60)))
+            }
+        }
         let outcome = UserDefaults.standard.string(forKey: "TokeiProofMorningOutcome")
         if outcome == "down" || outcome == "still" {
             let previous = morning.addingTimeInterval(-86_400)

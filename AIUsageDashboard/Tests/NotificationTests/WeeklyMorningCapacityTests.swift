@@ -218,7 +218,7 @@ extension WeeklyMorningCapacityTests {
 
     func testWeeklyPicksFourOfFiveLeavesUnknownOutOfBothCounts() async throws {
         var readings: [QuotaSample] = []
-        for day in 1...6 {
+        for day in (1...6).reversed() {
             let delivered = now.addingTimeInterval(-Double(day) * 86_400)
             let reset = delivered.addingTimeInterval(3600)
             try savePick(at: delivered, reset: reset)
@@ -233,7 +233,7 @@ extension WeeklyMorningCapacityTests {
 
     func testWeeklyPicksOnlyTwoKnownSayNothing() async throws {
         var readings: [QuotaSample] = []
-        for day in 1...3 {
+        for day in (1...3).reversed() {
             let delivered = now.addingTimeInterval(-Double(day) * 86_400)
             let reset = delivered.addingTimeInterval(3600)
             try savePick(at: delivered, reset: reset)
@@ -258,7 +258,7 @@ extension WeeklyMorningCapacityTests {
 
     func testWeeklyPicksNewCycleAndOtherAccountAreUnknown() async throws {
         var readings: [QuotaSample] = []
-        for day in 1...4 {
+        for day in (1...4).reversed() {
             let delivered = now.addingTimeInterval(-Double(day) * 86_400)
             let reset = delivered.addingTimeInterval(3600)
             try savePick(at: delivered, reset: reset, account: "first")
@@ -270,9 +270,18 @@ extension WeeklyMorningCapacityTests {
         XCTAssertFalse(body.contains("morning picks"), body)
     }
 
+    func testCorruptPickHistoryAndSinglePickUpgradeDoNotInventKnownPicks() async throws {
+        defaults.set(Data("broken".utf8), forKey: "morningPickHistory")
+        let delivered = now.addingTimeInterval(-86_400)
+        try savePick(at: delivered, reset: now.addingTimeInterval(3600))
+        defaults.removeObject(forKey: "morningPickHistory") // Old install has only the single saved pick.
+        let body = try await weeklyBody([])
+        XCTAssertFalse(body.contains("morning picks"), body)
+    }
+
     func testWeeklyPicksExcludedPlanSaysNothing() async throws {
         var readings: [QuotaSample] = []
-        for day in 1...3 {
+        for day in (1...3).reversed() {
             let delivered = now.addingTimeInterval(-Double(day) * 86_400)
             let reset = delivered.addingTimeInterval(3600)
             try savePick(at: delivered, reset: reset)

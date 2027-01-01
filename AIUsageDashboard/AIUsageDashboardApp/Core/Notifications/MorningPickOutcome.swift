@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// The named window from the last successful delivery, never a speculative recommendation.
 struct MorningPickOutcome: Codable, Sendable {
@@ -79,15 +80,19 @@ struct MorningPickOutcome: Codable, Sendable {
     }
 
     private func hasSameReset(_ other: Date?) -> Bool {
+        Self.sameCycle(resetAt, other)
+    }
+
+    static func sameCycle(_ reset: Date, _ other: Date?) -> Bool {
         guard let other else { return false }
-        // Provider reset estimates can drift within the same quota cycle.
-        return abs(other.timeIntervalSince(resetAt)) <= PredictiveQuotaWarning.Key.resetTolerance
+        return abs(other.timeIntervalSince(reset)) <= PredictiveQuotaWarning.Key.resetTolerance
     }
 }
 
 extension MorningBriefing {
     /// Called only after notification delivery succeeds; the demo uses its own isolated defaults.
     public func recordDelivery(at time: Date, snapshots: [ProviderSnapshot], in defaults: UserDefaults) {
+        MorningPickHistory.update(in: defaults, now: time)
         defaults.removeObject(forKey: MorningPickOutcome.defaultsKey)
         guard let snapshot = snapshots.first(where: { $0.providerID == window.providerID }) else { return }
         // Account-owned readings cannot be compared with legacy unowned history without an identity.
@@ -100,7 +105,9 @@ extension MorningBriefing {
                 && $0.resetAt == window.resetAt
         }) else { return }
         // QuotaSample uses QuotaWindow.id; preserve it exactly instead of guessing a bucket alias.
-        MorningPickOutcome(window: window, historyBucketKey: source.id, deliveredAt: time).save(to: defaults)
+        let pick = MorningPickOutcome(window: window, historyBucketKey: source.id, deliveredAt: time)
+        pick.save(to: defaults)
+        MorningPickHistory.append(pick, in: defaults)
     }
 
     /// The weekly summary wins the limited notification space. Repeat picks replace today's waste line.
@@ -121,5 +128,81 @@ extension MorningBriefing {
         RoutingPreferences.excludedProviders(in: defaults).union(snapshots.filter {
             defaults.bool(forKey: "provider_hidden_\($0.providerID.rawValue)")
         }.map(\.providerID))
+    }
+}
+
+/// No display labels or raw account identities are retained in the weekly list.
+struct MorningPickHistory: Codable {
+    static let defaultsKey = "morningPickHistory"
+    static let usedDropPoints = 5
+    let providerID: ProviderID
+    let identity: Data
+    let unusedPercent: Int
+    let resetAt: Date
+    let deliveredAt: Date
+    var lastUnused: Int?
+    var lastObserved: Date?
+
+    init(_ pick: MorningPickOutcome) {
+        providerID = pick.providerID
+        identity = Self.identity(pick.providerID, pick.accountID, pick.windowType, pick.historyBucketKey)
+        unusedPercent = pick.unusedPercent
+        resetAt = pick.resetAt
+        deliveredAt = pick.deliveredAt
+    }
+
+    private static func identity(_ provider: ProviderID, _ account: String?, _ type: QuotaWindowType,
+                                 _ bucket: String) -> Data {
+        let fields: [String?] = [provider.rawValue, account, type.rawValue, bucket]
+        return Data(SHA256.hash(data: (try? JSONEncoder().encode(fields)) ?? Data()))
+    }
+
+    static func load(_ defaults: UserDefaults) -> [Self] {
+        if let data = defaults.data(forKey: defaultsKey) {
+            return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+        }
+        return MorningPickOutcome.load(from: defaults).map { [Self($0)] } ?? []
+    }
+
+    static func save(_ picks: [Self], _ defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(picks) { defaults.set(data, forKey: defaultsKey) }
+    }
+
+    static func append(_ pick: MorningPickOutcome, in defaults: UserDefaults) {
+        var picks = load(defaults)
+        if !picks.contains(where: { $0.deliveredAt == pick.deliveredAt }) { picks.append(Self(pick)) }
+        save(picks.sorted { $0.deliveredAt < $1.deliveredAt }, defaults)
+    }
+
+    static func update(in defaults: UserDefaults, now: Date, samples: [QuotaSample] = []) {
+        var picks = load(defaults).filter {
+            (0...14 * 86_400).contains(now.timeIntervalSince($0.deliveredAt))
+        }.sorted { $0.deliveredAt < $1.deliveredAt }
+        for index in picks.indices {
+            let next = picks.dropFirst(index + 1).first?.deliveredAt ?? now
+            let pick = picks[index]
+            let last = samples.filter {
+                identity($0.providerID, $0.accountID, $0.windowType, $0.bucketKey) == pick.identity
+                    && MorningPickOutcome.sameCycle(pick.resetAt, $0.resetAt)
+                    && $0.sampledAt > pick.deliveredAt && $0.sampledAt <= next && $0.sampledAt < pick.resetAt
+                    && $0.usedPercent.isFinite && (0...100).contains($0.usedPercent)
+                    && $0.limit.isFinite && $0.limit > 0
+            }.max { $0.sampledAt < $1.sampledAt }
+            if let last, last.sampledAt > (pick.lastObserved ?? .distantPast) {
+                picks[index].lastUnused = Int((100 - last.usedPercent).rounded())
+                picks[index].lastObserved = last.sampledAt
+            }
+        }
+        save(picks, defaults)
+    }
+
+    static func sentence(in defaults: UserDefaults, now: Date, excluded: Set<ProviderID>) -> String? {
+        let known = load(defaults).filter {
+            (0..<7 * 86_400).contains(now.timeIntervalSince($0.deliveredAt))
+                && !excluded.contains($0.providerID) && $0.lastUnused != nil
+        }
+        guard known.count >= 3 else { return nil }
+        let used = known.filter { $0.unusedPercent - ($0.lastUnused ?? $0.unusedPercent) >= usedDropPoints }.count
+        return "You used \(used) of last week's \(known.count) morning picks."
     }
 }
